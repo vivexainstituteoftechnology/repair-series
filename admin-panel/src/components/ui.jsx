@@ -31,8 +31,8 @@ export function Card({ className, children, hover = false, ...props }) {
   return (
     <div
       className={cn(
-        'rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-[0_4px_20px_-2px_rgba(15,23,42,0.03)] dark:border-slate-800 dark:bg-slate-900/90 dark:shadow-none dark:text-slate-100',
-        hover && 'transition-all duration-200 hover:shadow-[0_10px_30px_-4px_rgba(15,23,42,0.08)] hover:border-slate-300 dark:hover:border-slate-700',
+        'rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100',
+        hover && 'transition-colors duration-150 hover:border-slate-300 dark:hover:border-slate-700',
         className,
       )}
       {...props}
@@ -55,63 +55,59 @@ export function StatCard({
   actions,
   className,
 }) {
-  const iconColors = {
-    primary: 'bg-primary-50 text-primary-700 dark:bg-primary-950/60 dark:text-primary-300 border border-primary-200 dark:border-primary-800',
-    copper: 'bg-primary-50 text-primary-700 dark:bg-primary-950/60 dark:text-primary-300 border border-primary-200 dark:border-primary-800',
-    maroon: 'bg-[#FDF2F4] text-[#7E1926] dark:bg-[#540D17]/40 dark:text-[#F9CFD7] border border-[#F9CFD7] dark:border-[#7E1926]',
-    indigo: 'bg-primary-50 text-primary-700 dark:bg-primary-950/60 dark:text-primary-300 border border-primary-200 dark:border-primary-800',
-    emerald: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800',
-    amber: 'bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-400 border border-amber-200 dark:border-amber-800',
-    purple: 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-400 border border-purple-200 dark:border-purple-800',
-    sky: 'bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-400 border border-sky-200 dark:border-sky-800',
-    rose: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 border border-rose-200 dark:border-rose-800',
-  }
+  const isTrend = typeof change === 'string' && (/^[+-]/.test(change) || change.includes('%'))
 
   return (
-    <Card className={cn('relative overflow-hidden group', className)} hover>
+    <Card className={cn('relative overflow-hidden', className)}>
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+          <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               {title}
             </span>
             {period ? (
-              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                {period}
+              <span className="text-[11px] font-normal text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                · {period}
               </span>
             ) : null}
           </div>
-          <div className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white pt-1">
+          <div className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-white pt-1 tabular-nums">
             {value}
           </div>
         </div>
 
         {progress != null ? (
-          <ProgressRing percent={progress} color={iconColor === 'emerald' ? '#059669' : '#C86A37'} />
+          <ProgressRing percent={progress} color="#C86A37" />
         ) : Icon ? (
-          <div className={cn('flex size-11 shrink-0 items-center justify-center rounded-2xl transition-transform group-hover:scale-105 shadow-2xs', iconColors[iconColor] || iconColors.primary)}>
-            <Icon className="size-5.5" />
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-slate-100/90 text-slate-600 border border-slate-200/60 dark:bg-slate-800/80 dark:text-slate-300 dark:border-slate-700/60">
+            <Icon className="size-4.5" />
           </div>
         ) : null}
       </div>
 
       {(change != null || subvalue) ? (
-        <div className="mt-4 flex items-center justify-between border-t border-slate-200/80 dark:border-slate-800 pt-3 text-xs">
+        <div className="mt-4 flex items-center justify-between border-t border-slate-100 dark:border-slate-800/80 pt-3 text-xs">
           {change != null ? (
-            <span
-              className={cn(
-                'inline-flex items-center gap-1 font-bold rounded-full px-2.5 py-0.5 border',
-                isPositive
-                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
-                  : 'bg-rose-50 text-rose-800 border-rose-300 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800',
-              )}
-            >
-              {isPositive ? <ArrowUpRight className="size-3.5" /> : <ArrowDownRight className="size-3.5" />}
-              {change}
-            </span>
+            isTrend ? (
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1 font-medium rounded-md px-1.5 py-0.5 text-xs tabular-nums',
+                  isPositive
+                    ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                    : 'bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300',
+                )}
+              >
+                {isPositive ? <ArrowUpRight className="size-3" /> : <ArrowDownRight className="size-3" />}
+                {change}
+              </span>
+            ) : (
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+                {change}
+              </span>
+            )
           ) : null}
           {subvalue ? (
-            <span className="text-slate-600 dark:text-slate-300 font-semibold ml-auto">
+            <span className="text-slate-500 dark:text-slate-400 font-normal ml-auto">
               {subvalue}
             </span>
           ) : null}
@@ -123,7 +119,7 @@ export function StatCard({
   )
 }
 
-export function ProgressRing({ percent = 0, size = 48, strokeWidth = 4.5, color = '#C86A37' }) {
+export function ProgressRing({ percent = 0, size = 48, strokeWidth = 4, color = '#C86A37' }) {
   const radius = (size - strokeWidth) / 2
   const circumference = 2 * Math.PI * radius
   const clamped = Math.min(100, Math.max(0, percent))
@@ -138,7 +134,7 @@ export function ProgressRing({ percent = 0, size = 48, strokeWidth = 4.5, color 
           r={radius}
           stroke="currentColor"
           strokeWidth={strokeWidth}
-          className="text-slate-200 dark:text-slate-800"
+          className="text-slate-100 dark:text-slate-800"
           fill="transparent"
         />
         <circle
@@ -154,7 +150,7 @@ export function ProgressRing({ percent = 0, size = 48, strokeWidth = 4.5, color 
           style={{ transition: 'stroke-dashoffset 0.5s ease-out' }}
         />
       </svg>
-      <span className="absolute text-xs font-black text-slate-900 dark:text-white">
+      <span className="absolute text-[11px] font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
         {Math.round(clamped)}%
       </span>
     </div>
@@ -163,12 +159,13 @@ export function ProgressRing({ percent = 0, size = 48, strokeWidth = 4.5, color 
 
 export function RadialGauge({
   percent = 82,
-  label = 'Target level',
+  label = 'Target',
   target = '90%',
-  subtext = 'Your performance is significantly improved',
-  growth = '+2.5%',
+  subtext = 'Completion efficiency',
+  growth = '',
 }) {
   const clamped = Math.min(100, Math.max(0, percent))
+  const isPositive = typeof growth === 'string' && !growth.startsWith('-')
 
   return (
     <div className="flex flex-col items-center justify-center p-2 text-center">
@@ -178,45 +175,46 @@ export function RadialGauge({
             <path
               d="M 10 50 A 40 40 0 0 1 90 50"
               fill="none"
-              stroke="#E5E7EB"
-              strokeWidth="7.5"
+              stroke="#E2E8F0"
+              strokeWidth="6.5"
               strokeLinecap="round"
               className="dark:stroke-slate-800"
             />
             <path
               d="M 10 50 A 40 40 0 0 1 90 50"
               fill="none"
-              stroke="url(#radialGradient)"
-              strokeWidth="7.5"
+              stroke="#C86A37"
+              strokeWidth="6.5"
               strokeLinecap="round"
               strokeDasharray="125.6"
               strokeDashoffset={125.6 - (clamped / 100) * 125.6}
-              style={{ transition: 'stroke-dashoffset 0.8s cubic-bezier(0.16, 1, 0.3, 1)' }}
+              style={{ transition: 'stroke-dashoffset 0.6s ease-out' }}
             />
-            <defs>
-              <linearGradient id="radialGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#FB923C" />
-                <stop offset="100%" stopColor="#C86A37" />
-              </linearGradient>
-            </defs>
           </svg>
         </div>
 
-        <div className="absolute bottom-1 flex flex-col items-center">
-          <span className="text-3xl font-black tracking-tight text-slate-900 dark:text-white">
+        <div className="absolute bottom-2 flex flex-col items-center">
+          <span className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white tabular-nums">
             {percent}%
           </span>
-          <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-            {label}: <strong className="text-slate-900 dark:text-white font-extrabold">{target}</strong>
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            {label} {target}
           </span>
         </div>
       </div>
 
-      <div className="mt-4 flex items-center justify-between w-full pt-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
-        <span className="truncate pr-2 font-medium">{subtext}</span>
+      <div className="mt-3 flex items-center justify-between w-full pt-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+        <span className="truncate pr-2 font-normal">{subtext}</span>
         {growth ? (
-          <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-0.5 text-xs font-bold text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shrink-0">
-            <ArrowUpRight className="size-3" />
+          <span
+            className={cn(
+              'inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-xs font-medium tabular-nums shrink-0',
+              isPositive
+                ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                : 'bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300',
+            )}
+          >
+            {isPositive ? <ArrowUpRight className="size-3" /> : <ArrowDownRight className="size-3" />}
             {growth}
           </span>
         ) : null}
@@ -224,7 +222,6 @@ export function RadialGauge({
     </div>
   )
 }
-
 export function Button({
   children,
   className,

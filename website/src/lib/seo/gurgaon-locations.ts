@@ -632,7 +632,7 @@ export function generateLocalSeoMeta({
 
   if (appliance) {
     const title = `${appliance.name} in ${area}, Gurgaon | Same-Day Doorstep Service`;
-    const description = `Looking for ${appliance.shortName} repair in ${area}, Gurgaon? Repair Series offers certified technicians at your doorstep within 45-60 mins. Starting ₹${appliance.startingPrice}, genuine spare parts & 30-day warranty. Call now!`;
+    const description = `Looking for ${appliance.shortName} repair in ${area}, Gurgaon? Repair Series offers certified technicians at your doorstep within 45-60 mins. Starting ₹${appliance.startingPrice}, genuine spare parts & 30-day warranty. Book online now!`;
     return {
       title,
       description,
@@ -694,7 +694,7 @@ export function generateLocationFaqs(
     },
     {
       q: `How do I book a certified appliance technician in ${area}?`,
-      a: `You can book instantly online on our website, call our direct helpline, or message our WhatsApp team. We dispatch the nearest background-verified technician to your address in ${area}.`,
+      a: `You can book instantly online on our website by selecting your required service and choosing a convenient time slot. We dispatch the nearest background-verified technician to your address in ${area}.`,
     },
     {
       q: `What are your service visiting charges in ${area}, Gurgaon?`,

@@ -9,7 +9,9 @@
  * Browsers may block audio until a user gesture (e.g. login); preload runs after session.
  */
 
-const DEFAULT_MP3 = '/sounds/notification.mp3'
+const base = import.meta.env.BASE_URL || '/'
+const normalizedBase = base.endsWith('/') ? base : `${base}/`
+const DEFAULT_MP3 = `${normalizedBase}sounds/notification.mp3`
 
 export const SOUND_URL_NEW_BOOKING =
   import.meta.env.VITE_SOUND_NEW_BOOKING?.trim() || DEFAULT_MP3

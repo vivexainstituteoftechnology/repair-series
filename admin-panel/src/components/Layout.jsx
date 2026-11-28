@@ -221,12 +221,12 @@ export function AdminLayout({ children }) {
               <div
                 onClick={collapsed ? toggleCollapsed : undefined}
                 className={cn(
-                  'flex size-10 shrink-0 items-center justify-center rounded-2xl bg-white p-1 shadow-md border border-slate-200 dark:border-slate-800 dark:bg-slate-900 transition-transform',
+                  'flex size-10 shrink-0 items-center justify-center rounded-2xl bg-white p-1 shadow-xs border border-slate-200 dark:border-slate-800 dark:bg-slate-900 transition-transform',
                   collapsed && 'cursor-pointer hover:scale-105',
                 )}
                 title={collapsed ? 'Click to expand sidebar' : undefined}
               >
-                <img src="/logo.png" alt="RepairSeries Logo" className="size-8 object-contain" />
+                <img src={`${import.meta.env.BASE_URL}logo.png`} alt="RepairSeries Logo" className="size-8 object-contain" />
               </div>
               {!collapsed ? (
                 <div className="min-w-0 animate-fade-in">

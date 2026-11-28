@@ -11,14 +11,12 @@ import {
   UserCheck,
   Tag,
   Settings,
-  MessageCircle,
   Wrench,
   Search,
   CheckCircle2,
   Sparkles,
   Layers,
   ChevronRight,
-  Phone,
   Zap,
   X,
 } from "lucide-react";
@@ -278,12 +276,6 @@ export function LocationHomeClient({
 
   const useCms = cmsSections.length > 0;
 
-  // WhatsApp pre-filled chat URL
-  const whatsappQuery = appliance
-    ? `Hi Repair Series, I need ${appliance.name} in ${location.name}, Gurgaon.`
-    : `Hi Repair Series, I need home appliance repair service in ${location.name}, Gurgaon.`;
-  const whatsappUrl = `https://wa.me/919311788877?text=${encodeURIComponent(whatsappQuery)}`;
-
   // Default reviews fallback if general settings reviews empty
   const displayReviews = useMemo(() => {
     if (homeReviews.length > 0) return homeReviews;
@@ -359,26 +351,6 @@ export function LocationHomeClient({
                     ? `Looking for reliable ${appliance.shortName} repair in ${location.name}? RepairSeries provides certified doorstep repair solutions with genuine parts and 30-day warranty.`
                     : `Looking for reliable home appliance repair services in ${location.name}? RepairSeries provides professional doorstep repair solutions for your household appliances.`}
                 </p>
-              </div>
-
-              {/* Instant Call & WhatsApp CTAs */}
-              <div className="flex items-center gap-2.5 shrink-0">
-                <a
-                  href="tel:+919311788877"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-xs hover:border-[#C45508] hover:text-[#C45508] transition"
-                >
-                  <Phone className="size-3.5 text-[#C45508]" />
-                  <span>Call +91 93117 88877</span>
-                </a>
-                <a
-                  href={whatsappUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#25D366] px-3.5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-[#20bd5a] transition active:scale-95"
-                >
-                  <MessageCircle className="size-3.5" />
-                  <span>WhatsApp</span>
-                </a>
               </div>
             </div>
           </div>

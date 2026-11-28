@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { MessageCircle, Phone, ShieldCheck, Zap } from "lucide-react";
-import { useAppSettings } from "@/context/app-settings-context";
+import { ArrowRight, ShieldCheck, Zap } from "lucide-react";
 
 type Props = {
   areaName: string;
@@ -17,40 +16,22 @@ export function LocalContactBar({
   className = "",
   variant = "inline",
 }: Props) {
-  const { resolvedSupportPhone } = useAppSettings();
-  const phone = resolvedSupportPhone || "+918000001111";
-  const cleanPhone = phone.replace(/[^0-9]/g, "");
-  const whatsappText = encodeURIComponent(
-    `Hi Repair Series! I need ${serviceName} service at my address in ${areaName}, Gurgaon. Please share available slots.`,
-  );
-  const whatsappUrl = `https://wa.me/${cleanPhone.startsWith("91") ? cleanPhone : `91${cleanPhone}`}?text=${whatsappText}`;
-
   if (variant === "sticky") {
     return (
       <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 bg-white/95 p-3 shadow-2xl backdrop-blur-md md:hidden dark:border-slate-800 dark:bg-slate-900/95">
         <div className="mx-auto flex max-w-lg items-center gap-2">
-          <a
-            href={`tel:${phone}`}
+          <Link
+            href="/services"
             className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#C45508] py-2.5 text-xs font-bold text-white shadow-sm transition active:scale-95"
           >
-            <Phone className="size-3.5 fill-current" />
-            <span>Call Now</span>
-          </a>
-          <a
-            href={whatsappUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] py-2.5 text-xs font-bold text-white shadow-sm transition active:scale-95"
-          >
-            <MessageCircle className="size-3.5 fill-current" />
-            <span>WhatsApp</span>
-          </a>
+            <Zap className="size-3.5 fill-current" />
+            <span>Book Online Now</span>
+          </Link>
           <Link
             href="/services"
             className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white shadow-sm transition active:scale-95 dark:bg-slate-800"
           >
-            <Zap className="size-3.5 text-amber-400" />
-            <span>Book Online</span>
+            <span>View Services</span>
           </Link>
         </div>
       </div>
@@ -81,22 +62,13 @@ export function LocalContactBar({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <a
-              href={`tel:${phone}`}
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#C45508] px-4 text-xs font-bold text-white shadow-sm transition hover:bg-[#A84506] active:scale-95"
+            <Link
+              href="/services"
+              className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#C45508] px-5 text-xs font-bold text-white shadow-sm transition hover:bg-[#A84506] active:scale-95"
             >
-              <Phone className="size-3.5" />
-              <span>Call Technician</span>
-            </a>
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#25D366] px-4 text-xs font-bold text-white shadow-sm transition hover:bg-[#1EBE5D] active:scale-95"
-            >
-              <MessageCircle className="size-3.5" />
-              <span>WhatsApp Chat</span>
-            </a>
+              <span>Book Online Now</span>
+              <ArrowRight className="size-3.5" />
+            </Link>
             <Link
               href="/services"
               className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 shadow-2xs transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
@@ -121,22 +93,12 @@ export function LocalContactBar({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <a
-          href={`tel:${phone}`}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#C45508]/30 bg-white px-3 text-xs font-bold text-[#C45508] transition hover:bg-[#FFF7ED] dark:bg-slate-800 dark:hover:bg-slate-700"
+        <Link
+          href="/services"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#C45508] px-3 text-xs font-bold text-white transition hover:bg-[#A84506]"
         >
-          <Phone className="size-3" />
-          <span>Call: {phone}</span>
-        </a>
-        <a
-          href={whatsappUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#25D366] px-3 text-xs font-bold text-white transition hover:bg-[#1EBE5D]"
-        >
-          <MessageCircle className="size-3" />
-          <span>Chat on WhatsApp</span>
-        </a>
+          <span>Book Online Now</span>
+        </Link>
       </div>
     </div>
   );

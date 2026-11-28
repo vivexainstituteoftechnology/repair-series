@@ -182,23 +182,25 @@ export function DashboardPage() {
       {/* Top Banner & Tab Controls */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 pb-5 dark:border-slate-800">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
               Operations Command
             </h1>
-            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/60 flex items-center gap-1">
-              <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Live Realtime
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60">
+              <span className="size-1.5 rounded-full bg-emerald-500" />
+              Live
             </span>
           </div>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Realtime monitoring across {customers.length} registered customers, {technicians.length} field technicians, and {metrics.totalBookings} service jobs.
+            Realtime operations monitoring across {customers.length} registered customers,{' '}
+            {technicians.length === 1 ? '1 field technician' : `${technicians.length} field technicians`}, and{' '}
+            {metrics.totalBookings} service jobs.
           </p>
         </div>
 
-        {/* View Switcher Tabs (Design reference 1) */}
+        {/* View Switcher Tabs */}
         <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-2xl bg-slate-100 p-1 dark:bg-slate-800/80">
+          <div className="inline-flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
             {[
               { id: 'overview', label: 'Dashboard' },
               { id: 'analytics', label: 'Analytics' },
@@ -208,9 +210,9 @@ export function DashboardPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                   activeTab === tab.id
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
+                    ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-white'
                     : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                 }`}
               >
@@ -219,97 +221,88 @@ export function DashboardPage() {
             ))}
           </div>
 
-          <Link to="/bookings">
-            <Button variant="primary" size="sm" icon={Plus}>
-              New Booking
+          <Link to="/bookings" className="shrink-0">
+            <Button variant="primary" size="sm" icon={Plus} className="whitespace-nowrap">
+              New booking
             </Button>
           </Link>
         </div>
       </div>
 
-      {/* AI / Quick Operational Pulse Strip (Design Reference 1) */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#431407] via-[#540D17] to-slate-950 p-5 text-white shadow-lg">
-        <div className="absolute right-0 top-0 -mt-8 -mr-8 size-48 rounded-full bg-[#C86A37]/25 blur-3xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Operational Pulse Strip */}
+      <div className="rounded-2xl border border-slate-800 bg-[#0F172A] p-5 text-slate-100 shadow-xs dark:bg-slate-900 dark:border-slate-800">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start sm:items-center gap-3.5">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-white/10 backdrop-blur-md text-[#FB923C] ring-1 ring-white/20">
-              <Sparkles className="size-5" />
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-slate-800/80 text-[#C86A37] border border-slate-700/60">
+              <Activity className="size-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#FB923C]">
-                  Operations Summary
+                <span className="text-xs font-semibold text-slate-200">
+                  Operations summary
                 </span>
-                <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 ring-1 ring-emerald-500/30">
+                <span className="inline-flex items-center gap-1 rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-300 border border-slate-700">
                   {metrics.todaysBookings} jobs scheduled today
                 </span>
               </div>
-              <p className="mt-1 text-sm text-slate-200">
-                Platform revenue is currently at <strong className="text-white">{currency(metrics.platformEarnings)}</strong> with{' '}
-                <strong className="text-white">{metrics.totalOrdersCompleted}</strong> successfully fulfilled bookings and{' '}
-                <strong className="text-white">{metrics.pendingBookings}</strong> pending technician dispatch.
+              <p className="mt-1 text-sm text-slate-300">
+                Platform revenue stands at <strong className="text-white font-semibold">{currency(metrics.platformEarnings)}</strong> with{' '}
+                <strong className="text-white font-semibold">{metrics.totalOrdersCompleted}</strong> completed bookings and{' '}
+                <strong className="text-white font-semibold">{metrics.pendingBookings}</strong> awaiting partner dispatch.
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
             <Link to="/bookings">
-              <button className="rounded-xl bg-white/10 hover:bg-white/20 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors border border-white/15">
-                Review Bookings
+              <button className="rounded-xl border border-slate-700 bg-slate-800/60 px-3.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors">
+                Review bookings
               </button>
             </Link>
             <Link to="/technicians">
-              <button className="rounded-xl bg-primary-600 hover:bg-primary-500 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors shadow-xs">
-                Dispatch Technicians
+              <button className="rounded-xl bg-[#C86A37] hover:bg-[#A85028] px-3.5 py-1.5 text-xs font-medium text-white transition-colors shadow-2xs">
+                Dispatch technicians
               </button>
             </Link>
           </div>
         </div>
       </div>
 
-      {/* Row of Hero Stat Cards (Design Reference 2 & 3) */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Row of Hero Stat Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          title="Total Platform Earnings"
+          title="Platform revenue"
           value={currency(metrics.platformEarnings)}
-          change="+12.4%"
-          isPositive={true}
           period="Lifetime"
-          subvalue="From completed jobs"
+          subvalue="From completed bookings"
           icon={IndianRupee}
-          iconColor="primary"
         />
 
         <StatCard
-          title="Completed Bookings"
+          title="Completed bookings"
           value={compactNumber(metrics.totalOrdersCompleted)}
           progress={completionRate}
           period="Total"
           subvalue={`${metrics.pendingBookings} in progress or pending`}
-          change={`${completionRate}% completion`}
+          change={metrics.totalBookings > 0 ? `${completionRate}% fulfillment` : null}
           isPositive={completionRate >= 50}
         />
 
         <StatCard
-          title="Field Technicians"
+          title="Field technicians"
           value={technicians.length}
-          change={`${verifiedTechCount} Verified`}
-          isPositive={true}
+          change={verifiedTechCount > 0 ? `${verifiedTechCount} verified` : null}
           period="Active"
-          subvalue="Assigned to categories"
+          subvalue="Assigned across zones"
           icon={Wrench}
-          iconColor="emerald"
         />
 
         <StatCard
-          title="Customer Base"
+          title="Customer base"
           value={compactNumber(customers.length)}
-          change="+9.2%"
-          isPositive={true}
           period="Registered"
-          subvalue="Across all service zones"
+          subvalue="Active customer profiles"
           icon={Users}
-          iconColor="purple"
         />
       </div>
 
@@ -317,26 +310,26 @@ export function DashboardPage() {
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Left 2 Columns: Main Revenue Chart & Income Breakdown */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Monthly Revenue Dual Bar Chart (Design Reference 1 & 3) */}
+          {/* Monthly Revenue Dual Bar Chart */}
           <Card>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
               <div>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Monthly Performance & Payouts
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                  Monthly performance & payouts
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   Platform earnings vs technician payouts across the last 6 months
                 </p>
               </div>
 
-              <div className="flex items-center gap-3">
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="size-2.5 rounded-full bg-primary-600" />
-                  <span className="text-slate-600 dark:text-slate-300 font-medium">Platform Fee</span>
+              <div className="flex items-center gap-4">
+                <div className="flex items-center gap-1.5 text-xs">
+                  <span className="size-2 rounded-sm bg-primary-600" />
+                  <span className="text-slate-600 dark:text-slate-300 font-medium">Platform fee</span>
                 </div>
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="size-2.5 rounded-full bg-emerald-500" />
-                  <span className="text-slate-600 dark:text-slate-300 font-medium">Technician Payout</span>
+                <div className="flex items-center gap-1.5 text-xs">
+                  <span className="size-2 rounded-sm bg-emerald-600" />
+                  <span className="text-slate-600 dark:text-slate-300 font-medium">Technician payout</span>
                 </div>
               </div>
             </div>
@@ -360,12 +353,12 @@ export function DashboardPage() {
                   <Tooltip
                     formatter={(val, name) => [
                       currency(val),
-                      name === 'platformRevenue' ? 'Platform Earnings' : 'Technician Payouts',
+                      name === 'platformRevenue' ? 'Platform fee' : 'Technician payout',
                     ]}
                     contentStyle={{
                       backgroundColor: '#0F172A',
                       borderColor: '#1E293B',
-                      borderRadius: '16px',
+                      borderRadius: '8px',
                       color: '#F8FAFC',
                       fontSize: '12px',
                     }}
@@ -373,13 +366,13 @@ export function DashboardPage() {
                   <Bar
                     dataKey="platformRevenue"
                     fill="#C86A37"
-                    radius={[10, 10, 0, 0]}
+                    radius={[4, 4, 0, 0]}
                     name="platformRevenue"
                   />
                   <Bar
                     dataKey="technicianPayouts"
-                    fill="#10B981"
-                    radius={[10, 10, 0, 0]}
+                    fill="#059669"
+                    radius={[4, 4, 0, 0]}
                     name="technicianPayouts"
                   />
                 </BarChart>
@@ -387,60 +380,57 @@ export function DashboardPage() {
             </div>
           </Card>
 
-          {/* Income Breakdown & Categories (Design Reference 3) */}
+          {/* Income Breakdown & Categories */}
           <Card>
             <div className="flex items-center justify-between mb-5">
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Demand & Service Breakdown
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                  Service demand breakdown
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Service categories distribution by booking volume</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Booking distribution by service category</p>
               </div>
-              <Badge tone="info">Live Mix</Badge>
+              <Badge tone="neutral" size="sm">Catalog mix</Badge>
             </div>
 
             {categoryBreakdown.length ? (
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
-                {categoryBreakdown.map((item, idx) => {
-                  const colors = ['#C86A37', '#7E1926', '#10B981', '#F59E0B', '#06B6D4']
-                  return (
-                    <div
-                      key={item.name}
-                      className="flex flex-col items-center text-center p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800"
-                    >
-                      <ProgressRing
-                        percent={item.percent}
-                        size={52}
-                        strokeWidth={4.5}
-                        color={colors[idx % colors.length]}
-                      />
-                      <span className="mt-2 text-xs font-bold text-slate-800 dark:text-slate-200 truncate w-full">
-                        {item.name}
-                      </span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
-                        {item.count} orders
-                      </span>
-                    </div>
-                  )
-                })}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                {categoryBreakdown.map((item, idx) => (
+                  <div
+                    key={item.name}
+                    className="flex flex-col items-center text-center p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800"
+                  >
+                    <ProgressRing
+                      percent={item.percent}
+                      size={52}
+                      strokeWidth={4.5}
+                      color={idx === 0 ? '#C86A37' : '#475569'}
+                    />
+                    <span className="mt-2 text-xs font-semibold text-slate-800 dark:text-slate-200 truncate w-full">
+                      {item.name}
+                    </span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 font-normal tabular-nums">
+                      {item.count} orders
+                    </span>
+                  </div>
+                ))}
               </div>
             ) : (
               <p className="text-xs text-slate-400 dark:text-slate-400">No service categories data yet.</p>
             )}
           </Card>
 
-          {/* Recent Bookings Data Table (Design Reference 2) */}
+          {/* Recent Bookings Data Table */}
           <Card>
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Recent Service Operations
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                  Recent service operations
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">Latest active bookings and field progress</p>
               </div>
               <Link to="/bookings">
                 <Button variant="ghost" size="sm">
-                  View All Bookings
+                  View all bookings
                 </Button>
               </Link>
             </div>
@@ -448,13 +438,13 @@ export function DashboardPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-slate-100 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    <th className="pb-3 pl-1">Booking</th>
-                    <th className="pb-3">Customer</th>
-                    <th className="pb-3">Service</th>
-                    <th className="pb-3">Scheduled</th>
-                    <th className="pb-3">Status</th>
-                    <th className="pb-3 text-right pr-1">Total</th>
+                  <tr className="border-b border-slate-100 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <th className="pb-3 pl-1 font-medium">Booking</th>
+                    <th className="pb-3 font-medium">Customer</th>
+                    <th className="pb-3 font-medium">Service</th>
+                    <th className="pb-3 font-medium">Scheduled</th>
+                    <th className="pb-3 font-medium">Status</th>
+                    <th className="pb-3 text-right pr-1 font-medium">Total</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
@@ -473,17 +463,17 @@ export function DashboardPage() {
                   ) : (
                     recentBookings.map((b) => (
                       <tr key={b.id} className="group hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                        <td className="py-3 pl-1 font-mono text-xs font-bold text-slate-900 dark:text-white">
+                        <td className="py-3 pl-1 font-mono text-xs font-semibold text-slate-900 dark:text-white">
                           <Link to="/bookings" className="hover:text-primary-600 transition-colors">
                             {b.bookingCode || b.id.slice(0, 8)}
                           </Link>
                         </td>
                         <td className="py-3">
                           <div className="flex items-center gap-2">
-                            <div className="flex size-7 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 font-bold text-[10px] text-slate-700 dark:text-slate-300">
+                            <div className="flex size-7 items-center justify-center rounded-md bg-slate-100 dark:bg-slate-800 font-semibold text-[11px] text-slate-600 dark:text-slate-300">
                               {(b.customerName || b.customerId || 'C')[0].toUpperCase()}
                             </div>
-                            <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                            <span className="text-xs font-medium text-slate-800 dark:text-slate-200">
                               {b.customerName || 'Customer'}
                             </span>
                           </div>
@@ -510,7 +500,7 @@ export function DashboardPage() {
                             {b.status || 'New'}
                           </Badge>
                         </td>
-                        <td className="py-3 pr-1 text-right font-semibold text-xs text-slate-900 dark:text-white">
+                        <td className="py-3 pr-1 text-right font-medium text-xs text-slate-900 dark:text-white tabular-nums">
                           {currency(b.totalAmount || b.estimatedPrice || b.amount || 0)}
                         </td>
                       </tr>
@@ -524,17 +514,17 @@ export function DashboardPage() {
 
         {/* Right Column: Gauges, Revisit Stats, Daily Activity */}
         <div className="space-y-6">
-          {/* Target Efficiency Radial Gauge (Design Reference 2 & 3) */}
+          {/* Target Efficiency Radial Gauge */}
           <Card>
             <div className="flex items-center justify-between mb-2">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Service Fulfillment
+              <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                Service fulfillment
               </h3>
-              <Badge tone="success">90% Goal</Badge>
+              <Badge tone="neutral" size="sm">90% target</Badge>
             </div>
             <RadialGauge
               percent={completionRate}
-              label="Completion Rate"
+              label="Completion rate"
               target="90%"
               subtext={`${metrics.totalOrdersCompleted} of ${metrics.totalBookings} orders`}
               growth={completionRate >= 50 ? '+3.4%' : '-1.2%'}
@@ -545,62 +535,71 @@ export function DashboardPage() {
           <Card>
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Revisit Lifecycle
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                  Warranty revisits
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Free warranty revisit claims</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Free warranty service claims</p>
               </div>
               <Link to="/revisits">
                 <Button variant="ghost" size="sm">
-                  View All
+                  View all
                 </Button>
               </Link>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-2xl border border-slate-100 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
-                <span className="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-300">Total Revisits</span>
-                <p className="mt-1 text-xl font-extrabold text-slate-900 dark:text-white">
+              <div className="rounded-xl border border-slate-200/70 bg-slate-50/50 p-3.5 dark:border-slate-800 dark:bg-slate-800/30">
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Total claims</span>
+                <p className="mt-1 text-xl font-semibold text-slate-900 dark:text-white tabular-nums">
                   {revisitAnalytics.total}
                 </p>
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">{revisitAnalytics.rate}% claim rate</span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">{revisitAnalytics.rate}% claim rate</span>
               </div>
 
-              <div className="rounded-2xl border border-amber-100 bg-amber-50/50 p-3.5 dark:border-amber-900/30 dark:bg-amber-950/20">
-                <span className="text-[11px] font-semibold uppercase text-amber-700 dark:text-amber-300">Pending</span>
-                <p className="mt-1 text-xl font-extrabold text-amber-700 dark:text-amber-300">
+              <div className="rounded-xl border border-slate-200/70 bg-slate-50/50 p-3.5 dark:border-slate-800 dark:bg-slate-800/30">
+                <div className="flex items-center gap-1.5">
+                  <span className="size-1.5 rounded-full bg-amber-500 shrink-0" />
+                  <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Pending dispatch</span>
+                </div>
+                <p className="mt-1 text-xl font-semibold text-slate-900 dark:text-white tabular-nums">
                   {revisitAnalytics.pending}
                 </p>
-                <span className="text-[10px] text-amber-700 dark:text-amber-300/90 font-medium">Requires dispatch</span>
+                <span className="text-[11px] text-amber-700 dark:text-amber-400 font-medium">Awaiting assignment</span>
               </div>
 
-              <div className="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-3.5 dark:border-emerald-900/30 dark:bg-emerald-950/20">
-                <span className="text-[11px] font-semibold uppercase text-emerald-700 dark:text-emerald-300">Completed</span>
-                <p className="mt-1 text-xl font-extrabold text-emerald-700 dark:text-emerald-300">
+              <div className="rounded-xl border border-slate-200/70 bg-slate-50/50 p-3.5 dark:border-slate-800 dark:bg-slate-800/30">
+                <div className="flex items-center gap-1.5">
+                  <span className="size-1.5 rounded-full bg-emerald-500 shrink-0" />
+                  <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Completed</span>
+                </div>
+                <p className="mt-1 text-xl font-semibold text-slate-900 dark:text-white tabular-nums">
                   {revisitAnalytics.completed}
                 </p>
-                <span className="text-[10px] text-emerald-700 dark:text-emerald-300/90 font-medium">Resolved successfully</span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">Resolved in field</span>
               </div>
 
-              <div className="rounded-2xl border border-rose-100 bg-rose-50/50 p-3.5 dark:border-rose-900/30 dark:bg-rose-950/20">
-                <span className="text-[11px] font-semibold uppercase text-rose-700 dark:text-rose-300">Failed / Drop</span>
-                <p className="mt-1 text-xl font-extrabold text-rose-700 dark:text-rose-300">
+              <div className="rounded-xl border border-slate-200/70 bg-slate-50/50 p-3.5 dark:border-slate-800 dark:bg-slate-800/30">
+                <div className="flex items-center gap-1.5">
+                  <span className="size-1.5 rounded-full bg-rose-500 shrink-0" />
+                  <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Cancelled</span>
+                </div>
+                <p className="mt-1 text-xl font-semibold text-slate-900 dark:text-white tabular-nums">
                   {revisitAnalytics.failed}
                 </p>
-                <span className="text-[10px] text-rose-700 dark:text-rose-300/90 font-medium">Cancelled claims</span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">Withdrawn claims</span>
               </div>
             </div>
 
             {revisitAnalytics.mostRevisitedServices.length ? (
               <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">Most Claimed Services</span>
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Most claimed services</span>
                 <div className="mt-2 space-y-2">
                   {revisitAnalytics.mostRevisitedServices.slice(0, 3).map((item) => (
                     <div key={item.name} className="flex items-center justify-between text-xs">
-                      <span className="truncate max-w-[180px] font-medium text-slate-700 dark:text-slate-300">
+                      <span className="truncate max-w-[180px] text-slate-700 dark:text-slate-300">
                         {item.name}
                       </span>
-                      <Badge tone="warning" size="sm">
+                      <Badge tone="neutral" size="sm">
                         {item.count}
                       </Badge>
                     </div>
@@ -610,36 +609,43 @@ export function DashboardPage() {
             ) : null}
           </Card>
 
-          {/* Daily Activity Sparkline / Weekly Pill Bars (Design Reference 1) */}
+          {/* Daily Activity Sparkline / Weekly Pill Bars */}
           <Card>
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Weekly Booking Rhythm
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                  Weekly booking volume
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Activity spread across last 7 days</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Daily bookings over the past 7 days</p>
               </div>
-              <Badge tone="info">This Week</Badge>
+              <Badge tone="neutral" size="sm" className="whitespace-nowrap shrink-0">7 days</Badge>
             </div>
 
-            <div className="h-36 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={dailyTransactions}>
-                  <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748B' }} />
-                  <Tooltip
-                    formatter={(val) => [`${val} Bookings`, 'Total']}
-                    contentStyle={{
-                      backgroundColor: '#0F172A',
-                      borderColor: '#1E293B',
-                      borderRadius: '12px',
-                      color: '#F8FAFC',
-                      fontSize: '11px',
-                    }}
-                  />
-                  <Bar dataKey="bookings" fill="#818CF8" radius={[8, 8, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            {dailyTransactions.every((d) => d.bookings === 0) ? (
+              <div className="flex h-36 w-full flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center">
+                <Calendar className="size-5 text-slate-400" />
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">No bookings recorded in the past 7 days</p>
+              </div>
+            ) : (
+              <div className="h-36 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={dailyTransactions}>
+                    <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748B' }} />
+                    <Tooltip
+                      formatter={(val) => [`${val} bookings`, 'Volume']}
+                      contentStyle={{
+                        backgroundColor: '#0F172A',
+                        borderColor: '#1E293B',
+                        borderRadius: '8px',
+                        color: '#F8FAFC',
+                        fontSize: '11px',
+                      }}
+                    />
+                    <Bar dataKey="bookings" fill="#C86A37" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
           </Card>
         </div>
       </div>
