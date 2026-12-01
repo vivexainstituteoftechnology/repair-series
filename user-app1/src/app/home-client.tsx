@@ -46,6 +46,7 @@ import { FloatingCartBar } from "@/components/home/floating-cart-bar";
 import { BookConsultationModal } from "@/components/wall-panel/book-consultation-modal";
 import { SERVICE_CITIES } from "@/lib/seo/site";
 import { getDb } from "@/lib/firebase/firestore";
+import { getPublicCache, setPublicCache } from "@/lib/cache/offline-cache";
 import type { ServiceDoc as FirestoreServiceDoc } from "@/lib/booking/types";
 import { serviceHasVariations } from "@/lib/services/pricing";
 import {
@@ -112,9 +113,49 @@ export function HomePageClient() {
   useEffect(() => {
     let cancelled = false;
 
-    async function fetchData() {
+    async function hydrateFromCache(): Promise<boolean> {
       try {
-        setLoadError(null);
+        const [cCats, cSvcs, cSoon, cTypes, cIssues, cBanners, cSections, cFaqs, cGeneral, cHero] =
+          await Promise.all([
+            getPublicCache<CategoryDoc[]>("categories"),
+            getPublicCache<ServiceDoc[]>("services"),
+            getPublicCache<ServiceDoc[]>("coming_soon"),
+            getPublicCache<CategoryDoc[]>("serviceTypes"),
+            getPublicCache<CategoryDoc[]>("serviceCategories"),
+            getPublicCache<HomeBannerDoc[]>("banners"),
+            getPublicCache<HomeSectionDoc[]>("homeSections"),
+            getPublicCache<Array<{ q: string; a: string }>>("faqs"),
+            getPublicCache<{ googleReviewUrl?: string; homeReviews?: HomeReview[] }>("settings_general"),
+            getPublicCache<HeroMarketplaceItem[]>("settings_heroMarketplace"),
+          ]);
+        if (cancelled) return false;
+        let populated = false;
+        if (cCats?.data?.length) { setCategories(cCats.data); populated = true; }
+        if (cSvcs?.data?.length) { setServices(cSvcs.data); populated = true; }
+        if (cSoon?.data?.length) setComingSoon(cSoon.data);
+        if (cTypes?.data?.length) setServiceTypes(cTypes.data);
+        if (cIssues?.data?.length) setServiceCategories(cIssues.data);
+        if (cBanners?.data?.length) setBanners(cBanners.data);
+        if (cSections?.data?.length) {
+          setCmsSections(filterHomeSectionsForPlatform(cSections.data, "desktopWeb"));
+        }
+        if (cFaqs?.data?.length) setDynamicFaqs(cFaqs.data);
+        if (cGeneral?.data) {
+          if (cGeneral.data.googleReviewUrl) setGoogleReviewUrl(cGeneral.data.googleReviewUrl);
+          if (cGeneral.data.homeReviews?.length) setHomeReviews(cGeneral.data.homeReviews);
+        }
+        if (cHero?.data?.length) setHeroMarketplaceItems(cHero.data);
+        if (populated) setIsLoading(false);
+        return populated;
+      } catch {
+        return false;
+      }
+    }
+
+    async function fetchData() {
+      const hasCached = await hydrateFromCache();
+      try {
+        if (!hasCached) setLoadError(null);
         const db = getDb();
         if (!db) throw new Error("Firebase is not configured");
 
@@ -135,48 +176,52 @@ export function HomePageClient() {
             id: d.id,
             ...d.data(),
           })) as CategoryDoc[];
-          setCategories(
-            fetchedCategories.filter(
-              (cat) => cat.active !== false && cat.isActive !== false,
-            ),
+          const activeCats = fetchedCategories.filter(
+            (cat) => cat.active !== false && cat.isActive !== false,
           );
+          setCategories(activeCats);
+          void setPublicCache("categories", activeCats);
         }
 
         if (svcRes.status === "fulfilled") {
-          setServices(
-            svcRes.value.docs
-              .map((d) => ({ id: d.id, ...d.data() }))
-              .filter((s) => String((s as ServiceDoc).status ?? "Active") === "Active") as ServiceDoc[],
-          );
+          const activeSvcs = svcRes.value.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .filter((s) => String((s as ServiceDoc).status ?? "Active") === "Active") as ServiceDoc[];
+          setServices(activeSvcs);
+          void setPublicCache("services", activeSvcs);
         }
 
         if (soonRes.status === "fulfilled") {
-          setComingSoon(
-            soonRes.value.docs
-              .map((d) => ({ id: d.id, ...d.data() }) as ServiceDoc)
-              .filter((s) => String((s as { previewStatus?: string }).previewStatus ?? "Active") !== "Inactive"),
-          );
+          const activeSoon = soonRes.value.docs
+            .map((d) => ({ id: d.id, ...d.data() }) as ServiceDoc)
+            .filter((s) => String((s as { previewStatus?: string }).previewStatus ?? "Active") !== "Inactive");
+          setComingSoon(activeSoon);
+          void setPublicCache("coming_soon", activeSoon);
         }
 
         if (typeRes.status === "fulfilled") {
-          setServiceTypes(
-            sortByDisplayOrder(
-              typeRes.value.docs
-                .map((d) => ({ id: d.id, ...d.data() }) as CategoryDoc)
-                .filter((row) => isCatalogActive(row)),
-            ),
+          const activeTypes = sortByDisplayOrder(
+            typeRes.value.docs
+              .map((d) => ({ id: d.id, ...d.data() }) as CategoryDoc)
+              .filter((row) => isCatalogActive(row)),
           );
+          setServiceTypes(activeTypes);
+          void setPublicCache("serviceTypes", activeTypes);
         }
 
         if (issueRes.status === "fulfilled") {
-          setServiceCategories(issueRes.value.docs.map((d) => ({ id: d.id, ...d.data() }) as CategoryDoc));
+          const issues = issueRes.value.docs.map((d) => ({ id: d.id, ...d.data() }) as CategoryDoc);
+          setServiceCategories(issues);
+          void setPublicCache("serviceCategories", issues);
         }
 
         if (bannerRes.status === "fulfilled") {
-          setBanners(bannerRes.value.docs.map((d) => ({ id: d.id, ...d.data() }) as HomeBannerDoc));
+          const bannerRows = bannerRes.value.docs.map((d) => ({ id: d.id, ...d.data() }) as HomeBannerDoc);
+          setBanners(bannerRows);
+          void setPublicCache("banners", bannerRows);
         }
       } catch (error) {
-        if (!cancelled) {
+        if (!cancelled && !hasCached) {
           setLoadError(
             error instanceof Error ? error.message : "Could not load services. Please refresh the page.",
           );
@@ -222,6 +267,7 @@ export function HomePageClient() {
         }))
         .filter((r) => r.name && r.text);
       if (parsed.length) setHomeReviews(parsed);
+      void setPublicCache("settings_general", { googleReviewUrl: url, homeReviews: parsed });
     });
     return () => unsub();
   }, []);
@@ -238,7 +284,10 @@ export function HomePageClient() {
             q: String(d.question || d.q || "").trim(),
             a: String(d.answer || d.a || "").trim(),
           }));
-        if (rows.length > 0) setDynamicFaqs(rows);
+        if (rows.length > 0) {
+          setDynamicFaqs(rows);
+          void setPublicCache("faqs", rows);
+        }
       }
     });
     return () => unsub();
@@ -254,6 +303,7 @@ export function HomePageClient() {
         const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as HomeSectionDoc);
         if (rows.length > 0) {
           setCmsSections(filterHomeSectionsForPlatform(rows, "desktopWeb"));
+          void setPublicCache("homeSections", rows);
         }
       })
       .catch(() => {});
@@ -261,6 +311,7 @@ export function HomePageClient() {
     const unsub = onSnapshot(collection(db, "homeSections"), (snap) => {
       const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as HomeSectionDoc);
       setCmsSections(filterHomeSectionsForPlatform(rows, "desktopWeb"));
+      void setPublicCache("homeSections", rows);
     });
     return () => unsub();
   }, []);

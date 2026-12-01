@@ -1816,10 +1816,9 @@ export function BookingsPage() {
               blank, coordinates are filled when geocoding succeeds (same as <strong>Fill missing coordinates</strong>).
             </p>
             <p className="mt-2">
-              For production geocoding, set{' '}
-              <code className="rounded bg-[var(--surface-high)] px-1">VITE_GOOGLE_GEOCODING_API_KEY</code> in{' '}
-              <code className="rounded bg-[var(--surface-high)] px-1">.env.local</code>; dev can use the Nominatim proxy
-              (<code className="rounded bg-[var(--surface-high)] px-1">/nominatim</code>).
+              Coordinates use Google Maps Geocoding via{' '}
+              <code className="rounded bg-[var(--surface-high)] px-1">VITE_GOOGLE_GEOCODING_API_KEY</code> or the
+              backend Google Maps proxy (<code className="rounded bg-[var(--surface-high)] px-1">/api/maps/geocode</code>).
             </p>
           </div>
 

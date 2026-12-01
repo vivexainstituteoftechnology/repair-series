@@ -25,7 +25,7 @@ function MobileBannerCard({ banner }: { banner: NormalizedBanner }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={banner.image}
-            alt=""
+            alt={banner.title || banner.tagline || "Repair Series service offer"}
             className="h-full w-full object-cover"
           />
         </Link>
@@ -48,7 +48,7 @@ function DesktopBannerCard({ banner }: { banner: NormalizedBanner }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={banner.image}
-            alt=""
+            alt={banner.title || banner.tagline || "Repair Series promotional service banner"}
             className="absolute inset-0 h-full w-full object-cover"
           />
         </Link>

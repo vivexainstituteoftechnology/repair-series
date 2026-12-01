@@ -51,9 +51,14 @@ export function canAccessPath(role, pathname) {
   }
   if (role === ROLES.SUPER_ADMIN) return true
   if (role === ROLES.TECHNICIAN_MANAGER) {
-    return ['/technicians', '/peak-hours', '/paused-jobs', '/scheduling-settings', '/partner-wallets'].includes(
-      normalized,
-    )
+    return [
+      '/technicians',
+      '/peak-hours',
+      '/paused-jobs',
+      '/scheduling-settings',
+      '/partner-wallets',
+      '/support-chat',
+    ].includes(normalized)
   }
   if (role === ROLES.BOOKING_MANAGER) {
     return [
@@ -64,6 +69,7 @@ export function canAccessPath(role, pathname) {
       '/invoices',
       '/reviews',
       '/notifications',
+      '/support-chat',
       '/wall-panel/bookings',
       '/wall-panel/employees',
       '/wall-panel/designs',
@@ -94,7 +100,9 @@ export function canAccessPath(role, pathname) {
     return normalized === '/wall-panel/my-jobs'
   }
   if (role === 'supportManager') {
-    return ['/bookings', '/customers', '/paused-jobs', '/location-history', '/revisits'].includes(normalized)
+    return ['/bookings', '/customers', '/paused-jobs', '/location-history', '/revisits', '/support-chat'].includes(
+      normalized,
+    )
   }
   return false
 }

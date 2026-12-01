@@ -260,3 +260,17 @@ body{
 }::-webkit-scrollbar{
   width: 8px;
 }
+
+/* Prevent skeleton/content flash before splash screen finishes for human sessions */
+html[data-rs-boot="splash"] #rs-app-shell {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+html[data-rs-boot="splash"]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  background: linear-gradient(150deg, #C45508 0%, #9A4206 58%, #7C3304 100%);
+  pointer-events: auto;
+}

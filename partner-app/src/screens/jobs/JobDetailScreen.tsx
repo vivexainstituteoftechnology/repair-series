@@ -183,6 +183,21 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
           <View style={styles.cardHeaderRow}>
             <Text style={styles.cardTitle}>Customer Contact</Text>
             <View style={styles.contactButtonsRow}>
+              {!isCancelled ? (
+                <TouchableOpacity
+                  onPress={() =>
+                    navigation.navigate("PartnerChat", {
+                      bookingId,
+                      customerName: booking.customerName,
+                      customerPhone: booking.customerPhone,
+                      mode: "booking",
+                    })
+                  }
+                  style={[styles.contactCircle, { backgroundColor: "#FFF7ED" }]}
+                >
+                  <Ionicons name="chatbubbles" size={18} color={COLORS.primary} />
+                </TouchableOpacity>
+              ) : null}
               <TouchableOpacity
                 onPress={handleCall}
                 style={[styles.contactCircle, { backgroundColor: "#EFF6FF" }]}

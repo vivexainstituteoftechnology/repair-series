@@ -8,6 +8,7 @@ import { getCategoryPath, getHierarchyPath } from "@/lib/catalog/slug";
 import { isWallPanelCatalogItem } from "@/lib/catalog/wallPanel";
 import { isCatalogActive, sortByDisplayOrder } from "@/lib/catalog/hierarchy";
 import { getDb } from "@/lib/firebase/firestore";
+import { getPublicCache, setPublicCache } from "@/lib/cache/offline-cache";
 import { Skeleton } from "@/components/ui/skeleton";
 
 type CategoryDoc = {
@@ -44,7 +45,21 @@ export function CategoriesGrid() {
     let mounted = true;
 
     const run = async () => {
-      if (mounted) {
+      let hasCached = false;
+      try {
+        const [cachedCats, cachedTypes] = await Promise.all([
+          getPublicCache<CategoryDoc[]>("categories"),
+          getPublicCache<CategoryDoc[]>("serviceTypes"),
+        ]);
+        if (mounted && (cachedCats?.data?.length || cachedTypes?.data?.length)) {
+          if (cachedCats?.data?.length) setCategories(cachedCats.data);
+          if (cachedTypes?.data?.length) setServiceTypes(cachedTypes.data);
+          setLoading(false);
+          hasCached = true;
+        }
+      } catch {}
+
+      if (mounted && !hasCached) {
         setLoading(true);
         setError(null);
       }
@@ -72,10 +87,16 @@ export function CategoriesGrid() {
             }))
           : [];
         if (!mounted) return;
-        setCategories(rows.filter((c) => isCatalogActive(c)));
-        setServiceTypes(sortByDisplayOrder(types.filter((c) => isCatalogActive(c))));
+        const activeCats = rows.filter((c) => isCatalogActive(c));
+        const activeTypes = sortByDisplayOrder(types.filter((c) => isCatalogActive(c)));
+        setCategories(activeCats);
+        setServiceTypes(activeTypes);
+        void Promise.all([
+          setPublicCache("categories", activeCats),
+          setPublicCache("serviceTypes", activeTypes),
+        ]);
       } catch (e) {
-        if (!mounted) return;
+        if (!mounted || hasCached) return;
         setError(
           e instanceof Error
             ? e.message

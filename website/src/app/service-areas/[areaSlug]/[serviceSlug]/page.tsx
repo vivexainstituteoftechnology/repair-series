@@ -92,28 +92,27 @@ export default async function ServiceLocationPage({ params }: PageProps) {
   const localBusinessJsonLd = {
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
-    name: `${SITE_NAME} - ${appliance.name} in ${location.name}, Gurgaon`,
+    name: `${SITE_NAME} — ${appliance.name} in ${location.name}, Gurugram`,
     url: canonicalUrl,
     telephone: "+919311788877",
     priceRange: "₹₹",
     image: `${SITE_URL}/web-app-manifest-512x512.png`,
-    description: `Professional doorstep ${appliance.name} in ${location.name}, Gurgaon. Arriving in ${location.responseTime} with 30-day warranty and genuine spare parts.`,
-    address: {
-      "@type": "PostalAddress",
-      streetAddress: location.landmarks[0] || `${location.name}, Sector 37D`,
-      addressLocality: "Gurugram",
-      addressRegion: "Haryana",
-      postalCode: location.pincode,
-      addressCountry: "IN",
-    },
-    geo: {
-      "@type": "GeoCoordinates",
-      latitude: 28.4012186,
-      longitude: 76.9557952,
+    description: `Professional doorstep ${appliance.name} in ${location.name}, Gurugram (Pin ${location.pincode}). Arriving in ${location.responseTime} with 30-day warranty and genuine spare parts.`,
+    parentOrganization: {
+      "@type": "LocalBusiness",
+      name: SITE_NAME,
+      url: SITE_URL,
     },
     areaServed: {
-      "@type": "AdministrativeArea",
-      name: `${location.name}, Gurgaon`,
+      "@type": "Place",
+      name: `${location.name}, Gurugram`,
+      address: {
+        "@type": "PostalAddress",
+        addressLocality: "Gurugram",
+        addressRegion: "Haryana",
+        postalCode: location.pincode,
+        addressCountry: "IN",
+      },
     },
     openingHoursSpecification: [
       {

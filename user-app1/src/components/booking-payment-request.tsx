@@ -7,6 +7,7 @@ import { launchRazorpayCustomerCheckout } from "@/lib/payments/client-checkout";
 import { getCustomerTotal } from "@/lib/booking/finance";
 import type { BookingDoc } from "@/lib/booking/types";
 import { getDb } from "@/lib/firebase/firestore";
+import { requireOnlineForBooking } from "@/lib/network/online-check";
 
 type Props = {
   booking: BookingDoc;
@@ -35,8 +36,14 @@ export function BookingPaymentRequestBanner({ booking, customerId }: Props) {
     0;
 
   const onPay = async () => {
-    setLoading(true);
     setError(null);
+    try {
+      await requireOnlineForBooking();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "You're currently offline. Please connect to the internet to confirm your booking.");
+      return;
+    }
+    setLoading(true);
     try {
       await launchRazorpayCustomerCheckout({
         bookingId: String(booking.id),

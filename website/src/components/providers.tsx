@@ -7,6 +7,9 @@ import { GuestBrowseProvider } from "@/context/guest-browse-context";
 import { LocationProvider } from "@/context/location-context";
 import { ServiceModalProvider } from "@/context/service-modal-context";
 import { AppSettingsProvider } from "@/context/app-settings-context";
+import { CompleteProfileGate } from "@/components/auth/complete-profile-gate";
+import { OfflineStatusBanner } from "@/components/offline-status-banner";
+import { ServiceWorkerRegister } from "@/components/service-worker-register";
 
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
@@ -15,7 +18,12 @@ export function AppProviders({ children }: { children: ReactNode }) {
         <CatalogProvider>
           <CartProvider>
             <ServiceModalProvider>
-              <GuestBrowseProvider>{children}</GuestBrowseProvider>
+              <GuestBrowseProvider>
+                <ServiceWorkerRegister />
+                <CompleteProfileGate />
+                <OfflineStatusBanner />
+                {children}
+              </GuestBrowseProvider>
             </ServiceModalProvider>
           </CartProvider>
         </CatalogProvider>

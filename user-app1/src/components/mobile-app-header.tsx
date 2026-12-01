@@ -54,9 +54,10 @@ export function MobileAppHeader() {
   const router = useRouter();
   const { itemCount } = useCart();
 
-  // On home, location landing pages, dev tools, or dedicated Wall Panels studio screens, mobile app header is not shown
+  // On home, auth, location landing pages, dev tools, or dedicated Wall Panels studio screens, subpage app header is omitted
   if (
     pathname === "/" ||
+    pathname.startsWith("/auth") ||
     pathname.startsWith("/dev") ||
     pathname.startsWith("/wall-panel") ||
     pathname.startsWith("/service-areas")

@@ -5,13 +5,14 @@ import {
   reauthenticateWithCredential,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
-  signOut,
   updateProfile,
   type User,
 } from "firebase/auth";
 import type { Firestore } from "firebase/firestore";
 import { mapAuthError } from "@/lib/firebase/auth-errors";
 import { getAuthClient } from "@/lib/firebase/auth";
+import { clearPrivateSessionCache } from "@/lib/cache/session-cleanup";
+import { signOutCustomer } from "@/lib/firebase/auth-phone";
 import {
   createCustomerDocument,
   deleteCustomerDocument,
@@ -32,8 +33,7 @@ export class BlockedAccountError extends Error {
 async function ensureNotBlocked(db: Firestore, uid: string): Promise<void> {
   const customer = await getCustomerProfile(db, uid);
   if (isCustomerBlocked(customer)) {
-    const auth = getAuthClient();
-    if (auth) await signOut(auth);
+    await signOutCustomer();
     throw new BlockedAccountError();
   }
 }
@@ -115,9 +115,11 @@ export async function sendPasswordReset(email: string): Promise<void> {
 }
 
 export async function logOut(): Promise<void> {
-  const auth = getAuthClient();
-  if (!auth) throw new Error("Firebase Auth is not configured.");
-  await signOut(auth);
+  await signOutCustomer();
+}
+
+export function clearUserCacheOnly() {
+  clearPrivateSessionCache();
 }
 
 export async function deleteCurrentUserAccount(db: Firestore): Promise<void> {

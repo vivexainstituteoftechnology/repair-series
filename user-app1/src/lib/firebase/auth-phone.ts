@@ -5,12 +5,17 @@ import {
   signInWithCustomToken,
   signInWithPhoneNumber,
   signOut,
+  updateProfile,
   type Auth,
   type ConfirmationResult,
 } from "firebase/auth";
+import { doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { Capacitor } from "@capacitor/core";
 import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
 import { getAuthClient } from "@/lib/firebase/auth";
+import { getDb } from "@/lib/firebase/firestore";
+import { nativeSafeFetch } from "@/lib/capacitor-api";
+import { clearPrivateSessionCache } from "@/lib/cache/session-cleanup";
 import { logPhoneOtpFailure, toPhoneAuthUserError } from "@/lib/auth/phone-errors";
 import { parseIndiaMobile } from "@/lib/auth/phone";
 
@@ -272,48 +277,170 @@ export async function confirmCustomerOtp(code: string) {
   }
 }
 
+export async function signOutCustomer() {
+  const auth = getAuthClient();
+  clearPrivateSessionCache();
+  if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
+    await FirebaseAuthentication.signOut().catch(() => undefined);
+  }
+  if (auth) {
+    await signOut(auth).catch(() => undefined);
+  }
+}
+
+export async function syncNativeSessionToWeb(): Promise<boolean> {
+  if (typeof window === "undefined" || !Capacitor.isNativePlatform()) return false;
+  const auth = getAuthClient();
+  if (!auth) return false;
+  if (auth.currentUser) return true;
+
+  try {
+    const current = await FirebaseAuthentication.getCurrentUser();
+    if (!current?.user) return false;
+    const tokenRes = await FirebaseAuthentication.getIdToken({ forceRefresh: false }).catch(
+      () => null,
+    );
+    if (!tokenRes?.token) return false;
+
+    const res = await nativeSafeFetch("/api/auth/resolve-identity", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${tokenRes.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ role: "customer", issueCustomToken: true }),
+    });
+    const payload = (await res.json().catch(() => ({}))) as {
+      customToken?: string;
+    };
+    if (res.ok && payload.customToken) {
+      await signInWithCustomToken(auth, payload.customToken);
+      return true;
+    }
+  } catch {
+    /* ignore background restore failures */
+  }
+  return false;
+}
+
 export async function resolveCustomerIdentity(displayName?: string) {
   const auth = getAuthClient();
+  const isNative = typeof window !== "undefined" && Capacitor.isNativePlatform();
   let token: string | undefined;
 
-  if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
-    const res = await FirebaseAuthentication.getIdToken().catch(() => null);
+  if (isNative) {
+    const res = await FirebaseAuthentication.getIdToken({ forceRefresh: true }).catch(() => null);
     token = res?.token;
   }
   if (!token && auth?.currentUser) {
-    token = await auth.currentUser.getIdToken().catch(() => undefined);
+    token = await auth.currentUser.getIdToken(true).catch(() => undefined);
   }
 
-  if (!token) throw new Error("Sign in required");
+  if (!token) throw new Error("Sign in required. Please verify OTP again.");
 
-  const endpoint =
-    typeof window !== "undefined" &&
-    (window.location.hostname === "localhost" || Capacitor.isNativePlatform())
-      ? "https://www.repairseries.in/api/auth/resolve-identity"
-      : "/api/auth/resolve-identity";
+  let res: Response;
+  try {
+    res = await nativeSafeFetch("/api/auth/resolve-identity", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        role: "customer",
+        displayName: displayName || "",
+        issueCustomToken: isNative,
+      }),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    throw new Error(
+      msg || "Network connection error while verifying your account. Please check your internet and try again.",
+    );
+  }
 
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ role: "customer", displayName: displayName || "" }),
-  });
   const payload = (await res.json().catch(() => ({}))) as {
     error?: string;
     customToken?: string;
     blocked?: boolean;
     created?: boolean;
     migrated?: boolean;
+    needsName?: boolean;
+    customerName?: string;
     uid?: string;
   };
   if (!res.ok) {
-    if (auth) await signOut(auth).catch(() => undefined);
+    await signOutCustomer();
     throw new Error(payload.error || "Could not complete sign in.");
   }
   if (payload.customToken && auth) {
     await signInWithCustomToken(auth, payload.customToken);
   }
   return payload;
+}
+
+export async function completeCustomerProfileName(fullName: string): Promise<string> {
+  const cleaned = String(fullName || "").trim();
+  if (cleaned.length < 2) {
+    throw new Error("Please enter your full name (at least 2 characters).");
+  }
+
+  const auth = getAuthClient();
+  const db = getDb();
+  let uid = auth?.currentUser?.uid;
+  let phone = auth?.currentUser?.phoneNumber || "";
+
+  if (!uid && typeof window !== "undefined" && Capacitor.isNativePlatform()) {
+    await syncNativeSessionToWeb();
+    uid = auth?.currentUser?.uid;
+    phone = auth?.currentUser?.phoneNumber || phone;
+    if (!uid) {
+      const nativeUser = await FirebaseAuthentication.getCurrentUser().catch(() => null);
+      uid = nativeUser?.user?.uid;
+      phone = nativeUser?.user?.phoneNumber || phone;
+    }
+  }
+
+  if (!uid || !db) {
+    throw new Error("Session expired. Please sign in again.");
+  }
+
+  if (auth?.currentUser) {
+    await updateProfile(auth.currentUser, { displayName: cleaned }).catch(() => undefined);
+  }
+
+  await setDoc(
+    doc(db, "customers", uid),
+    {
+      uid,
+      name: cleaned,
+      profileCompleted: true,
+      ...(phone ? { phone, phoneNormalized: phone, phoneVerified: true } : {}),
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
+
+  // Sync display name to backend identity best-effort
+  try {
+    const token =
+      (await auth?.currentUser?.getIdToken().catch(() => undefined)) ||
+      (typeof window !== "undefined" && Capacitor.isNativePlatform()
+        ? (await FirebaseAuthentication.getIdToken().catch(() => null))?.token
+        : undefined);
+    if (token) {
+      await nativeSafeFetch("/api/auth/resolve-identity", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ role: "customer", displayName: cleaned }),
+      }).catch(() => undefined);
+    }
+  } catch {
+    /* non-fatal */
+  }
+
+  return cleaned;
 }

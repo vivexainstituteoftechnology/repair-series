@@ -79,28 +79,27 @@ export default async function LocationLandingPage({ params }: PageProps) {
   const localBusinessJsonLd = {
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
-    name: `${SITE_NAME} - Appliance Repair in ${location.name}, Gurgaon`,
+    name: `${SITE_NAME} — Appliance Repair in ${location.name}, Gurugram`,
     url: canonicalUrl,
     telephone: "+919311788877",
     priceRange: "₹₹",
     image: `${SITE_URL}/web-app-manifest-512x512.png`,
-    description: `Professional doorstep appliance repair service in ${location.name}, Gurgaon. Same-day AC, washing machine, refrigerator, microwave, and RO service with 30-day warranty.`,
-    address: {
-      "@type": "PostalAddress",
-      streetAddress: location.landmarks[0] || `${location.name}, Sector 37D`,
-      addressLocality: "Gurugram",
-      addressRegion: "Haryana",
-      postalCode: location.pincode,
-      addressCountry: "IN",
-    },
-    geo: {
-      "@type": "GeoCoordinates",
-      latitude: 28.4012186,
-      longitude: 76.9557952,
+    description: `Professional doorstep appliance repair service in ${location.name}, Gurugram (Pin ${location.pincode}). Same-day AC, washing machine, refrigerator, microwave, and RO service arriving in ${location.responseTime} with 30-day warranty.`,
+    parentOrganization: {
+      "@type": "LocalBusiness",
+      name: SITE_NAME,
+      url: SITE_URL,
     },
     areaServed: {
-      "@type": "AdministrativeArea",
-      name: `${location.name}, Gurgaon`,
+      "@type": "Place",
+      name: `${location.name}, Gurugram`,
+      address: {
+        "@type": "PostalAddress",
+        addressLocality: "Gurugram",
+        addressRegion: "Haryana",
+        postalCode: location.pincode,
+        addressCountry: "IN",
+      },
     },
     openingHoursSpecification: [
       {

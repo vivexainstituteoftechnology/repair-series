@@ -34,6 +34,7 @@ import { WallPanelDesignsPage } from './pages/WallPanelDesignsPage'
 import { WallPanelEmployeesPage } from './pages/WallPanelEmployeesPage'
 import { WallPanelBookingsPage } from './pages/WallPanelBookingsPage'
 import { WallPanelMyJobsPage } from './pages/WallPanelMyJobsPage'
+import { SupportChatPage } from './pages/SupportChatPage'
 import { canAccessPath, getDefaultRoute } from './utils/rbac'
 
 function ProtectedRoute({ children }) {
@@ -318,6 +319,14 @@ function App() {
           element={
             <ProtectedRoute>
               <WallPanelMyJobsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/support-chat"
+          element={
+            <ProtectedRoute>
+              <SupportChatPage />
             </ProtectedRoute>
           }
         />

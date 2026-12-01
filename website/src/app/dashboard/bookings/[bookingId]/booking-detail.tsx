@@ -35,6 +35,7 @@ import { canClaimRevisit, getRevisitRemaining } from "@/lib/booking/revisit";
 import { getBookPath } from "@/lib/catalog/slug";
 import { BookingReschedulePanel } from "@/components/booking-reschedule";
 import { LivePartnerTracking } from "@/components/live-partner-tracking";
+import { BookingChatLauncher } from "@/components/chat/booking-chat-launcher";
 
 export function BookingDetail({ bookingId }: { bookingId: string }) {
   const { user, loading: authLoading } = useAuth();
@@ -461,6 +462,34 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
 
           {user ? (
             <BookingPaymentRequestBanner booking={booking} customerId={user.uid} />
+          ) : null}
+
+          {user ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] border bg-white p-5 shadow-sm">
+              <div>
+                <h2 className="text-base font-bold text-[#0a0f1c]">Chat &amp; Support</h2>
+                <p className="text-xs text-[#64748b]">
+                  Message your assigned partner or open a Repair Series support ticket.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {technician &&
+                !["completed", "cancelled", "canceled"].includes(
+                  String(booking.status).toLowerCase(),
+                ) ? (
+                  <BookingChatLauncher
+                    bookingId={bookingId}
+                    mode="booking"
+                    counterpartyName={technician.name || undefined}
+                  />
+                ) : null}
+                <BookingChatLauncher
+                  bookingId={bookingId}
+                  mode="customer_support"
+                  label="Booking Support"
+                />
+              </div>
+            </div>
           ) : null}
 
           {technician &&

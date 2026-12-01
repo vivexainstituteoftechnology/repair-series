@@ -11,6 +11,78 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { getCurrentLocation } from "../../services/locationService";
+import { apiRequest } from "../../services/apiClient";
+
+const PARTNER_GOOGLE_KEY =
+  process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ||
+  process.env.EXPO_PUBLIC_GOOGLE_GEOCODING_API_KEY ||
+  "";
+const PRODUCTION_WEB_ORIGIN =
+  (process.env.EXPO_PUBLIC_WEB_URL || "https://www.repairseries.in").replace(/\/$/, "");
+
+function extractGoogleAddressParts(result: {
+  formatted_address?: string;
+  address_components?: Array<{ long_name: string; types: string[] }>;
+}) {
+  const parts = result.address_components || [];
+  const get = (type: string) => parts.find((p) => p.types.includes(type))?.long_name || "";
+  return {
+    formattedAddress: result.formatted_address || "",
+    city: get("locality") || get("administrative_area_level_2") || get("sublocality"),
+    pincode: get("postal_code"),
+  };
+}
+
+async function googleGeocodeViaServerOrDirect(params: { lat?: number; lng?: number; address?: string }) {
+  if (PARTNER_GOOGLE_KEY) {
+    const query =
+      params.lat != null && params.lng != null
+        ? `latlng=${params.lat},${params.lng}`
+        : `address=${encodeURIComponent(params.address || "")}&components=country:IN`;
+    const res = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?${query}&key=${PARTNER_GOOGLE_KEY}`);
+    const data = await res.json();
+    if (data?.status === "OK" && data?.results?.[0]) {
+      const first = data.results[0];
+      const loc = first.geometry?.location || {};
+      return {
+        lat: Number(loc.lat ?? params.lat),
+        lng: Number(loc.lng ?? params.lng),
+        ...extractGoogleAddressParts(first),
+      };
+    }
+  }
+
+  const endpoint =
+    params.lat != null && params.lng != null
+      ? `/api/maps/geocode?lat=${params.lat}&lng=${params.lng}`
+      : `/api/maps/geocode?address=${encodeURIComponent(params.address || "")}`;
+
+  try {
+    const data = await apiRequest<any>(endpoint, { method: "GET" });
+    if (data && (data.lat != null || data.fullAddress)) {
+      return {
+        lat: Number(data.lat ?? params.lat),
+        lng: Number(data.lng ?? params.lng),
+        formattedAddress: String(data.fullAddress || ""),
+        city: String(data.city || ""),
+        pincode: String(data.pincode || ""),
+      };
+    }
+  } catch {
+    const res = await fetch(`${PRODUCTION_WEB_ORIGIN}${endpoint}`);
+    if (res.ok) {
+      const data = await res.json();
+      return {
+        lat: Number(data.lat ?? params.lat),
+        lng: Number(data.lng ?? params.lng),
+        formattedAddress: String(data.fullAddress || ""),
+        city: String(data.city || ""),
+        pincode: String(data.pincode || ""),
+      };
+    }
+  }
+  return null;
+}
 
 interface GoogleMapPickerProps {
   latitude: number | null;
@@ -53,25 +125,19 @@ export const GoogleMapPicker: React.FC<GoogleMapPickerProps> = ({
         return;
       }
 
-      // Reverse geocode via nominatim / geocoder
+      // Reverse geocode via Google Maps Geocoding
       let formatted = "";
       let city = "";
       let pincode = "";
       try {
-        const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${coords.latitude}&lon=${coords.longitude}`;
-        const res = await fetch(url, {
-          headers: { "User-Agent": "RepairSeriesPartnerApp/1.0", Accept: "application/json" },
+        const rev = await googleGeocodeViaServerOrDirect({
+          lat: coords.latitude,
+          lng: coords.longitude,
         });
-        if (res.ok) {
-          const data = await res.json();
-          formatted = data?.display_name || "";
-          city =
-            data?.address?.city ||
-            data?.address?.town ||
-            data?.address?.suburb ||
-            data?.address?.state_district ||
-            "";
-          pincode = data?.address?.postcode || "";
+        if (rev) {
+          formatted = rev.formattedAddress || "";
+          city = rev.city || "";
+          pincode = rev.pincode || "";
         }
       } catch {}
 
@@ -98,28 +164,21 @@ export const GoogleMapPicker: React.FC<GoogleMapPickerProps> = ({
 
     setSearching(true);
     try {
-      const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&countrycodes=in&limit=1`;
-      const res = await fetch(url, {
-        headers: { "User-Agent": "RepairSeriesPartnerApp/1.0", Accept: "application/json" },
-      });
-      if (res.ok) {
-        const results = await res.json();
-        if (Array.isArray(results) && results.length > 0) {
-          const first = results[0];
-          const lat = parseFloat(first.lat);
-          const lng = parseFloat(first.lon);
-          onLocationSelect({
-            latitude: lat,
-            longitude: lng,
-            formattedAddress: first.display_name,
-          });
-          setSearchQuery("");
-        } else {
-          Alert.alert("Not Found", "Could not locate this address on the map. Please try a different area or landmark.");
-        }
+      const result = await googleGeocodeViaServerOrDirect({ address: q });
+      if (result && Number.isFinite(result.lat) && Number.isFinite(result.lng)) {
+        onLocationSelect({
+          latitude: result.lat,
+          longitude: result.lng,
+          formattedAddress: result.formattedAddress || q,
+          city: result.city || undefined,
+          pincode: result.pincode || undefined,
+        });
+        setSearchQuery("");
+      } else {
+        Alert.alert("Not Found", "Could not locate this address on Google Maps. Please try a different area or landmark.");
       }
     } catch {
-      Alert.alert("Error", "Address search service temporarily unavailable.");
+      Alert.alert("Error", "Google Maps address search temporarily unavailable.");
     } finally {
       setSearching(false);
     }

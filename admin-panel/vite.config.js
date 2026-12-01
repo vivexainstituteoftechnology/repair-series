@@ -9,14 +9,6 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     strictPort: false,
-    proxy: {
-      '/nominatim': {
-        target: 'https://nominatim.openstreetmap.org',
-        changeOrigin: true,
-        secure: true,
-        rewrite: (p) => p.replace(/^\/nominatim/, ''),
-      },
-    },
   },
   preview: {
     host: '127.0.0.1',

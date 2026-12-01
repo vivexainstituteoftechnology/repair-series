@@ -14,6 +14,7 @@ import { useRealtimeAvailableSlots } from "@/hooks/use-realtime-available-slots"
 import type { BookingDoc, ServiceDoc } from "@/lib/booking/types";
 import { getDb } from "@/lib/firebase/firestore";
 import { loadService } from "@/lib/services/helpers";
+import { requireOnlineForBooking } from "@/lib/network/online-check";
 
 type Props = {
   booking: BookingDoc;
@@ -64,9 +65,15 @@ export function BookingReschedulePanel({ booking, bookingId }: Props) {
 
   const onSave = async () => {
     if (!db || !user || !slot) return;
-    setSaving(true);
     setError(null);
     setOk(null);
+    try {
+      await requireOnlineForBooking();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "You're currently offline. Please connect to the internet to confirm your booking.");
+      return;
+    }
+    setSaving(true);
     try {
       await rescheduleBooking(db, {
         bookingId,

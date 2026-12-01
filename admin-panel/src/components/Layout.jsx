@@ -14,6 +14,7 @@ import {
   MapPinned,
   Megaphone,
   Menu,
+  MessageSquare,
   MoonStar,
   PackagePlus,
   PanelLeftClose,
@@ -73,6 +74,7 @@ const navGroups = [
     items: [
       { to: '/revisits', label: 'Revisit Policy', icon: RotateCcw },
       { to: '/paused-jobs', label: 'Paused Jobs', icon: PauseCircle },
+      { to: '/support-chat', label: 'Support & Chat Console', icon: MessageSquare },
       { to: '/location-history', label: 'Location History', icon: MapPinned },
       { to: '/service-areas', label: 'Service Areas', icon: Map },
       { to: '/scheduling-settings', label: 'Scheduling', icon: CalendarClock },

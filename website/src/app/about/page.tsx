@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Container } from "@/components/container";
 import Link from "next/link";
 import { 
@@ -8,19 +9,66 @@ import {
   Sparkles, 
   ArrowRight 
 } from "lucide-react";
+import { LocalSeoBreadcrumbs } from "@/components/seo/local-seo-breadcrumbs";
+import { PageJsonLd } from "@/components/seo/json-ld";
+import { SITE_NAME, SITE_URL } from "@/lib/seo/site";
 
-export const metadata = {
-  title: "About Us | Repair Series",
-  description: "Learn about Repair Series and our mission to deliver trusted appliance repair across Gurugram, Hyderabad & Aligarh.",
+const PAGE_TITLE = "About Repair Series";
+const PAGE_DESCRIPTION =
+  "Learn about Repair Series and our mission to deliver verified doorstep appliance repair, transparent pricing, and 30-day warranty across Gurugram, Hyderabad & Aligarh.";
+
+export const metadata: Metadata = {
+  title: PAGE_TITLE,
+  description: PAGE_DESCRIPTION,
+  alternates: { canonical: `${SITE_URL}/about` },
+  openGraph: {
+    title: `${PAGE_TITLE} | ${SITE_NAME}`,
+    description: PAGE_DESCRIPTION,
+    url: `${SITE_URL}/about`,
+    siteName: SITE_NAME,
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${PAGE_TITLE} | ${SITE_NAME}`,
+    description: PAGE_DESCRIPTION,
+  },
 };
 
 export default function AboutPage() {
+  const aboutSchema = {
+    "@context": "https://schema.org",
+    "@type": "AboutPage",
+    name: `${PAGE_TITLE} | ${SITE_NAME}`,
+    description: PAGE_DESCRIPTION,
+    url: `${SITE_URL}/about`,
+    mainEntity: {
+      "@type": "LocalBusiness",
+      name: SITE_NAME,
+      url: SITE_URL,
+      founder: { "@type": "Person", name: "Devesh Kumar" },
+      areaServed: ["Gurugram", "Gurgaon", "Hyderabad", "Aligarh"],
+    },
+  };
+
   return (
     <div className="flex min-h-screen flex-col overflow-hidden bg-white font-sans text-[#1e293b]">
+      <PageJsonLd
+        title={`${PAGE_TITLE} | ${SITE_NAME}`}
+        description={PAGE_DESCRIPTION}
+        path="/about"
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(aboutSchema) }}
+      />
       
       {/* Page Header */}
-      <section className="bg-[#f8fafc] py-20 text-center sm:py-28">
+      <section className="bg-[#f8fafc] py-16 text-center sm:py-24">
         <Container className="max-w-[800px]">
+          <div className="flex justify-center">
+            <LocalSeoBreadcrumbs items={[{ name: "About Us", url: "/about" }]} />
+          </div>
           <span className="mb-4 inline-block rounded-full border border-[#C86A37]/20 bg-[#FFF7ED] px-4 py-2 text-sm font-bold tracking-wide text-[#C86A37] shadow-sm">
             Our Story
           </span>
@@ -188,12 +236,20 @@ export default function AboutPage() {
           <h2 className="mb-8 text-3xl font-bold tracking-tight text-[#0a0f1c] sm:text-4xl">
             Experience the Repair Series Difference Today
           </h2>
-          <Link
-            href="/contact"
-            className="inline-flex h-14 items-center justify-center rounded-full bg-[#C86A37] px-10 text-base font-bold text-white shadow-[0_8px_20px_rgba(200,106,55,0.25)] transition-all duration-300 hover:-translate-y-1 hover:bg-[#A85028] hover:shadow-[0_10px_25px_rgba(200,106,55,0.35)]"
-          >
-            Book a Service <ArrowRight className="ml-2 size-5" />
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <Link
+              href="/services"
+              className="inline-flex h-14 items-center justify-center rounded-full bg-[#C86A37] px-10 text-base font-bold text-white shadow-[0_8px_20px_rgba(200,106,55,0.25)] transition-all duration-300 hover:-translate-y-1 hover:bg-[#A85028] hover:shadow-[0_10px_25px_rgba(200,106,55,0.35)]"
+            >
+              Book a Service <ArrowRight className="ml-2 size-5" />
+            </Link>
+            <Link
+              href="/contact"
+              className="inline-flex h-14 items-center justify-center rounded-full border border-slate-200 bg-white px-8 text-base font-bold text-[#0a0f1c] transition hover:bg-slate-50"
+            >
+              Contact Support
+            </Link>
+          </div>
         </Container>
       </section>
 

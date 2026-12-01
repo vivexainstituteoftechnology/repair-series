@@ -1,12 +1,13 @@
 "use client";
 
 import { useAppSettings } from "@/context/app-settings-context";
+import { BookingChatLauncher } from "@/components/chat/booking-chat-launcher";
 
 export function ContactDetails() {
   const { resolvedSupportEmail, resolvedSupportPhone, loading } = useAppSettings();
 
   return (
-    <div className="mt-8 grid gap-4 md:grid-cols-2">
+    <div className="mt-8 grid gap-4 md:grid-cols-3">
       <div className="rounded-2xl border bg-card p-6">
         <div className="text-sm font-medium">Call support</div>
         {loading && !resolvedSupportPhone ? (
@@ -31,6 +32,15 @@ export function ContactDetails() {
             {resolvedSupportEmail}
           </a>
         )}
+      </div>
+      <div className="rounded-2xl border bg-card p-6">
+        <div className="text-sm font-medium">Live Chat Support</div>
+        <p className="mt-1.5 text-xs text-muted-foreground">
+          Booking help, refunds, or technician support with category selection.
+        </p>
+        <div className="mt-3">
+          <BookingChatLauncher mode="customer_support" label="Start Support Chat" />
+        </div>
       </div>
     </div>
   );

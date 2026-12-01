@@ -6,6 +6,7 @@ import { UrbanServiceCard } from "@/components/services/urban-service-card";
 import { SkeletonServiceCard } from "@/components/ui/skeleton";
 import { isComingSoonService } from "@/lib/catalog/slug";
 import { getDb } from "@/lib/firebase/firestore";
+import { getPublicCache, setPublicCache } from "@/lib/cache/offline-cache";
 import type { ServiceDoc } from "@/lib/booking/types";
 import { AlertCircle } from "lucide-react";
 
@@ -23,7 +24,17 @@ export function ServicesGrid() {
     let mounted = true;
 
     const run = async () => {
-      if (mounted) {
+      let hasCached = false;
+      try {
+        const cached = await getPublicCache<ServiceDoc[]>("services");
+        if (mounted && cached?.data?.length) {
+          setServices(cached.data);
+          setLoading(false);
+          hasCached = true;
+        }
+      } catch {}
+
+      if (mounted && !hasCached) {
         setLoading(true);
         setError(null);
       }
@@ -43,8 +54,9 @@ export function ServicesGrid() {
 
         if (!mounted) return;
         setServices(rows);
+        void setPublicCache("services", rows);
       } catch (e) {
-        if (!mounted) return;
+        if (!mounted || hasCached) return;
         setError(
           e instanceof Error ? e.message : "Failed to load services from Firestore"
         );

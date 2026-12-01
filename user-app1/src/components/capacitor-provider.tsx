@@ -6,59 +6,66 @@ import { App as CapApp } from "@capacitor/app";
 import { StatusBar, Style } from "@capacitor/status-bar";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { Keyboard } from "@capacitor/keyboard";
-import { Browser } from "@capacitor/browser";
-
-const PRODUCTION_API_ORIGIN = "https://www.repairseries.in";
+import { nativeSafeFetch } from "@/lib/capacitor-api";
 
 export function CapacitorProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
-    // 1. Intercept relative fetch calls to point to production backend on mobile devices
+    // 1. Intercept relative /api/* fetch calls on mobile and route cleanly via CapacitorHttp on native
+    let origFetch: typeof fetch | null = null;
     if (typeof window !== "undefined") {
-      const origFetch = window.fetch;
+      origFetch = window.fetch.bind(window);
+      const baseFetch = origFetch;
       window.fetch = async function (input: RequestInfo | URL, init?: RequestInit) {
-        let url =
+        const url =
           typeof input === "string"
             ? input
             : input instanceof URL
-            ? input.toString()
-            : input.url;
+              ? input.toString()
+              : input.url;
 
-        // Route relative API endpoints to live production server
-        if (url.startsWith("/api/")) {
-          url = `${PRODUCTION_API_ORIGIN}${url}`;
-          return origFetch(url, init);
+        if (url.startsWith("/api/") || url.includes("repairseries.in/api/")) {
+          return nativeSafeFetch(input, init, baseFetch);
         }
-
-        return origFetch(input, init);
+        return baseFetch(input, init);
       };
     }
 
     // 2. Setup native mobile features if running on Android/iOS via Capacitor
+    let backHandle: { remove: () => Promise<void> } | null = null;
     if (Capacitor.isNativePlatform()) {
-      // Configure Status Bar: do not overlay WebView on Android so native status bar is never obscured
-      StatusBar.setOverlays({ overlay: false }).catch(() => {});
+      StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
       StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
       StatusBar.setBackgroundColor({ color: "#FFFFFF" }).catch(() => {});
 
-      // Auto-hide native splash screen after hydration
-      SplashScreen.hide({ fadeOutDuration: 300 }).catch(() => {});
+      SplashScreen.hide({ fadeOutDuration: 250 }).catch(() => {});
 
-      // Native Android hardware back-button listener
-      const backListener = CapApp.addListener("backButton", ({ canGoBack }) => {
-        if (canGoBack && window.location.pathname !== "/" && window.location.pathname !== "") {
+      CapApp.addListener("backButton", ({ canGoBack }) => {
+        if (
+          canGoBack &&
+          window.location.pathname !== "/" &&
+          window.location.pathname !== "" &&
+          window.location.pathname !== "/auth/" &&
+          window.location.pathname !== "/auth"
+        ) {
           window.history.back();
         } else {
           CapApp.exitApp();
         }
-      });
+      })
+        .then((handle) => {
+          backHandle = handle;
+        })
+        .catch(() => {});
 
-      // Configure keyboard behavior
       Keyboard.setAccessoryBarVisible({ isVisible: true }).catch(() => {});
-
-      return () => {
-        backListener.then((sub) => sub.remove()).catch(() => {});
-      };
     }
+
+    return () => {
+      if (origFetch && typeof window !== "undefined") {
+        window.fetch = origFetch;
+      }
+      backHandle?.remove().catch(() => {});
+    };
   }, []);
 
   return <>{children}</>;

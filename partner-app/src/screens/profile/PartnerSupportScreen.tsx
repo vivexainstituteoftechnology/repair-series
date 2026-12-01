@@ -61,6 +61,18 @@ export const PartnerSupportScreen = ({ navigation }: any) => {
 
           <View style={styles.channelRow}>
             <Button
+              title="Live Support Chat"
+              onPress={() =>
+                navigation.navigate("PartnerChat", {
+                  mode: "partner_support",
+                })
+              }
+              variant="primary"
+              size="md"
+              icon={<Ionicons name="chatbubbles" size={18} color={COLORS.textInverse} />}
+              style={styles.channelBtn}
+            />
+            <Button
               title="Chat on WhatsApp"
               onPress={handleWhatsApp}
               variant="success"

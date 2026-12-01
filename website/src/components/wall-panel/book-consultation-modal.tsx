@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { getAuthClient } from "@/lib/firebase/auth";
+import { requireOnlineForBooking } from "@/lib/network/online-check";
 import type { WallPanelProduct } from "@/lib/wall-panel/models";
 
 const SLOTS = [
@@ -77,6 +78,13 @@ export function BookConsultationModal({
     }
     if (!form.line1.trim() || !form.pincode.trim()) {
       setError("Please enter complete delivery address and pincode");
+      return;
+    }
+
+    try {
+      await requireOnlineForBooking();
+    } catch (err) {
+      setError((err as Error).message || "You're currently offline. Please connect to the internet to confirm your booking.");
       return;
     }
 

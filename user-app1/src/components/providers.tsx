@@ -9,6 +9,8 @@ import { ServiceModalProvider } from "@/context/service-modal-context";
 import { AppSettingsProvider } from "@/context/app-settings-context";
 
 import { CapacitorProvider } from "@/components/capacitor-provider";
+import { CompleteProfileGate } from "@/components/auth/complete-profile-gate";
+import { OfflineStatusBanner } from "@/components/offline-status-banner";
 
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
@@ -18,7 +20,11 @@ export function AppProviders({ children }: { children: ReactNode }) {
           <CatalogProvider>
             <CartProvider>
               <ServiceModalProvider>
-                <GuestBrowseProvider>{children}</GuestBrowseProvider>
+                <GuestBrowseProvider>
+                  <CompleteProfileGate />
+                  <OfflineStatusBanner />
+                  {children}
+                </GuestBrowseProvider>
               </ServiceModalProvider>
             </CartProvider>
           </CatalogProvider>

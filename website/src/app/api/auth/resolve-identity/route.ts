@@ -56,6 +56,7 @@ export async function POST(req: NextRequest) {
     const body = (await req.json().catch(() => ({}))) as {
       role?: string;
       displayName?: string;
+      issueCustomToken?: boolean;
     };
     const role = body.role === "partner" ? "partner" : "customer";
 
@@ -67,6 +68,7 @@ export async function POST(req: NextRequest) {
         phoneE164: parsed.e164,
         role,
         displayName: body.displayName || displayName,
+        issueCustomToken: Boolean(body.issueCustomToken),
       });
       return jsonWithCors(req, { ok: true, ...result });
     } catch (err) {

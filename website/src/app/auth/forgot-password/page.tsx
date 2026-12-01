@@ -1,10 +1,13 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Container } from "@/components/container";
 import { AuthShell } from "@/components/auth/auth-shell";
 
-export const metadata = {
-  title: "Account help",
-  description: "Repair Series now uses mobile OTP login.",
+export const metadata: Metadata = {
+  title: "Account help | Repair Series",
+  description: "Repair Series uses secure mobile OTP login.",
+  alternates: { canonical: "https://www.repairseries.in/auth/forgot-password" },
+  robots: { index: false, follow: false },
 };
 
 export default function ForgotPasswordPage() {

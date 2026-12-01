@@ -1,11 +1,59 @@
 const memoryCache = new Map<string, { lat: number; lng: number }>();
 
+export type ReverseGeocodeResult = {
+  street: string;
+  area: string;
+  city: string;
+  state: string;
+  pincode: string;
+  fullAddress: string;
+};
+
+export type PlaceResolutionResult = ReverseGeocodeResult & {
+  lat: number;
+  lng: number;
+};
+
 function cacheKey(text: string) {
   return text.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-async function geocodeGoogle(address: string, apiKey: string) {
-  const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(address)}&key=${apiKey}`;
+function getClientGoogleMapsKey(): string {
+  return (
+    process.env.NEXT_PUBLIC_GOOGLE_GEOCODING_API_KEY ||
+    process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ||
+    ""
+  ).trim();
+}
+
+function parseAddressComponents(result: {
+  formatted_address?: string;
+  address_components?: Array<{ long_name: string; types: string[] }>;
+}): ReverseGeocodeResult {
+  const parts = result.address_components ?? [];
+  const get = (type: string) =>
+    parts.find((p) => p.types.includes(type))?.long_name ?? "";
+  return {
+    street: [get("street_number"), get("subpremise"), get("premise"), get("route")]
+      .filter(Boolean)
+      .join(" "),
+    area:
+      get("sublocality_level_2") ||
+      get("sublocality_level_1") ||
+      get("sublocality") ||
+      get("neighborhood") ||
+      get("locality"),
+    city: get("locality") || get("administrative_area_level_2"),
+    state: get("administrative_area_level_1"),
+    pincode: get("postal_code"),
+    fullAddress: result.formatted_address ?? "",
+  };
+}
+
+async function geocodeGoogleDirect(address: string, apiKey: string) {
+  const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(
+    address,
+  )}&components=country:IN&key=${apiKey}`;
   const res = await fetch(url);
   const data = await res.json();
   if (data.status !== "OK" && data.status !== "ZERO_RESULTS") {
@@ -16,25 +64,29 @@ async function geocodeGoogle(address: string, apiKey: string) {
   const lat = Number(loc.lat);
   const lng = Number(loc.lng);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-    throw new Error("Invalid coordinates from geocoder.");
+    throw new Error("Invalid coordinates from Google Maps.");
   }
   return { lat, lng };
 }
 
-async function geocodeNominatim(address: string) {
-  const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}&limit=1`;
-  const res = await fetch(url, {
-    headers: { Accept: "application/json", "Accept-Language": "en" },
-  });
-  if (!res.ok) throw new Error(`Geocoding failed (${res.status}).`);
+export async function resolveGooglePlaceById(
+  placeId: string,
+): Promise<PlaceResolutionResult> {
+  const res = await fetch(`/api/maps/geocode?placeId=${encodeURIComponent(placeId)}`);
   const data = await res.json();
-  if (!Array.isArray(data) || data.length === 0) throw new Error("Address not found.");
-  const lat = Number.parseFloat(data[0].lat);
-  const lng = Number.parseFloat(data[0].lon);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-    throw new Error("Invalid coordinates from geocoder.");
+  if (!res.ok || !Number.isFinite(Number(data?.lat)) || !Number.isFinite(Number(data?.lng))) {
+    throw new Error(data?.error || "Could not resolve selected Google Maps place.");
   }
-  return { lat, lng };
+  return {
+    lat: Number(data.lat),
+    lng: Number(data.lng),
+    street: String(data.street ?? ""),
+    area: String(data.area ?? ""),
+    city: String(data.city ?? ""),
+    state: String(data.state ?? ""),
+    pincode: String(data.pincode ?? ""),
+    fullAddress: String(data.fullAddress ?? ""),
+  };
 }
 
 export async function geocodeAddressString(addressText: string) {
@@ -42,53 +94,69 @@ export async function geocodeAddressString(addressText: string) {
   if (!q) throw new Error("Cannot geocode an empty address.");
   const key = cacheKey(q);
   if (memoryCache.has(key)) return memoryCache.get(key)!;
-  const googleKey = process.env.NEXT_PUBLIC_GOOGLE_GEOCODING_API_KEY;
-  const result = googleKey
-    ? await geocodeGoogle(q, googleKey)
-    : await geocodeNominatim(q);
+
+  if (typeof window !== "undefined") {
+    try {
+      const res = await fetch(`/api/maps/geocode?address=${encodeURIComponent(q)}`);
+      if (res.ok) {
+        const data = await res.json();
+        const lat = Number(data?.lat);
+        const lng = Number(data?.lng);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+          const result = { lat, lng };
+          memoryCache.set(key, result);
+          return result;
+        }
+      }
+    } catch {
+      // Fallback to direct Google key below if configured
+    }
+  }
+
+  const googleKey = getClientGoogleMapsKey();
+  if (!googleKey) {
+    throw new Error("Google Maps Geocoding is unavailable. Please verify configuration.");
+  }
+
+  const result = await geocodeGoogleDirect(q, googleKey);
   memoryCache.set(key, result);
   return result;
 }
 
-export async function reverseGeocode(lat: number, lng: number) {
-  const googleKey = process.env.NEXT_PUBLIC_GOOGLE_GEOCODING_API_KEY;
+export async function reverseGeocode(lat: number, lng: number): Promise<ReverseGeocodeResult> {
+  if (typeof window !== "undefined") {
+    try {
+      const res = await fetch(`/api/maps/geocode?lat=${lat}&lng=${lng}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.fullAddress || data?.city || data?.area) {
+          return {
+            street: String(data.street ?? ""),
+            area: String(data.area ?? ""),
+            city: String(data.city ?? ""),
+            state: String(data.state ?? ""),
+            pincode: String(data.pincode ?? ""),
+            fullAddress: String(data.fullAddress ?? ""),
+          };
+        }
+      }
+    } catch {
+      // Fallback to direct Google key below if configured
+    }
+  }
+
+  const googleKey = getClientGoogleMapsKey();
   if (googleKey) {
     const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${googleKey}`;
     const res = await fetch(url);
     const data = await res.json();
-    if (data.results?.[0]) {
+    if (data.status === "OK" && data.results?.[0]) {
       return parseAddressComponents(data.results[0]);
     }
+    if (data.error_message) {
+      throw new Error(data.error_message);
+    }
   }
-  const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`;
-  const res = await fetch(url, {
-    headers: { Accept: "application/json" },
-  });
-  const data = await res.json();
-  const addr = data.address ?? {};
-  return {
-    street: [addr.house_number, addr.road].filter(Boolean).join(" "),
-    area: addr.suburb ?? addr.neighbourhood ?? addr.quarter ?? "",
-    city: addr.city ?? addr.town ?? addr.village ?? addr.county ?? "",
-    state: addr.state ?? "",
-    pincode: addr.postcode ?? "",
-    fullAddress: data.display_name ?? "",
-  };
-}
 
-function parseAddressComponents(result: {
-  formatted_address?: string;
-  address_components?: Array<{ long_name: string; types: string[] }>;
-}) {
-  const parts = result.address_components ?? [];
-  const get = (type: string) =>
-    parts.find((p) => p.types.includes(type))?.long_name ?? "";
-  return {
-    street: [get("street_number"), get("route")].filter(Boolean).join(" "),
-    area: get("sublocality") || get("neighborhood") || get("locality"),
-    city: get("locality") || get("administrative_area_level_2"),
-    state: get("administrative_area_level_1"),
-    pincode: get("postal_code"),
-    fullAddress: result.formatted_address ?? "",
-  };
+  throw new Error("Google Maps reverse geocoding unavailable for this location.");
 }

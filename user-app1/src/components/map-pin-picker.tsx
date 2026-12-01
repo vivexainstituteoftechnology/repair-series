@@ -89,19 +89,29 @@ export function MapPinPicker({ lat, lng, onChange, onAddressPopulate }: Props) {
 
     let selectedLat = item.lat;
     let selectedLng = item.lng;
+    let resolvedDetails = item.details;
 
-    // If coordinates are not directly in prediction (e.g. from Google Place ID), geocode
+    // Resolve coordinates & address details via Google Place Details / Geocoding
     if (selectedLat == null || selectedLng == null) {
       try {
-        const res = await fetch(`/api/maps/autocomplete?q=${encodeURIComponent(item.description)}`);
+        const endpoint = item.placeId
+          ? `/api/maps/geocode?placeId=${encodeURIComponent(item.placeId)}`
+          : `/api/maps/geocode?address=${encodeURIComponent(item.description)}`;
+        const res = await fetch(endpoint);
         const data = await res.json();
-        const first = data.predictions?.[0];
-        if (first?.lat != null && first?.lng != null) {
-          selectedLat = first.lat;
-          selectedLng = first.lng;
+        if (res.ok && data?.lat != null && data?.lng != null) {
+          selectedLat = Number(data.lat);
+          selectedLng = Number(data.lng);
+          resolvedDetails = {
+            street: data.street,
+            area: data.area,
+            city: data.city,
+            state: data.state,
+            pincode: data.pincode,
+          };
         }
       } catch {
-        // Fallback
+        // Handled below if coordinates are still unavailable
       }
     }
 
@@ -110,9 +120,9 @@ export function MapPinPicker({ lat, lng, onChange, onAddressPopulate }: Props) {
 
       // Populate address fields
       if (onAddressPopulate) {
-        if (item.details) {
+        if (resolvedDetails) {
           onAddressPopulate({
-            ...item.details,
+            ...resolvedDetails,
             fullAddress: item.description,
             lat: selectedLat,
             lng: selectedLng,

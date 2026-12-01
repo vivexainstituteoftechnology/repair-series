@@ -44,6 +44,7 @@ import { FloatingCartBar } from "@/components/home/floating-cart-bar";
 import { BookConsultationModal } from "@/components/wall-panel/book-consultation-modal";
 import { SERVICE_CITIES, SITE_NAME } from "@/lib/seo/site";
 import { getDb } from "@/lib/firebase/firestore";
+import { getPublicCache, setPublicCache } from "@/lib/cache/offline-cache";
 import type { ServiceDoc as FirestoreServiceDoc } from "@/lib/booking/types";
 import {
   filterHomeSectionsForPlatform,
@@ -123,9 +124,36 @@ export function LocationHomeClient({
   const router = useRouter();
 
   useEffect(() => {
-    async function fetchData() {
+    let cancelled = false;
+    async function hydrateCache() {
       try {
-        setLoadError(null);
+        const [cCats, cSvcs, cSoon, cTypes, cIssues, cBanners] = await Promise.all([
+          getPublicCache<CategoryDoc[]>("categories"),
+          getPublicCache<ServiceDoc[]>("services"),
+          getPublicCache<ServiceDoc[]>("coming_soon"),
+          getPublicCache<CategoryDoc[]>("serviceTypes"),
+          getPublicCache<CategoryDoc[]>("serviceCategories"),
+          getPublicCache<HomeBannerDoc[]>("banners"),
+        ]);
+        if (cancelled) return false;
+        let populated = false;
+        if (cCats?.data?.length) { setCategories(cCats.data); populated = true; }
+        if (cSvcs?.data?.length) { setServices(cSvcs.data); populated = true; }
+        if (cSoon?.data?.length) setComingSoon(cSoon.data);
+        if (cTypes?.data?.length) setServiceTypes(cTypes.data);
+        if (cIssues?.data?.length) setServiceCategories(cIssues.data);
+        if (cBanners?.data?.length) setBanners(cBanners.data);
+        if (populated) setIsLoading(false);
+        return populated;
+      } catch {
+        return false;
+      }
+    }
+
+    async function fetchData() {
+      const hasCached = await hydrateCache();
+      try {
+        if (!hasCached) setLoadError(null);
         const db = getDb();
         if (!db) return;
 
@@ -139,59 +167,72 @@ export function LocationHomeClient({
             getDocs(collection(db, "banners")).catch(() => null),
           ]);
 
+        if (cancelled) return;
+
         if (catSnap) {
           const fetchedCategories = catSnap.docs.map((d) => ({
             id: d.id,
             ...d.data(),
           })) as CategoryDoc[];
-          setCategories(
-            fetchedCategories.filter((cat) => cat.active !== false && cat.isActive !== false),
+          const activeCats = fetchedCategories.filter(
+            (cat) => cat.active !== false && cat.isActive !== false,
           );
+          setCategories(activeCats);
+          void setPublicCache("categories", activeCats);
         }
 
         if (svcSnap) {
-          setServices(
-            svcSnap.docs
-              .map((d) => ({ id: d.id, ...d.data() }))
-              .filter((s) => String((s as ServiceDoc).status ?? "Active") === "Active") as ServiceDoc[],
-          );
+          const activeSvcs = svcSnap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .filter((s) => String((s as ServiceDoc).status ?? "Active") === "Active") as ServiceDoc[];
+          setServices(activeSvcs);
+          void setPublicCache("services", activeSvcs);
         }
 
         if (soonSnap) {
-          setComingSoon(
-            soonSnap.docs
-              .map((d) => ({ id: d.id, ...d.data() }) as ServiceDoc)
-              .filter((s) => String((s as { previewStatus?: string }).previewStatus ?? "Active") !== "Inactive"),
-          );
+          const activeSoon = soonSnap.docs
+            .map((d) => ({ id: d.id, ...d.data() }) as ServiceDoc)
+            .filter((s) => String((s as { previewStatus?: string }).previewStatus ?? "Active") !== "Inactive");
+          setComingSoon(activeSoon);
+          void setPublicCache("coming_soon", activeSoon);
         }
 
         if (typeSnap) {
-          setServiceTypes(
-            sortByDisplayOrder(
-              typeSnap.docs
-                .map((d) => ({ id: d.id, ...d.data() }) as CategoryDoc)
-                .filter((row) => isCatalogActive(row)),
-            ),
+          const activeTypes = sortByDisplayOrder(
+            typeSnap.docs
+              .map((d) => ({ id: d.id, ...d.data() }) as CategoryDoc)
+              .filter((row) => isCatalogActive(row)),
           );
+          setServiceTypes(activeTypes);
+          void setPublicCache("serviceTypes", activeTypes);
         }
 
         if (issueSnap) {
-          setServiceCategories(issueSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as CategoryDoc));
+          const issues = issueSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as CategoryDoc);
+          setServiceCategories(issues);
+          void setPublicCache("serviceCategories", issues);
         }
 
         if (bannerSnap) {
-          setBanners(bannerSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as HomeBannerDoc));
+          const bannerRows = bannerSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as HomeBannerDoc);
+          setBanners(bannerRows);
+          void setPublicCache("banners", bannerRows);
         }
       } catch (error) {
-        setLoadError(
-          error instanceof Error ? error.message : "Could not load services. Please refresh.",
-        );
+        if (!cancelled && !hasCached) {
+          setLoadError(
+            error instanceof Error ? error.message : "Could not load services. Please refresh.",
+          );
+        }
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     }
 
-    fetchData();
+    void fetchData();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -559,7 +600,7 @@ export function LocationHomeClient({
                         {cat.homeImage || cat.imageUrl || cat.image || cat.icon ? (
                           <img
                             src={cat.homeImage || cat.imageUrl || cat.image || cat.icon}
-                            alt=""
+                            alt={cat.name || cat.title || "Service category"}
                             className="size-full object-cover"
                           />
                         ) : (
@@ -731,6 +772,52 @@ export function LocationHomeClient({
                   View All 188 Gurgaon Areas →
                 </Link>
               </div>
+            </div>
+          </section>
+
+          {/* Local Landmarks & Diagnostic Checklist for AI & Local Search Clarity */}
+          <section className="my-8 grid gap-5 rounded-3xl border border-slate-200/80 bg-white p-6 sm:grid-cols-2">
+            <div>
+              <h2 className="text-lg font-extrabold text-slate-900">
+                Service Details in {location.name} (Pin {location.pincode})
+              </h2>
+              <p className="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                {zone?.description ||
+                  `Dedicated doorstep appliance technicians stationed near ${location.name}, Gurugram with ₹199 inspection fee waived upon repair and 30-day warranty.`}
+              </p>
+              {location.landmarks?.length > 0 ? (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {location.landmarks.slice(0, 5).map((lm) => (
+                    <span
+                      key={lm}
+                      className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700"
+                    >
+                      Near {lm}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            <div>
+              <h2 className="text-lg font-extrabold text-slate-900">
+                {appliance ? `Common ${appliance.shortName} Issues We Fix` : "Doorstep Repair Process"}
+              </h2>
+              {appliance?.commonIssues?.length ? (
+                <ul className="mt-2 space-y-1.5 text-xs sm:text-sm text-slate-600">
+                  {appliance.commonIssues.slice(0, 4).map((issue) => (
+                    <li key={issue} className="flex items-start gap-2">
+                      <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#C45508]" />
+                      <span>{issue}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <ol className="mt-2 space-y-1.5 text-xs sm:text-sm text-slate-600 list-decimal pl-4">
+                  <li>Pick a convenient 90-minute arrival window online.</li>
+                  <li>Verified local technician inspects and quotes upfront rates.</li>
+                  <li>Genuine OEM parts fitted with 30-day labour warranty.</li>
+                </ol>
+              )}
             </div>
           </section>
 

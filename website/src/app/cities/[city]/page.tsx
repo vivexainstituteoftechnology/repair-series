@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowRight, CheckCircle2, MapPin } from "lucide-react";
 import { Container } from "@/components/container";
 import { PageJsonLd } from "@/components/seo/json-ld";
+import { LocalSeoBreadcrumbs } from "@/components/seo/local-seo-breadcrumbs";
 import {
   buildCityLandingCopy,
   buildDefaultDescription,
@@ -22,6 +23,27 @@ import {
 type PageProps = {
   params: Promise<{ city: string }>;
 };
+
+function getCityFaqs(city: ServiceCity) {
+  return [
+    {
+      q: `How quickly can a Repair Series technician arrive in ${city}?`,
+      a: `Same-day and next-day 90-minute doorstep slots are available across ${city} daily from 8:00 AM to 9:00 PM.`,
+    },
+    {
+      q: `What are the visiting and inspection charges in ${city}?`,
+      a: `Our standard doorstep inspection charge in ${city} is ₹199, which is waived off when you go ahead with the repair.`,
+    },
+    {
+      q: `Do appliance repairs in ${city} include a service warranty?`,
+      a: `Yes, every completed job carries a 30-day Repair Series service warranty, and eligible OEM spare parts carry up to 90 days warranty.`,
+    },
+    {
+      q: `Can I cancel or reschedule my ${city} booking?`,
+      a: `Yes, you can cancel or reschedule free of charge up to 2 hours before your scheduled arrival window.`,
+    },
+  ];
+}
 
 export function generateStaticParams() {
   return SERVICE_CITIES.map((city) => ({ city: citySlug(city) }));
@@ -61,21 +83,49 @@ export async function generateMetadata({
 }
 
 function CityJsonLd({ city }: { city: ServiceCity }) {
-  const data = {
+  const url = `${SITE_URL}${getCityPath(city)}`;
+  const faqs = getCityFaqs(city);
+  const business = {
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
-    name: SITE_NAME,
-    url: `${SITE_URL}${getCityPath(city)}`,
+    name: `${SITE_NAME} — ${city}`,
+    url,
+    image: `${SITE_URL}/web-app-manifest-512x512.png`,
+    telephone: "+919311788877",
     description: buildDefaultDescription(city),
     areaServed: { "@type": "City", name: city },
     serviceType: SEO_KEYWORDS,
     priceRange: "₹₹",
   };
+  const servicesGraph = {
+    "@context": "https://schema.org",
+    "@graph": SEO_KEYWORDS.slice(0, 8).map((keyword) => ({
+      "@type": "Service",
+      name: `${keyword} in ${city}`,
+      provider: { "@type": "LocalBusiness", name: SITE_NAME, url: SITE_URL },
+      areaServed: { "@type": "City", name: city },
+      description: `Verified doorstep ${keyword.toLowerCase()} in ${city} with 30-day warranty.`,
+    })),
+  };
+  const faqSchema = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faqs.map((f) => ({
+      "@type": "Question",
+      name: f.q,
+      acceptedAnswer: { "@type": "Answer", text: f.a },
+    })),
+  };
   return (
-    <script
-      type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }}
-    />
+    <>
+      {[business, servicesGraph, faqSchema].map((block, i) => (
+        <script
+          key={i}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(block) }}
+        />
+      ))}
+    </>
   );
 }
 
@@ -89,14 +139,16 @@ export default async function CityLandingPage({ params }: PageProps) {
   const title = buildDefaultTitle(city);
   const description = buildDefaultDescription(city);
   const featured = SEO_KEYWORDS.slice(0, 8);
+  const faqs = getCityFaqs(city);
 
   return (
     <div className="bg-white font-sans text-[#1e293b]">
       <PageJsonLd title={title} description={description} path={path} />
       <CityJsonLd city={city} />
 
-      <section className="bg-gradient-to-br from-[#f8fafc] to-[#edf2f8] py-16 sm:py-24">
+      <section className="bg-gradient-to-br from-[#f8fafc] to-[#edf2f8] py-14 sm:py-20">
         <Container className="max-w-3xl">
+          <LocalSeoBreadcrumbs items={[{ name: city, url: path }]} />
           <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/40 bg-white/90 px-4 py-2 text-sm font-medium text-[#0a0f1c] shadow-sm">
             <MapPin className="size-4 text-[#C86A37]" />
             Serving {city}
@@ -120,6 +172,14 @@ export default async function CityLandingPage({ params }: PageProps) {
             >
               View categories
             </Link>
+            {city === "Gurugram" ? (
+              <Link
+                href="/service-areas"
+                className="inline-flex h-12 items-center justify-center rounded-full border border-[#C86A37]/30 bg-[#FFF7ED] px-7 text-sm font-semibold text-[#9A4206] transition hover:bg-[#FDE7DD]"
+              >
+                Explore 188 Gurgaon localities
+              </Link>
+            ) : null}
           </div>
         </Container>
       </section>
@@ -176,6 +236,32 @@ export default async function CityLandingPage({ params }: PageProps) {
                   Book now
                 </div>
               </Link>
+            ))}
+          </div>
+        </Container>
+      </section>
+
+      <section className="border-t border-gray-100 bg-[#f8fafc] py-16">
+        <Container className="max-w-3xl">
+          <h2 className="text-2xl font-bold text-[#0a0f1c] sm:text-3xl">
+            Frequently Asked Questions in {city}
+          </h2>
+          <div className="mt-6 space-y-3">
+            {faqs.map((faq) => (
+              <details
+                key={faq.q}
+                className="group rounded-2xl border border-gray-200 bg-white p-4"
+              >
+                <summary className="flex cursor-pointer items-center justify-between font-semibold text-[#0a0f1c]">
+                  <span>{faq.q}</span>
+                  <span className="text-xs text-[#64748b] transition group-open:rotate-180">
+                    ▼
+                  </span>
+                </summary>
+                <p className="mt-3 border-t border-gray-100 pt-3 text-sm leading-relaxed text-[#475569]">
+                  {faq.a}
+                </p>
+              </details>
             ))}
           </div>
         </Container>

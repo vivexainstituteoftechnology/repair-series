@@ -10,6 +10,7 @@ import {
   Home,
 } from "lucide-react";
 import { getDb } from "@/lib/firebase/firestore";
+import { getPublicCache, setPublicCache } from "@/lib/cache/offline-cache";
 import type {
   WallPanelCategory,
   WallPanelProduct,
@@ -37,6 +38,18 @@ export default function WallPanelPage() {
 
   // Real-time Firestore subscriptions with clean fallback
   useEffect(() => {
+    void Promise.all([
+      getPublicCache<WallPanelBanner[]>("wallPanelBanners"),
+      getPublicCache<WallPanelCategory[]>("wallPanelCategories"),
+      getPublicCache<WallPanelProduct[]>("wallPanelProducts"),
+      getPublicCache<WallPanelSection[]>("wallPanelSections"),
+    ]).then(([cBanners, cCats, cProds, cSecs]) => {
+      if (cBanners?.data?.length) setBanners(cBanners.data);
+      if (cCats?.data?.length) setCategories(cCats.data);
+      if (cProds?.data?.length) setProducts(cProds.data);
+      if (cSecs?.data?.length) setSections(cSecs.data);
+    });
+
     const db = getDb();
     if (!db) {
       setLoading(false);
@@ -51,6 +64,7 @@ export default function WallPanelPage() {
           const list = snap.docs.map((d) => ({ id: d.id, ...d.data() })) as WallPanelBanner[];
           list.sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0));
           setBanners(list);
+          void setPublicCache("wallPanelBanners", list);
         }
       },
       () => {}
@@ -64,6 +78,7 @@ export default function WallPanelPage() {
           const list = snap.docs.map((d) => ({ id: d.id, ...d.data() })) as WallPanelCategory[];
           list.sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0));
           setCategories(list);
+          void setPublicCache("wallPanelCategories", list);
         }
       },
       () => {}
@@ -77,6 +92,7 @@ export default function WallPanelPage() {
           const list = snap.docs.map((d) => ({ id: d.id, ...d.data() })) as WallPanelProduct[];
           list.sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0));
           setProducts(list);
+          void setPublicCache("wallPanelProducts", list);
         }
       },
       () => {}
@@ -90,6 +106,7 @@ export default function WallPanelPage() {
           const list = snap.docs.map((d) => ({ id: d.id, ...d.data() })) as WallPanelSection[];
           list.sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0));
           setSections(list);
+          void setPublicCache("wallPanelSections", list);
         }
         setLoading(false);
       },

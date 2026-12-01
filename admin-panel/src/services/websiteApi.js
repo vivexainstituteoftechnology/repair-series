@@ -53,6 +53,10 @@ export async function recordPartnerWalletPayout(body) {
   return postWebsiteApi('/api/admin/partners/payout', body)
 }
 
+export async function getAdminChatSession() {
+  return postWebsiteApi('/api/chat/token', {})
+}
+
 export async function assignWallPanelBooking(body) {
   return postWebsiteApi('/api/wall-panel/admin/assign', body)
 }

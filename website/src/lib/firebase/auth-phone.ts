@@ -5,10 +5,14 @@ import {
   signInWithCustomToken,
   signInWithPhoneNumber,
   signOut,
+  updateProfile,
   type Auth,
   type ConfirmationResult,
 } from "firebase/auth";
+import { doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { getAuthClient } from "@/lib/firebase/auth";
+import { getDb } from "@/lib/firebase/firestore";
+import { clearPrivateSessionCache } from "@/lib/cache/session-cleanup";
 import { logPhoneOtpFailure, toPhoneAuthUserError } from "@/lib/auth/phone-errors";
 import { parseIndiaMobile } from "@/lib/auth/phone";
 
@@ -189,6 +193,14 @@ export async function confirmCustomerOtp(code: string) {
   }
 }
 
+export async function signOutCustomer() {
+  const auth = getAuthClient();
+  clearPrivateSessionCache();
+  if (auth) {
+    await signOut(auth).catch(() => undefined);
+  }
+}
+
 export async function resolveCustomerIdentity(displayName?: string) {
   const auth = getAuthClient();
   if (!auth?.currentUser) throw new Error("Sign in required");
@@ -207,14 +219,63 @@ export async function resolveCustomerIdentity(displayName?: string) {
     blocked?: boolean;
     created?: boolean;
     migrated?: boolean;
+    needsName?: boolean;
+    customerName?: string;
     uid?: string;
   };
   if (!res.ok) {
-    await signOut(auth).catch(() => undefined);
+    await signOutCustomer();
     throw new Error(payload.error || "Could not complete sign in.");
   }
   if (payload.customToken) {
     await signInWithCustomToken(auth, payload.customToken);
   }
   return payload;
+}
+
+export async function completeCustomerProfileName(fullName: string): Promise<string> {
+  const cleaned = String(fullName || "").trim();
+  if (cleaned.length < 2) {
+    throw new Error("Please enter your full name (at least 2 characters).");
+  }
+  const auth = getAuthClient();
+  const db = getDb();
+  if (!auth?.currentUser || !db) {
+    throw new Error("Session expired. Please sign in again.");
+  }
+
+  await updateProfile(auth.currentUser, { displayName: cleaned }).catch(() => undefined);
+  await setDoc(
+    doc(db, "customers", auth.currentUser.uid),
+    {
+      uid: auth.currentUser.uid,
+      name: cleaned,
+      profileCompleted: true,
+      ...(auth.currentUser.phoneNumber
+        ? {
+            phone: auth.currentUser.phoneNumber,
+            phoneNormalized: auth.currentUser.phoneNumber,
+            phoneVerified: true,
+          }
+        : {}),
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
+
+  try {
+    const token = await auth.currentUser.getIdToken();
+    await fetch("/api/auth/resolve-identity", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ role: "customer", displayName: cleaned }),
+    }).catch(() => undefined);
+  } catch {
+    /* non-fatal */
+  }
+
+  return cleaned;
 }

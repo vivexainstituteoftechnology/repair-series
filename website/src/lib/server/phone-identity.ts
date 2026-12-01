@@ -122,6 +122,17 @@ function profilePatch(e164: string, extra: Record<string, unknown> = {}) {
   };
 }
 
+function needsCustomerName(data: Record<string, unknown> | null | undefined): boolean {
+  if (!data) return true;
+  if (data.profileCompleted === false) return true;
+  const rawName = String(data.name || "").trim();
+  if (!rawName) return true;
+  if (rawName === "Customer" && Number(data.totalBookings ?? 0) === 0 && data.profileCompleted !== true) {
+    return true;
+  }
+  return false;
+}
+
 export async function resolvePhoneIdentity(opts: {
   db: Firestore;
   adminAuth: Auth;
@@ -129,11 +140,14 @@ export async function resolvePhoneIdentity(opts: {
   phoneE164: string;
   role: IdentityRole;
   displayName?: string;
+  issueCustomToken?: boolean;
 }): Promise<{
   uid: string;
   migrated: boolean;
   created: boolean;
   customToken?: string;
+  needsName?: boolean;
+  customerName?: string;
   blocked?: boolean;
   partnerStatus?: string;
   noPartnerRecord?: boolean;
@@ -143,7 +157,18 @@ export async function resolvePhoneIdentity(opts: {
     throw Object.assign(new Error("Verified phone number is invalid."), { status: 400 });
   }
 
+  const issueTokenFor = async (targetUid: string, existingToken?: string): Promise<string | undefined> => {
+    if (existingToken) return existingToken;
+    if (!opts.issueCustomToken) return undefined;
+    try {
+      return await opts.adminAuth.createCustomToken(targetUid);
+    } catch {
+      return undefined;
+    }
+  };
+
   if (opts.role === "customer") {
+    const requestedName = String(opts.displayName || "").trim();
     const existing = await findByPhone(opts.db, "customers", e164);
     if (existing?.data.blocked === true) {
       throw Object.assign(
@@ -155,7 +180,8 @@ export async function resolvePhoneIdentity(opts: {
     if (!existing) {
       await writeCustomerProfile(opts.db, opts.uid, {
         uid: opts.uid,
-        name: String(opts.displayName || "").trim() || "Customer",
+        name: requestedName,
+        profileCompleted: Boolean(requestedName),
         email: "",
         ...profilePatch(e164),
         address: "",
@@ -165,12 +191,42 @@ export async function resolvePhoneIdentity(opts: {
         lastUsedAddress: null,
         createdAt: FieldValue.serverTimestamp(),
       });
-      return { uid: opts.uid, migrated: false, created: true };
+      if (requestedName) {
+        await opts.adminAuth.updateUser(opts.uid, { displayName: requestedName }).catch(() => undefined);
+      }
+      const customToken = await issueTokenFor(opts.uid);
+      return {
+        uid: opts.uid,
+        migrated: false,
+        created: true,
+        needsName: !requestedName,
+        customerName: requestedName,
+        ...(customToken ? { customToken } : {}),
+      };
     }
 
     if (existing.id === opts.uid) {
-      await writeCustomerProfile(opts.db, opts.uid, profilePatch(e164));
-      return { uid: opts.uid, migrated: false, created: false };
+      const existingNeedsName = needsCustomerName(existing.data);
+      const nextName =
+        requestedName || String(existing.data.name || "").trim();
+      const patch =
+        requestedName && existingNeedsName
+          ? profilePatch(e164, { name: requestedName, profileCompleted: true })
+          : profilePatch(e164);
+      await writeCustomerProfile(opts.db, opts.uid, patch);
+      if (requestedName && existingNeedsName) {
+        await opts.adminAuth.updateUser(opts.uid, { displayName: requestedName }).catch(() => undefined);
+      }
+      const stillNeedsName = !requestedName && existingNeedsName;
+      const customToken = await issueTokenFor(opts.uid);
+      return {
+        uid: opts.uid,
+        migrated: false,
+        created: false,
+        needsName: stillNeedsName,
+        customerName: stillNeedsName ? "" : nextName,
+        ...(customToken ? { customToken } : {}),
+      };
     }
 
     if (await uidHasExistingProfile(opts.db, opts.uid)) {
@@ -182,25 +238,52 @@ export async function resolvePhoneIdentity(opts: {
       );
     }
 
-    const customToken = await migratePhoneAuthUser({
+    const existingNeedsName = needsCustomerName(existing.data);
+    const resolvedName = requestedName || String(existing.data.name || "").trim();
+    const stillNeedsName = !requestedName && existingNeedsName;
+
+    const migratedToken = await migratePhoneAuthUser({
       adminAuth: opts.adminAuth,
       oldUid: existing.id,
       newUid: opts.uid,
       e164,
     });
-    if (!customToken) {
+    if (!migratedToken) {
       await writeCustomerProfile(opts.db, opts.uid, {
         ...existing.data,
         uid: opts.uid,
-        name:
-          String(opts.displayName || existing.data.name || "").trim() || "Customer",
+        name: stillNeedsName ? "" : resolvedName,
+        profileCompleted: !stillNeedsName,
         ...profilePatch(e164),
         legacyCustomerId: existing.id,
       });
-      return { uid: opts.uid, migrated: false, created: false };
+      const customToken = await issueTokenFor(opts.uid);
+      return {
+        uid: opts.uid,
+        migrated: false,
+        created: false,
+        needsName: stillNeedsName,
+        customerName: stillNeedsName ? "" : resolvedName,
+        ...(customToken ? { customToken } : {}),
+      };
     }
-    await writeCustomerProfile(opts.db, existing.id, profilePatch(e164));
-    return { uid: existing.id, migrated: true, created: false, customToken };
+    const patch =
+      requestedName && existingNeedsName
+        ? profilePatch(e164, { name: requestedName, profileCompleted: true })
+        : profilePatch(e164);
+    await writeCustomerProfile(opts.db, existing.id, patch);
+    if (requestedName && existingNeedsName) {
+      await opts.adminAuth.updateUser(existing.id, { displayName: requestedName }).catch(() => undefined);
+    }
+    const customToken = await issueTokenFor(existing.id, migratedToken);
+    return {
+      uid: existing.id,
+      migrated: true,
+      created: false,
+      needsName: stillNeedsName,
+      customerName: stillNeedsName ? "" : resolvedName,
+      customToken,
+    };
   }
 
   const existing = await findByPhone(opts.db, "technicians", e164);
@@ -221,7 +304,14 @@ export async function resolvePhoneIdentity(opts: {
 
   if (existing.id === opts.uid) {
     await opts.db.doc(`technicians/${opts.uid}`).set(profilePatch(e164), { merge: true });
-    return { uid: opts.uid, migrated: false, created: false, partnerStatus };
+    const customToken = await issueTokenFor(opts.uid);
+    return {
+      uid: opts.uid,
+      migrated: false,
+      created: false,
+      partnerStatus,
+      ...(customToken ? { customToken } : {}),
+    };
   }
 
   if (await uidHasExistingProfile(opts.db, opts.uid)) {

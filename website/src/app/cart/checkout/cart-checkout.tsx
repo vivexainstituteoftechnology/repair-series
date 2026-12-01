@@ -17,6 +17,7 @@ import {
 } from "@/lib/booking/address";
 import { createCustomerBooking } from "@/lib/booking/create-booking";
 import { getAuthClient } from "@/lib/firebase/auth";
+import { requireOnlineForBooking } from "@/lib/network/online-check";
 import { groupCartForCheckout } from "@/lib/cart/checkout-groups";
 import { buildLocalCheckoutQuote, calculateBookingCharges } from "@/lib/pricing";
 import type { CartItem } from "@/lib/cart/storage";
@@ -204,6 +205,12 @@ export function CartCheckoutClient() {
 
   const goSchedule = async () => {
     setError(null);
+    try {
+      await requireOnlineForBooking();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "You're currently offline. Please connect to the internet to confirm your booking.");
+      return;
+    }
     let next = { ...address };
     if (next.lat == null || next.lng == null) {
       const geo = await geocodeAddressString(buildFullAddress(next));
@@ -225,6 +232,13 @@ export function CartCheckoutClient() {
   };
 
   const onConfirm = async () => {
+    setError(null);
+    try {
+      await requireOnlineForBooking();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "You're currently offline. Please connect to the internet to confirm your booking.");
+      return;
+    }
     const liveUser = getAuthClient()?.currentUser;
     if (!db || !user || !liveUser || liveUser.uid !== user.uid || !selectedSlot || items.length === 0) {
       if (!user || !liveUser) {

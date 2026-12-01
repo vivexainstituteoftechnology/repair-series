@@ -2,14 +2,15 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { onAuthStateChanged, signOut } from "firebase/auth";
+import { onAuthStateChanged } from "firebase/auth";
 import { CheckCircle2, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   AuthError,
-  AuthField,
   AuthShell,
 } from "@/components/auth/auth-shell";
+import { WelcomeNameModal } from "@/components/auth/welcome-name-modal";
+import { isCustomerProfileIncomplete } from "@/components/auth/complete-profile-gate";
 import { PhoneRecaptchaBox } from "@/components/auth/phone-recaptcha";
 import { OtpInput } from "@/components/auth/otp-input";
 import {
@@ -26,6 +27,7 @@ import {
   confirmCustomerOtp,
   resolveCustomerIdentity,
   sendCustomerOtp,
+  signOutCustomer,
 } from "@/lib/firebase/auth-phone";
 import { getDb } from "@/lib/firebase/firestore";
 import { BlockedAccountError } from "@/lib/firebase/auth-actions";
@@ -44,9 +46,9 @@ export function SignInForm() {
   const [step, setStep] = useState<Step>("phone");
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
-  const [name, setName] = useState("");
   const [loading, setLoading] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const [needsNameModal, setNeedsNameModal] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
@@ -82,13 +84,20 @@ export function SignInForm() {
   useEffect(() => {
     const auth = getAuthClient();
     if (!auth) return undefined;
-    const unsub = onAuthStateChanged(auth, (u) => {
-      if (u && step === "phone") {
+    const unsub = onAuthStateChanged(auth, async (u) => {
+      if (u && step === "phone" && !needsNameModal) {
+        if (db) {
+          const customer = await getCustomerProfile(db, u.uid).catch(() => null);
+          if (customer && isCustomerProfileIncomplete(customer as Record<string, unknown>)) {
+            setNeedsNameModal(true);
+            return;
+          }
+        }
         router.replace(returnUrl);
       }
     });
     return () => unsub();
-  }, [returnUrl, router, step]);
+  }, [db, needsNameModal, returnUrl, router, step]);
 
   // Resend cooldown countdown
   useEffect(() => {
@@ -99,17 +108,30 @@ export function SignInForm() {
 
   const finishLogin = async () => {
     if (!db) throw new Error("Firebase is not configured.");
-    const resolved = await resolveCustomerIdentity(name);
+    const resolved = await resolveCustomerIdentity();
     const auth = getAuthClient();
-    const uid = auth?.currentUser?.uid;
+    const uid = resolved.uid || auth?.currentUser?.uid;
+    let customerDoc = null;
     if (uid) {
-      const customer = await getCustomerProfile(db, uid);
-      if (isCustomerBlocked(customer)) {
-        await signOut(auth!).catch(() => undefined);
+      customerDoc = await getCustomerProfile(db, uid).catch(() => null);
+      if (isCustomerBlocked(customerDoc)) {
+        await signOutCustomer();
         throw new BlockedAccountError();
       }
     }
     setCreated(Boolean(resolved.created));
+
+    const mustCollectName =
+      Boolean(resolved.needsName) ||
+      (customerDoc ? isCustomerProfileIncomplete(customerDoc as Record<string, unknown>) : Boolean(resolved.created));
+
+    if (mustCollectName) {
+      setVerifying(false);
+      verificationInFlightRef.current = false;
+      setNeedsNameModal(true);
+      return;
+    }
+
     clearAuthReturnUrl();
     router.replace(returnUrl);
   };
@@ -302,15 +324,6 @@ export function SignInForm() {
             </p>
           </div>
 
-          <AuthField
-            label="Your name (new customers)"
-            value={name}
-            onChange={setName}
-            placeholder="e.g. Rahul Sharma"
-            autoComplete="name"
-            disabled={loading}
-          />
-
           {/* Invisible background reCAPTCHA — no repetitive visible checkbox */}
           <PhoneRecaptchaBox
             active
@@ -424,6 +437,15 @@ export function SignInForm() {
       <p className="mt-6 text-center text-xs text-[#64748b]">
         By signing in, you agree to RepairSeries Terms of Service and Privacy Policy.
       </p>
+
+      <WelcomeNameModal
+        open={needsNameModal}
+        onCompleted={() => {
+          setNeedsNameModal(false);
+          clearAuthReturnUrl();
+          router.replace(returnUrl);
+        }}
+      />
     </AuthShell>
   );
 }

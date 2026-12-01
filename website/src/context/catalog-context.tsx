@@ -12,6 +12,7 @@ import { collection, getDocs, orderBy, query } from "firebase/firestore";
 import type { ServiceDoc } from "@/lib/booking/types";
 import { getDb } from "@/lib/firebase/firestore";
 import { onLocationChanged } from "@/lib/location/events";
+import { getPublicCache, setPublicCache } from "@/lib/cache/offline-cache";
 
 export type CatalogCategory = {
   id: string;
@@ -58,29 +59,44 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
     const load = async () => {
       try {
+        const [cachedCats, cachedSvcs, cachedTypes] = await Promise.all([
+          getPublicCache<CatalogCategory[]>("categories"),
+          getPublicCache<ServiceDoc[]>("services"),
+          getPublicCache<CatalogServiceType[]>("serviceTypes"),
+        ]);
+        if (mounted && (cachedCats?.data?.length || cachedSvcs?.data?.length || cachedTypes?.data?.length)) {
+          if (cachedCats?.data?.length) setCategories(cachedCats.data);
+          if (cachedSvcs?.data?.length) setServices(cachedSvcs.data);
+          if (cachedTypes?.data?.length) setServiceTypes(cachedTypes.data);
+          setLoading(false);
+        }
+
         const [catSnap, svcSnap, typeSnap] = await Promise.all([
           getDocs(query(collection(db, "categories"), orderBy("name", "asc"))),
           getDocs(query(collection(db, "services"), orderBy("name", "asc"))),
           getDocs(collection(db, "serviceTypes")),
         ]);
         if (!mounted) return;
-        setCategories(
-          catSnap.docs
-            .map((d) => ({ id: d.id, ...d.data() }) as CatalogCategory)
-            .filter((c) => c.active !== false && c.isActive !== false),
-        );
-        setServiceTypes(
-          typeSnap.docs
-            .map((d) => ({ id: d.id, ...d.data() }) as CatalogServiceType)
-            .filter((c) => c.active !== false && c.isActive !== false),
-        );
-        setServices(
-          svcSnap.docs
-            .map((d) => ({ id: d.id, ...d.data() }) as ServiceDoc)
-            .filter(isActiveService),
-        );
+        const activeCategories = catSnap.docs
+          .map((d) => ({ id: d.id, ...d.data() }) as CatalogCategory)
+          .filter((c) => c.active !== false && c.isActive !== false);
+        const activeTypes = typeSnap.docs
+          .map((d) => ({ id: d.id, ...d.data() }) as CatalogServiceType)
+          .filter((c) => c.active !== false && c.isActive !== false);
+        const activeServices = svcSnap.docs
+          .map((d) => ({ id: d.id, ...d.data() }) as ServiceDoc)
+          .filter(isActiveService);
+
+        setCategories(activeCategories);
+        setServiceTypes(activeTypes);
+        setServices(activeServices);
+        void Promise.all([
+          setPublicCache("categories", activeCategories),
+          setPublicCache("serviceTypes", activeTypes),
+          setPublicCache("services", activeServices),
+        ]);
       } catch {
-        /* optional */
+        /* Keep cached state on offline failure */
       } finally {
         if (mounted) setLoading(false);
       }

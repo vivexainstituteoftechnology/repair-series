@@ -45,6 +45,7 @@ import { FloatingCartBar } from "@/components/home/floating-cart-bar";
 import { BookConsultationModal } from "@/components/wall-panel/book-consultation-modal";
 import { SERVICE_CITIES } from "@/lib/seo/site";
 import { getDb } from "@/lib/firebase/firestore";
+import { getPublicCache, setPublicCache } from "@/lib/cache/offline-cache";
 import type { ServiceDoc as FirestoreServiceDoc } from "@/lib/booking/types";
 import { serviceHasVariations } from "@/lib/services/pricing";
 import {
@@ -109,9 +110,51 @@ export function HomePageClient() {
   const router = useRouter();
 
   useEffect(() => {
-    async function fetchData() {
+    let cancelled = false;
+
+    async function hydrateFromCache(): Promise<boolean> {
       try {
-        setLoadError(null);
+        const [cCats, cSvcs, cSoon, cTypes, cIssues, cBanners, cSections, cFaqs, cGeneral, cHero] =
+          await Promise.all([
+            getPublicCache<CategoryDoc[]>("categories"),
+            getPublicCache<ServiceDoc[]>("services"),
+            getPublicCache<ServiceDoc[]>("coming_soon"),
+            getPublicCache<CategoryDoc[]>("serviceTypes"),
+            getPublicCache<CategoryDoc[]>("serviceCategories"),
+            getPublicCache<HomeBannerDoc[]>("banners"),
+            getPublicCache<HomeSectionDoc[]>("homeSections"),
+            getPublicCache<Array<{ q: string; a: string }>>("faqs"),
+            getPublicCache<{ googleReviewUrl?: string; homeReviews?: HomeReview[] }>("settings_general"),
+            getPublicCache<HeroMarketplaceItem[]>("settings_heroMarketplace"),
+          ]);
+        if (cancelled) return false;
+        let populated = false;
+        if (cCats?.data?.length) { setCategories(cCats.data); populated = true; }
+        if (cSvcs?.data?.length) { setServices(cSvcs.data); populated = true; }
+        if (cSoon?.data?.length) setComingSoon(cSoon.data);
+        if (cTypes?.data?.length) setServiceTypes(cTypes.data);
+        if (cIssues?.data?.length) setServiceCategories(cIssues.data);
+        if (cBanners?.data?.length) setBanners(cBanners.data);
+        if (cSections?.data?.length) {
+          setCmsSections(filterHomeSectionsForPlatform(cSections.data, "desktopWeb"));
+        }
+        if (cFaqs?.data?.length) setDynamicFaqs(cFaqs.data);
+        if (cGeneral?.data) {
+          if (cGeneral.data.googleReviewUrl) setGoogleReviewUrl(cGeneral.data.googleReviewUrl);
+          if (cGeneral.data.homeReviews?.length) setHomeReviews(cGeneral.data.homeReviews);
+        }
+        if (cHero?.data?.length) setHeroMarketplaceItems(cHero.data);
+        if (populated) setIsLoading(false);
+        return populated;
+      } catch {
+        return false;
+      }
+    }
+
+    async function fetchData() {
+      const hasCached = await hydrateFromCache();
+      try {
+        if (!hasCached) setLoadError(null);
         const db = getDb();
         if (!db) throw new Error("Firebase is not configured");
 
@@ -125,48 +168,62 @@ export function HomePageClient() {
             getDocs(collection(db, "banners")),
           ]);
 
+        if (cancelled) return;
+
         const fetchedCategories = catSnap.docs.map((d) => ({
           id: d.id,
           ...d.data(),
         })) as CategoryDoc[];
+        const activeCategories = fetchedCategories.filter(
+          (cat) => cat.active !== false && cat.isActive !== false,
+        );
+        const activeServices = svcSnap.docs
+          .map((d) => ({
+            id: d.id,
+            ...d.data(),
+          }))
+          .filter((s) => String((s as ServiceDoc).status ?? "Active") === "Active") as ServiceDoc[];
+        const activeComingSoon = soonSnap.docs
+          .map((d) => ({ id: d.id, ...d.data() }) as ServiceDoc)
+          .filter((s) => String((s as { previewStatus?: string }).previewStatus ?? "Active") !== "Inactive");
+        const activeTypes = sortByDisplayOrder(
+          typeSnap.docs
+            .map((d) => ({ id: d.id, ...d.data() }) as CategoryDoc)
+            .filter((row) => isCatalogActive(row)),
+        );
+        const fetchedIssues = issueSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as CategoryDoc);
+        const fetchedBanners = bannerSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as HomeBannerDoc);
 
-        setCategories(
-          fetchedCategories.filter(
-            (cat) => cat.active !== false && cat.isActive !== false,
-          ),
-        );
-        setServices(
-          svcSnap.docs
-            .map((d) => ({
-              id: d.id,
-              ...d.data(),
-            }))
-            .filter((s) => String((s as ServiceDoc).status ?? "Active") === "Active") as ServiceDoc[],
-        );
-        setComingSoon(
-          soonSnap.docs
-            .map((d) => ({ id: d.id, ...d.data() }) as ServiceDoc)
-            .filter((s) => String((s as { previewStatus?: string }).previewStatus ?? "Active") !== "Inactive"),
-        );
-        setServiceTypes(
-          sortByDisplayOrder(
-            typeSnap.docs
-              .map((d) => ({ id: d.id, ...d.data() }) as CategoryDoc)
-              .filter((row) => isCatalogActive(row)),
-          ),
-        );
-        setServiceCategories(issueSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as CategoryDoc));
-        setBanners(bannerSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as HomeBannerDoc));
+        setCategories(activeCategories);
+        setServices(activeServices);
+        setComingSoon(activeComingSoon);
+        setServiceTypes(activeTypes);
+        setServiceCategories(fetchedIssues);
+        setBanners(fetchedBanners);
+
+        void Promise.all([
+          setPublicCache("categories", activeCategories),
+          setPublicCache("services", activeServices),
+          setPublicCache("coming_soon", activeComingSoon),
+          setPublicCache("serviceTypes", activeTypes),
+          setPublicCache("serviceCategories", fetchedIssues),
+          setPublicCache("banners", fetchedBanners),
+        ]);
       } catch (error) {
-        setLoadError(
-          error instanceof Error ? error.message : "Could not load services. Please refresh the page.",
-        );
+        if (!cancelled && !hasCached) {
+          setLoadError(
+            error instanceof Error ? error.message : "Could not load services. Please refresh the page.",
+          );
+        }
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     }
 
-    fetchData();
+    void fetchData();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -188,6 +245,7 @@ export function HomePageClient() {
         }))
         .filter((r) => r.name && r.text);
       if (parsed.length) setHomeReviews(parsed);
+      void setPublicCache("settings_general", { googleReviewUrl: url, homeReviews: parsed });
     });
     return () => unsub();
   }, []);
@@ -204,7 +262,10 @@ export function HomePageClient() {
             q: String(d.question || d.q || "").trim(),
             a: String(d.answer || d.a || "").trim(),
           }));
-        if (rows.length > 0) setDynamicFaqs(rows);
+        if (rows.length > 0) {
+          setDynamicFaqs(rows);
+          void setPublicCache("faqs", rows);
+        }
       }
     });
     return () => unsub();
@@ -216,6 +277,7 @@ export function HomePageClient() {
     const unsub = onSnapshot(collection(db, "homeSections"), (snap) => {
       const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as HomeSectionDoc);
       setCmsSections(filterHomeSectionsForPlatform(rows, "desktopWeb"));
+      void setPublicCache("homeSections", rows);
     });
     return () => unsub();
   }, []);
@@ -227,7 +289,9 @@ export function HomePageClient() {
       if (snap.exists()) {
         const data = snap.data();
         if (Array.isArray(data?.items)) {
-          setHeroMarketplaceItems(data.items as HeroMarketplaceItem[]);
+          const items = data.items as HeroMarketplaceItem[];
+          setHeroMarketplaceItems(items);
+          void setPublicCache("settings_heroMarketplace", items);
         }
       }
     });
@@ -424,7 +488,7 @@ export function HomePageClient() {
                         {cat.homeImage || cat.imageUrl || cat.image || cat.icon ? (
                           <img
                             src={cat.homeImage || cat.imageUrl || cat.image || cat.icon}
-                            alt=""
+                            alt={cat.name || cat.title || "Service category"}
                             className="size-full object-cover"
                           />
                         ) : (

@@ -9,6 +9,7 @@ import { AppProviders } from "@/components/providers";
 import { SplashScreen } from "@/components/splash-screen";
 import { CartDrawer } from "@/components/cart/cart-drawer";
 import { ServiceDetailModal } from "@/components/services/service-detail-modal";
+import { MobileAuthGate } from "@/components/mobile-auth-gate";
 import {
   buildDefaultDescription,
   buildDefaultTitle,
@@ -86,6 +87,15 @@ export const metadata: Metadata = {
   },
 };
 
+const SPLASH_BOOT_SCRIPT = `(function(){try{
+  if(/bot|googlebot|crawler|spider|robot|crawling|lighthouse|inspection/i.test(navigator.userAgent)) return;
+  var p=location.pathname||'';
+  if(p.indexOf('/service-areas')===0||p.indexOf('/wall-panel')===0||p.indexOf('/dev')===0) return;
+  if(!sessionStorage.getItem('rs_splash_shown')){
+    document.documentElement.setAttribute('data-rs-boot','splash');
+  }
+}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -94,21 +104,29 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${openSans.variable} font-sans h-full antialiased`}
     >
-      <meta name="apple-mobile-web-app-title" content={SITE_NAME} />
+      <head>
+        <meta name="apple-mobile-web-app-title" content={SITE_NAME} />
+        <script dangerouslySetInnerHTML={{ __html: SPLASH_BOOT_SCRIPT }} />
+      </head>
       <body className="flex min-h-full flex-col bg-[#F8F6F4] text-foreground md:bg-background">
         <AppProviders>
           <SplashScreen />
-          <CartDrawer />
-          <ServiceDetailModal />
-          <SiteHeader />
-          <MobileAppHeader />
-          <main className="flex-1 pb-24 sm:pb-28">{children}</main>
-          <div className="hidden md:block">
-            <SiteFooter />
+          <div id="rs-app-shell" className="flex min-h-full flex-col">
+            <CartDrawer />
+            <ServiceDetailModal />
+            <SiteHeader />
+            <MobileAppHeader />
+            <main className="flex-1 pb-24 sm:pb-28">
+              <MobileAuthGate>{children}</MobileAuthGate>
+            </main>
+            <div className="hidden md:block">
+              <SiteFooter />
+            </div>
+            <Dock />
           </div>
-          <Dock />
         </AppProviders>
       </body>
     </html>

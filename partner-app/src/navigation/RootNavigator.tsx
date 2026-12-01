@@ -1,9 +1,11 @@
-import React from "react";
-import { View, ActivityIndicator, StyleSheet } from "react-native";
+import React, { useState } from "react";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { useAuth } from "../context/AuthContext";
-import { COLORS } from "../config/theme";
+import {
+  PartnerBootSkeleton,
+  PartnerSplashScreen,
+} from "../components/common/PartnerSplashScreen";
 import { LoginScreen } from "../screens/auth/LoginScreen";
 import { PartnerRegisterScreen } from "../screens/auth/PartnerRegisterScreen";
 import { PendingApprovalScreen } from "../screens/auth/PendingApprovalScreen";
@@ -12,18 +14,20 @@ import { JobDetailScreen } from "../screens/jobs/JobDetailScreen";
 import { RequestPayoutScreen } from "../screens/earnings/RequestPayoutScreen";
 import { CashSettlementScreen } from "../screens/earnings/CashSettlementScreen";
 import { PartnerSupportScreen } from "../screens/profile/PartnerSupportScreen";
+import { PartnerChatScreen } from "../screens/chat/PartnerChatScreen";
 
 const Stack = createNativeStackNavigator();
 
 export const RootNavigator = () => {
   const { partnerDoc, isLoading, verificationStatus } = useAuth();
+  const [splashDone, setSplashDone] = useState(false);
+
+  if (!splashDone) {
+    return <PartnerSplashScreen onFinish={() => setSplashDone(true)} />;
+  }
 
   if (isLoading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
-      </View>
-    );
+    return <PartnerBootSkeleton />;
   }
 
   return (
@@ -72,18 +76,14 @@ export const RootNavigator = () => {
               component={PartnerSupportScreen}
               options={{ animation: "slide_from_right" }}
             />
+            <Stack.Screen
+              name="PartnerChat"
+              component={PartnerChatScreen}
+              options={{ animation: "slide_from_right" }}
+            />
           </>
         )}
       </Stack.Navigator>
     </NavigationContainer>
   );
 };
-
-const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-});
