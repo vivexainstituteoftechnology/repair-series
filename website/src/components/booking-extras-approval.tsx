@@ -1,14 +1,25 @@
 "use client";
 
-import { doc, getDoc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { useState } from "react";
-import { getDb } from "@/lib/firebase/firestore";
-import { totalsAfterAdditionalServices } from "@/lib/pricing/approvalSnapshot";
+import { getAuthClient } from "@/lib/firebase/auth";
+
+type ServiceChangeLine = {
+  title?: string;
+  name?: string;
+  serviceName?: string;
+  price?: number;
+  unitPrice?: number;
+  lineTotal?: number;
+  quantity?: number;
+};
 
 type ApprovalRequest = {
   status?: string;
-  proposedAddOnServices?: Array<{ serviceName?: string; price?: number }>;
-  proposedAdditionalServices?: Array<{ title?: string; price?: number; quantity?: number }>;
+  proposedAddOnServices?: ServiceChangeLine[];
+  proposedAdditionalServices?: ServiceChangeLine[];
+  proposedSpareParts?: ServiceChangeLine[];
+  proposedNewTotal?: number;
+  notes?: string;
   replacementService?: {
     serviceName?: string;
     price?: number;
@@ -20,7 +31,6 @@ type ApprovalRequest = {
 
 export function BookingExtrasApproval({
   bookingId,
-  customerId,
   request,
 }: {
   bookingId: string;
@@ -32,136 +42,56 @@ export function BookingExtrasApproval({
 
   if (!request || String(request.status).toLowerCase() !== "pending") return null;
 
-  const extras = [
+  const replacement = request.replacementService;
+  const serviceAddOns = [
     ...(request.proposedAddOnServices ?? []).map((r) => ({
-      name: r.serviceName ?? "Add-on",
-      price: Number(r.price) || 0,
+      name: r.serviceName ?? r.name ?? "Add-on service",
+      qty: Math.max(1, Number(r.quantity) || 1),
+      total: Number(r.lineTotal ?? r.price) || 0,
     })),
     ...(request.proposedAdditionalServices ?? []).map((r) => {
-      const qty = Number(r.quantity) || 1;
-      const unit = Number(r.price) || 0;
-      return { name: r.title ?? "Extra", price: unit * qty };
+      const qty = Math.max(1, Number(r.quantity) || 1);
+      const unit = Number(r.unitPrice ?? r.price) || 0;
+      return {
+        name: r.title ?? r.serviceName ?? r.name ?? "Additional service",
+        qty,
+        total: Number(r.lineTotal) || unit * qty,
+      };
     }),
   ];
-  const replacement = request.replacementService;
+  const spareParts = (request.proposedSpareParts ?? []).map((r) => {
+    const qty = Math.max(1, Number(r.quantity) || 1);
+    const unit = Number(r.unitPrice ?? r.price) || 0;
+    return {
+      name: r.title ?? r.serviceName ?? r.name ?? "Spare part",
+      qty,
+      total: Number(r.lineTotal) || unit * qty,
+    };
+  });
 
   async function resolve(decision: "approved" | "rejected") {
-    const db = getDb();
-    if (!db) return;
     setBusy(true);
     setMsg(null);
     try {
-      const ref = doc(db, "bookings", bookingId);
-      const snap = await getDoc(ref);
-      if (!snap.exists()) throw new Error("Booking not found");
-      const data = snap.data();
-      if (String(data.customerId) !== customerId) throw new Error("Not allowed");
-      const ear = data.extrasApprovalRequest;
-      if (!ear || String(ear.status).toLowerCase() !== "pending") {
-        throw new Error("Already reviewed");
-      }
+      const auth = getAuthClient();
+      const token = await auth?.currentUser?.getIdToken().catch(() => null);
+      if (!token) throw new Error("Please sign in to respond to this request.");
 
-      if (decision === "rejected") {
-        await updateDoc(ref, {
-          extrasApprovalRequest: { ...ear, status: "rejected" },
-          updatedAt: serverTimestamp(),
-        });
-        setMsg("Request rejected.");
-        return;
-      }
-
-      const rep = ear.replacementService;
-      if (rep && typeof rep === "object") {
-        const newPrice = Number(rep.price) || 0;
-        const visit = Number(data.visitingCharge) || 0;
-        const isEdit = ear.isEdit === true;
-        const additional = Array.isArray(ear.proposedAdditionalServices)
-          ? ear.proposedAdditionalServices
-          : [];
-        const mergedAdditional = isEdit
-          ? additional
-          : [...(Array.isArray(data.additionalServices) ? data.additionalServices : []), ...additional];
-        const extrasSum = mergedAdditional.reduce((s: number, r: { quantity?: number; price?: number }) => {
-          const qty = Number(r.quantity) || 1;
-          return s + (Number(r.price) || 0) * qty;
-        }, 0);
-        const total = newPrice + visit + extrasSum;
-        await updateDoc(ref, {
-          serviceId: rep.serviceId || data.serviceId,
-          serviceName: rep.serviceName || data.serviceName,
-          amount: newPrice,
-          servicePrice: newPrice,
-          originalBookingAmount: newPrice,
-          baseAmount: newPrice,
-          replacedService: {
-            serviceId: rep.previousServiceId || data.serviceId,
-            serviceName: rep.previousServiceName || data.serviceName,
-            price: Number(rep.previousPrice) || Number(data.amount) || 0,
-          },
-          addOnServices: [],
-          ...(mergedAdditional.length ? { additionalServices: mergedAdditional } : {}),
-          totalAmount: total,
-          finalBookingAmount: total,
-          extrasApprovalRequest: { ...ear, status: "approved" },
-          updatedAt: serverTimestamp(),
-        });
-        setMsg("Service replacement approved.");
-        return;
-      }
-
-      const addOns = Array.isArray(data.addOnServices) ? [...data.addOnServices] : [];
-      const isEdit = ear.isEdit === true;
-      const additional = Array.isArray(ear.proposedAdditionalServices)
-        ? ear.proposedAdditionalServices
-        : [];
-      const mergedAdditional = [
-        ...(Array.isArray(data.additionalServices) ? data.additionalServices : []),
-        ...additional,
-      ];
-      const addOnLines = Array.isArray(ear.proposedAddOnServices) ? ear.proposedAddOnServices : [];
-      const newAddOns = isEdit ? addOnLines : [...addOns, ...addOnLines];
-      const extrasSum = [...newAddOns, ...mergedAdditional].reduce((s, r) => {
-        const qty = Number(r.quantity) || 1;
-        return s + (Number(r.price) || 0) * qty;
-      }, 0);
-      const snapshot = data.approvalPriceSnapshot as
-        | { customerTotal?: number; convenienceFee?: number; visitingCharge?: number; serviceAmount?: number; formulaVersion?: "v3"; discountAmount?: number; items?: never[]; lockedAt?: string }
-        | undefined;
-      const totals = snapshot
-        ? totalsAfterAdditionalServices(
-            {
-              formulaVersion: "v3",
-              serviceAmount: Number(snapshot.serviceAmount) || 0,
-              convenienceFee: Number(snapshot.convenienceFee) || 0,
-              visitingCharge: Number(snapshot.visitingCharge) || 0,
-              discountAmount: Number(snapshot.discountAmount) || 0,
-              customerTotal: Number(snapshot.customerTotal) || 0,
-              items: [],
-              lockedAt: String(snapshot.lockedAt || ""),
-            },
-            extrasSum,
-          )
-        : {
-            finalBookingAmount:
-              Number(data.originalCustomerTotal ?? data.quotedFinalAmount ?? data.customerTotal) + extrasSum,
-          };
-
-      const withStatus = (rows: unknown[]) =>
-        rows.map((row) =>
-          row && typeof row === "object" ? { ...row, approvalStatus: "approved" } : row,
-        );
-
-      await updateDoc(ref, {
-        addOnServices: withStatus(newAddOns),
-        additionalServices: withStatus(mergedAdditional),
-        totalAmount: totals.finalBookingAmount,
-        finalBookingAmount: totals.finalBookingAmount,
-        extrasApprovalRequest: { ...ear, status: "approved" },
-        updatedAt: serverTimestamp(),
+      const res = await fetch("/api/bookings/respond-changes", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ bookingId, decision }),
       });
-      setMsg("Extras approved.");
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        throw new Error(json.error || "Could not update approval status.");
+      }
+      setMsg(decision === "approved" ? "Changes approved." : "Request declined.");
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : "Failed");
+      setMsg(e instanceof Error ? e.message : "Failed to submit decision.");
     } finally {
       setBusy(false);
     }
@@ -170,26 +100,70 @@ export function BookingExtrasApproval({
   return (
     <div className="rounded-[24px] border border-amber-200 bg-amber-50 p-6 shadow-sm">
       <h2 className="text-lg font-bold text-amber-900">
-        {request.isEdit ? "Technician updated add-on services" : "Technician requested changes"}
+        {request.isEdit
+          ? "Partner updated requested items"
+          : "Partner requested service / spare parts update"}
       </h2>
       {replacement ? (
-        <div className="mt-3 text-sm text-amber-950">
-          <p>
+        <div className="mt-3 rounded-xl bg-white/70 p-3 text-sm text-amber-950">
+          <div className="text-xs font-bold uppercase tracking-wide text-amber-700">
+            Main Service Update
+          </div>
+          <p className="mt-1">
             Replace <strong>{replacement.previousServiceName}</strong> (₹
             {Number(replacement.previousPrice) || 0}) with{" "}
             <strong>{replacement.serviceName}</strong> (₹{Number(replacement.price) || 0})
           </p>
         </div>
       ) : null}
-      {extras.length > 0 ? (
-        <ul className="mt-3 space-y-1 text-sm text-amber-950">
-          {extras.map((e, i) => (
-            <li key={i}>
-              {e.name} — ₹{e.price}
-            </li>
-          ))}
-        </ul>
+
+      {serviceAddOns.length > 0 ? (
+        <div className="mt-3">
+          <div className="text-xs font-bold uppercase tracking-wide text-amber-800">
+            Additional Services
+          </div>
+          <ul className="mt-1.5 space-y-1 text-sm text-amber-950">
+            {serviceAddOns.map((e, i) => (
+              <li key={i} className="flex justify-between">
+                <span>
+                  {e.name} {e.qty > 1 ? `× ${e.qty}` : ""}
+                </span>
+                <strong>₹{e.total}</strong>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
+
+      {spareParts.length > 0 ? (
+        <div className="mt-3">
+          <div className="text-xs font-bold uppercase tracking-wide text-amber-800">
+            Spare Parts
+          </div>
+          <ul className="mt-1.5 space-y-1 text-sm text-amber-950">
+            {spareParts.map((sp, i) => (
+              <li key={i} className="flex justify-between">
+                <span>
+                  {sp.name} {sp.qty > 1 ? `× ${sp.qty}` : ""}
+                </span>
+                <strong>₹{sp.total}</strong>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {Number(request.proposedNewTotal) > 0 ? (
+        <div className="mt-3 flex items-center justify-between border-t border-amber-200 pt-2.5 text-sm font-bold text-amber-950">
+          <span>Updated Booking Payable</span>
+          <span>₹{Number(request.proposedNewTotal)}</span>
+        </div>
+      ) : null}
+
+      {request.notes ? (
+        <p className="mt-2 text-xs text-amber-900">Partner note: {request.notes}</p>
+      ) : null}
+
       {msg ? <p className="mt-3 text-sm font-medium text-amber-900">{msg}</p> : null}
       <div className="mt-4 flex flex-wrap gap-3">
         <button
@@ -198,13 +172,13 @@ export function BookingExtrasApproval({
           onClick={() => void resolve("approved")}
           className="rounded-xl bg-[#C86A37] hover:bg-[#A85028] px-5 py-2.5 text-sm font-bold text-white transition-colors disabled:opacity-50"
         >
-          Approve
+          {busy ? "Updating..." : "Approve Updates"}
         </button>
         <button
           type="button"
           disabled={busy}
           onClick={() => void resolve("rejected")}
-          className="rounded-xl border border-amber-300 px-5 py-2.5 text-sm font-bold text-amber-900 disabled:opacity-50"
+          className="rounded-xl border border-amber-300 bg-white px-5 py-2.5 text-sm font-bold text-amber-900 disabled:opacity-50"
         >
           Reject
         </button>

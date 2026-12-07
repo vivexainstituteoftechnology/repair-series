@@ -3,8 +3,10 @@ import { NextRequest } from "next/server";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { requireApiCaller, requirePartnerBookingAccess } from "@/lib/server/auth";
+import { assertActivePartnerAccount } from "@/lib/server/partner-auth";
 import { applyVerifiedPayment } from "@/lib/payments/applyVerifiedPayment";
 import { bookingPayableAmount } from "@/lib/payments/bookingAmount";
+import { finalizeCompletedBooking } from "@/lib/booking/completeBookingPipeline";
 
 export const runtime = "nodejs";
 
@@ -23,6 +25,8 @@ export async function POST(req: NextRequest) {
     }
 
     const db = getAdminDb();
+    await assertActivePartnerAccount(db, caller);
+
     const bookingRef = db.doc(`bookings/${bookingId}`);
     const snap = await bookingRef.get();
     if (!snap.exists) {
@@ -41,7 +45,10 @@ export async function POST(req: NextRequest) {
     });
 
     const photo = booking.completionPhoto as { url?: string } | undefined;
-    const workDone = Boolean(String(photo?.url ?? "").trim());
+    const photosList = Array.isArray(booking.completionPhotos) ? booking.completionPhotos : [];
+    const workDone =
+      Boolean(String(photo?.url ?? "").trim()) ||
+      photosList.some((p) => Boolean(String((p as { url?: string })?.url ?? "").trim()));
     const status = String(booking.status || "");
     if (workDone && status !== "Completed") {
       await bookingRef.update({
@@ -52,7 +59,14 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    return jsonWithCors(req, { ok: true, applied: result.applied, bookingId });
+    const finalized = workDone ? await finalizeCompletedBooking(db, bookingId) : {};
+
+    return jsonWithCors(req, {
+      ok: true,
+      applied: result.applied,
+      bookingId,
+      ...finalized,
+    });
   } catch (err) {
     const status = Number((err as { status?: number })?.status) || 500;
     return jsonWithCors(req, { error: publicErrorMessage(err, "Cash collection failed") }, { status });

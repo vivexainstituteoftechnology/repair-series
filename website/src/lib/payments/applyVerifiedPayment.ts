@@ -32,6 +32,13 @@ export async function applyVerifiedPayment(
   const bookingRef = db.doc(`bookings/${input.bookingId}`);
   const eventRef = db.doc(`paymentEvents/${input.idempotencyKey}`);
 
+  const [genSnap, invSnap] = await Promise.all([
+    db.doc("settings/general").get(),
+    db.doc("settings/invoice").get(),
+  ]);
+  const settingsGeneral = (genSnap.data() || {}) as Record<string, unknown>;
+  const settingsInvoice = (invSnap.data() || {}) as Record<string, unknown>;
+
   let applied = false;
   await db.runTransaction(async (tx) => {
     const eventSnap = await tx.get(eventRef);
@@ -87,6 +94,8 @@ export async function applyVerifiedPayment(
           method: input.method,
           paymentEventKey: input.idempotencyKey,
           booking: mergedBooking,
+          settingsGeneral,
+          settingsInvoice,
         })
       : null;
 

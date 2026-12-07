@@ -1,0 +1,239 @@
+import { NextRequest } from "next/server";
+import { FieldValue } from "firebase-admin/firestore";
+import { getAdminDb } from "@/lib/firebase/admin";
+import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
+import {
+  requireApiCaller,
+  requirePartnerBookingAccess,
+} from "@/lib/server/auth";
+import { assertActivePartnerAccount } from "@/lib/server/partner-auth";
+import { LIFECYCLE } from "@/lib/booking/lifecycle";
+import { financeFromBooking } from "@/lib/server/finance/fromBooking";
+import { sendBookingNotification } from "@/lib/notifications/send";
+
+export const runtime = "nodejs";
+
+export function OPTIONS(req: NextRequest) {
+  return apiOptions(req);
+}
+
+type CatalogQtyInput = {
+  id: string;
+  quantity?: number;
+};
+
+function normalizeQtyList(raw: unknown): Array<{ id: string; quantity: number }> {
+  if (!Array.isArray(raw)) return [];
+  const byId = new Map<string, number>();
+  for (const item of raw) {
+    const rec = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
+    const id = String(rec.id || rec.serviceId || rec.additionalServiceId || "").trim();
+    if (!id) continue;
+    const qty = Math.max(1, Math.min(20, Math.floor(Number(rec.quantity || 1))));
+    byId.set(id, qty);
+  }
+  return Array.from(byId.entries()).map(([id, quantity]) => ({ id, quantity }));
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const caller = await requireApiCaller(req);
+    const body = (await req.json().catch(() => ({}))) as {
+      bookingId?: string;
+      skip?: boolean;
+      replacementService?: { serviceId?: string } | null;
+      proposedAdditionalServices?: CatalogQtyInput[];
+      proposedSpareParts?: CatalogQtyInput[];
+      notes?: string;
+    };
+
+    const bookingId = String(body.bookingId || "").trim();
+    if (!bookingId) {
+      return jsonWithCors(req, { error: "Missing bookingId" }, { status: 400 });
+    }
+
+    const db = getAdminDb();
+    await assertActivePartnerAccount(db, caller);
+
+    const bookingRef = db.doc(`bookings/${bookingId}`);
+    const snap = await bookingRef.get();
+    if (!snap.exists) {
+      return jsonWithCors(req, { error: "Booking not found" }, { status: 404 });
+    }
+
+    const booking = (snap.data() || {}) as Record<string, unknown>;
+    requirePartnerBookingAccess(caller, booking);
+
+    const st = String(booking.status || "").toLowerCase();
+    if (st === "cancelled" || st === "completed") {
+      return jsonWithCors(
+        req,
+        { error: `Cannot modify a ${st} booking.` },
+        { status: 400 },
+      );
+    }
+
+    if (body.skip === true) {
+      await bookingRef.update({
+        lifecycleStatus: LIFECYCLE.WORK_IN_PROGRESS,
+        originalBookingAmount:
+          booking.originalBookingAmount ??
+          booking.servicePrice ??
+          booking.amount ??
+          0,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      return jsonWithCors(req, { ok: true, skipped: true });
+    }
+
+    const repId = String(body.replacementService?.serviceId || "").trim();
+    const additionalList = normalizeQtyList(body.proposedAdditionalServices);
+    const spareList = normalizeQtyList(body.proposedSpareParts);
+
+    if (!repId && additionalList.length === 0 && spareList.length === 0) {
+      return jsonWithCors(
+        req,
+        { error: "Select a replacement service or at least one spare part / additional item, or tap Skip." },
+        { status: 400 },
+      );
+    }
+
+    // Authoritative server catalog lookup (never trust client price)
+    let replacementService: Record<string, unknown> | null = null;
+    if (repId) {
+      const svcSnap = await db.doc(`services/${repId}`).get();
+      if (!svcSnap.exists) {
+        return jsonWithCors(req, { error: "Selected main service was not found in catalog." }, { status: 404 });
+      }
+      const svcData = (svcSnap.data() || {}) as Record<string, unknown>;
+      if (svcData.isActive === false || svcData.active === false) {
+        return jsonWithCors(req, { error: "Selected main service is currently inactive." }, { status: 400 });
+      }
+      const newPrice = Math.max(0, Number(svcData.price ?? svcData.basePrice ?? 0));
+      replacementService = {
+        serviceId: repId,
+        serviceName: String(svcData.name || svcData.title || "Main Service").trim(),
+        previousServiceId: String(booking.serviceId || ""),
+        previousServiceName: String(booking.serviceName || "Original Service"),
+        previousPrice: Number(booking.servicePrice ?? booking.amount ?? 0),
+        price: newPrice,
+        imageUrl: String(svcData.imageUrl || svcData.image || ""),
+      };
+    }
+
+    const resolveCatalogItems = async (items: Array<{ id: string; quantity: number }>, kind: "spare" | "additional") => {
+      const out: Array<Record<string, unknown>> = [];
+      for (const item of items) {
+        let docSnap = await db.doc(`additionalServices/${item.id}`).get();
+        if (!docSnap.exists) {
+          docSnap = await db.doc(`services/${item.id}`).get();
+        }
+        if (!docSnap.exists) {
+          throw Object.assign(new Error(`Catalog item ${item.id} not found`), { status: 404 });
+        }
+        const d = (docSnap.data() || {}) as Record<string, unknown>;
+        if (d.isActive === false || d.active === false) {
+          throw Object.assign(new Error(`Item ${String(d.title || d.name || item.id)} is inactive`), { status: 400 });
+        }
+        const unitPrice = Math.max(0, Number(d.price ?? d.basePrice ?? 0));
+        const lineTotal = Math.round(unitPrice * item.quantity * 100) / 100;
+        const title = String(d.title || d.serviceName || d.name || (kind === "spare" ? "Spare Part" : "Additional Service")).trim();
+        out.push({
+          id: docSnap.id,
+          additionalServiceId: docSnap.id,
+          serviceId: docSnap.id,
+          title,
+          name: title,
+          serviceName: title,
+          unitPrice,
+          price: lineTotal,
+          lineTotal,
+          quantity: item.quantity,
+          itemKind: kind,
+          imageUrl: String(d.imageUrl || d.image || ""),
+        });
+      }
+      return out;
+    };
+
+    const proposedAdditionalServices = await resolveCatalogItems(additionalList, "additional");
+    const proposedSpareParts = await resolveCatalogItems(spareList, "spare");
+
+    const [genSnap, invSnap] = await Promise.all([
+      db.doc("settings/general").get(),
+      db.doc("settings/invoice").get(),
+    ]);
+    const settingsGeneral = (genSnap.data() || {}) as Record<string, unknown>;
+    const settingsInvoice = (invSnap.data() || {}) as Record<string, unknown>;
+
+    const prevAdditional = Array.isArray(booking.additionalServices) ? booking.additionalServices : [];
+    const prevSpare = Array.isArray(booking.spareParts) ? booking.spareParts : [];
+
+    const simulatedBooking: Record<string, unknown> = {
+      ...booking,
+      economicsSnapshotAt: null,
+      servicePrice: replacementService ? replacementService.price : (booking.servicePrice ?? booking.amount),
+      additionalServices: [...prevAdditional, ...proposedAdditionalServices],
+      spareParts: [...prevSpare, ...proposedSpareParts],
+    };
+    const simulatedFinance = financeFromBooking({
+      booking: simulatedBooking,
+      settingsGeneral,
+      settingsInvoice,
+    });
+
+    const nowIso = new Date().toISOString();
+    const extrasApprovalRequest = {
+      status: "pending",
+      requestedAt: nowIso,
+      requestedBy: caller.uid,
+      notes: String(body.notes || "").trim(),
+      ...(replacementService ? { replacementService } : {}),
+      proposedAddOnServices: [],
+      proposedAdditionalServices,
+      proposedSpareParts,
+      proposedNewTotal: simulatedFinance.finalAmount,
+      proposedPartnerEarning: simulatedFinance.technicianFinalEarning,
+    };
+
+    await bookingRef.update({
+      originalBookingAmount:
+        booking.originalBookingAmount ??
+        booking.servicePrice ??
+        booking.amount ??
+        0,
+      extrasApprovalRequest,
+      lifecycleStatus: LIFECYCLE.ADDITIONAL_APPROVAL,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    await sendBookingNotification({
+      eventType: "add_on_approval_needed",
+      bookingId,
+      customerId: String(booking.customerId || ""),
+      technicianId: String(booking.technicianId || ""),
+      serviceName: String(booking.serviceName || ""),
+      bookingCode: String(booking.bookingCode || ""),
+      title: "Approval Needed: Service / Spare Parts Update",
+      body: `Your partner proposed updates for ${String(booking.serviceName || "your service")}. New total: ₹${simulatedFinance.finalAmount}. Open to review & approve.`,
+      audience: "customer",
+      force: true,
+    }).catch(() => undefined);
+
+    return jsonWithCors(req, {
+      ok: true,
+      extrasApprovalRequest,
+      proposedFinance: {
+        finalAmount: simulatedFinance.finalAmount,
+        technicianFinalEarning: simulatedFinance.technicianFinalEarning,
+      },
+    });
+  } catch (err: unknown) {
+    const status = Number((err as { status?: number })?.status) || 500;
+    return jsonWithCors(
+      req,
+      { error: publicErrorMessage(err, "Failed to send change request") },
+      { status },
+    );
+  }
+}

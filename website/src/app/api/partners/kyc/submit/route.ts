@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
-import { getAdminDb } from "@/lib/firebase/admin";
+import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { requireApiCaller } from "@/lib/server/auth";
+import { sendBookingNotification } from "@/lib/notifications/send";
 import {
   PartnerKycData,
   validateKycSubmission,
@@ -16,13 +17,17 @@ export function OPTIONS(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const caller = await requireApiCaller(req).catch(() => null);
+    const caller = await requireApiCaller(req);
     const body = (await req.json().catch(() => ({}))) as Partial<PartnerKycData> & {
       partnerId?: string;
       action?: "submit" | "save-draft";
     };
 
-    const partnerId = String(caller?.uid || body.partnerId || "").trim();
+    const requestedId = String(body.partnerId || "").trim();
+    if (requestedId && requestedId !== caller.uid && caller.role !== "admin") {
+      return jsonWithCors(req, { error: "Not allowed to modify another partner profile." }, { status: 403 });
+    }
+    const partnerId = caller.role === "admin" && requestedId ? requestedId : caller.uid;
     if (!partnerId) {
       return jsonWithCors(req, { error: "Partner ID is required." }, { status: 401 });
     }
@@ -49,13 +54,28 @@ export async function POST(req: NextRequest) {
     const existingSnap = await partnerRef.get();
     const existingData = (existingSnap.data() || {}) as Record<string, unknown>;
 
+    if (
+      existingData.suspended === true ||
+      String(existingData.verificationStatus || "").toLowerCase() === "suspended" ||
+      String(existingData.accountStatus || "").toLowerCase() === "suspended"
+    ) {
+      return jsonWithCors(
+        req,
+        { error: "This partner account is suspended. Please contact Operations Support." },
+        { status: 403 },
+      );
+    }
+
     const nowIso = new Date().toISOString();
     const cleanPhone = String(body.personal?.phone || existingData.phone || "").replace(/\D/g, "").slice(-10);
     const e164Phone = cleanPhone ? `+91${cleanPhone}` : "";
 
     // Assemble the complete partner document payload
-    const kycStatus = action === "submit" ? "pending" : "incomplete";
-    const statusVal = action === "submit" ? "pending" : (existingData.status || "pending");
+    const wasRejected =
+      String(existingData.verificationStatus || "").toLowerCase() === "rejected" ||
+      String((existingData.kyc as { status?: string } | undefined)?.status || "").toLowerCase() === "rejected";
+    const kycStatus = action === "submit" ? "under_review" : "incomplete";
+    const statusVal = action === "submit" ? "pending" : (existingData.status || "incomplete");
 
     const kycPayload = {
       personal: {
@@ -144,11 +164,14 @@ export async function POST(req: NextRequest) {
     };
 
     if (action === "submit") {
+      rootUpdates.rejectionReason = FieldValue.delete();
       const auditEntry = {
         id: `audit_${Date.now()}`,
-        action: "submitted",
+        action: wasRejected ? "resubmitted" : "submitted",
         timestamp: nowIso,
-        remarks: "Mandatory KYC onboarding submitted by Partner",
+        remarks: wasRejected
+          ? "Partner updated and resubmitted KYC documents for review"
+          : "Mandatory KYC onboarding submitted by Partner",
       };
       rootUpdates.auditLog = FieldValue.arrayUnion(auditEntry);
     }
@@ -162,6 +185,30 @@ export async function POST(req: NextRequest) {
     }
 
     await partnerRef.set(rootUpdates, { merge: true });
+
+    // Best-effort sync of display name & email on Firebase Auth record
+    try {
+      const adminAuth = await getAdminAuth();
+      const authPatch: { displayName?: string; email?: string } = {};
+      if (kycPayload.personal.legalName) authPatch.displayName = kycPayload.personal.legalName;
+      if (kycPayload.personal.email) authPatch.email = kycPayload.personal.email.toLowerCase();
+      if (Object.keys(authPatch).length) {
+        await adminAuth.updateUser(partnerId, authPatch).catch(() => undefined);
+      }
+    } catch {
+      /* non-fatal */
+    }
+
+    if (action === "submit") {
+      void sendBookingNotification({
+        eventType: "kyc_submitted",
+        technicianId: partnerId,
+        techTitle: "KYC Submitted for Review",
+        techBody: "Your KYC application is now under review. We'll notify you once verified.",
+        audience: "technician",
+        force: true,
+      }).catch(() => undefined);
+    }
 
     // Sync subdocuments for legacy queries (bankDetails, aadhaar)
     try {

@@ -13,18 +13,25 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { collection, getDocs } from "firebase/firestore";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { Button } from "../../components/common/Button";
 import { Header } from "../../components/common/Header";
 import { GoogleMapPicker } from "../../components/common/GoogleMapPicker";
 import { DocumentUploader } from "../../components/common/DocumentUploader";
 import { useAuth } from "../../context/AuthContext";
+import { db } from "../../services/firebase";
 import { PartnerApi } from "../../services/apiClient";
-import { APP_INFO } from "../../config/env";
 
 const KYC_DRAFT_KEY = "rs_partner_kyc_draft_v2";
 
-const SERVICE_CATEGORIES = [
+type CatalogCategory = {
+  id: string;
+  label: string;
+  icon: string;
+};
+
+const FALLBACK_CATEGORIES: CatalogCategory[] = [
   { id: "ac-repair", label: "AC Repair & Service", icon: "snow-outline" },
   { id: "appliance", label: "Appliance Repair", icon: "hardware-chip-outline" },
   { id: "plumber", label: "Plumbing Services", icon: "water-outline" },
@@ -33,73 +40,117 @@ const SERVICE_CATEGORIES = [
   { id: "chimney", label: "Chimney & Hob Repair", icon: "flame-outline" },
 ];
 
-const OPERATING_CITIES = [
-  "Gurugram",
-  "Delhi NCR",
-  "Noida",
-  "Faridabad",
-  "Ghaziabad",
-];
+function iconForCategory(name: string): string {
+  const lower = name.toLowerCase();
+  if (lower.includes("ac") || lower.includes("cool")) return "snow-outline";
+  if (lower.includes("plumb") || lower.includes("ro") || lower.includes("water")) return "water-outline";
+  if (lower.includes("electr")) return "flash-outline";
+  if (lower.includes("panel") || lower.includes("carpent")) return "grid-outline";
+  if (lower.includes("chimney") || lower.includes("gas") || lower.includes("hob")) return "flame-outline";
+  return "construct-outline";
+}
 
 const GENDER_OPTIONS = ["Male", "Female", "Other", "Prefer not to say"];
 const EXPERIENCE_OPTIONS = ["1-2 Years", "3-5 Years", "5-10 Years", "10+ Years"];
 
 export const PartnerRegisterScreen = ({ route, navigation }: any) => {
-  const { user, partnerDoc, refreshPartnerDoc } = useAuth();
+  const { user, partnerDoc, refreshPartnerDoc, registerFirebaseAccount } = useAuth();
   const initialPhone = route?.params?.initialPhone || partnerDoc?.phone || "";
+  const initialStepParam = Number(route?.params?.initialStep || partnerDoc?.kyc?.step || 1);
 
-  const [step, setStep] = useState<number>(1);
+  const [step, setStep] = useState<number>(
+    Number.isFinite(initialStepParam) && initialStepParam >= 1 && initialStepParam <= 6
+      ? initialStepParam
+      : 1,
+  );
   const [loading, setLoading] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [categories, setCategories] = useState<CatalogCategory[]>(FALLBACK_CATEGORIES);
+  const [loadingCategories, setLoadingCategories] = useState(true);
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
-  // Form State
+  const kycPersonal = partnerDoc?.kyc?.personal;
+  const kycAddr = partnerDoc?.kyc?.address;
+  const kycIdn = partnerDoc?.kyc?.identity;
+  const kycBank = partnerDoc?.kyc?.bank;
+  const kycProf = partnerDoc?.kyc?.professional;
+
+  // Form State (prefilled from partnerDoc + kyc payload)
   const [personal, setPersonal] = useState({
-    legalName: partnerDoc?.name || "",
-    phone: initialPhone.replace(/\D/g, "").slice(-10),
-    email: partnerDoc?.email || "",
-    dob: partnerDoc?.dob || "",
-    gender: partnerDoc?.gender || "Male",
-    profileImageUrl: partnerDoc?.profileImage || partnerDoc?.avatar || "",
+    legalName: kycPersonal?.legalName || partnerDoc?.name || "",
+    phone: (kycPersonal?.phone || initialPhone || "").replace(/\D/g, "").slice(-10),
+    email: kycPersonal?.email || partnerDoc?.email || user?.email || "",
+    dob: kycPersonal?.dob || partnerDoc?.dob || "",
+    gender: kycPersonal?.gender || partnerDoc?.gender || "Male",
+    profileImageUrl:
+      kycPersonal?.profileImageUrl || partnerDoc?.profileImage || partnerDoc?.avatar || "",
   });
 
   const [address, setAddress] = useState({
-    houseNumber: partnerDoc?.address?.houseNumber || "",
-    street: partnerDoc?.address?.street || partnerDoc?.areaAddress || "",
-    city: partnerDoc?.city || "Gurugram",
-    state: partnerDoc?.address?.state || "Haryana",
-    pincode: partnerDoc?.address?.pincode || "",
-    fullAddress: partnerDoc?.address?.fullAddress || partnerDoc?.areaAddress || "",
-    latitude: partnerDoc?.latitude ? Number(partnerDoc.latitude) : 28.4595,
-    longitude: partnerDoc?.longitude ? Number(partnerDoc.longitude) : 77.0266,
+    houseNumber: kycAddr?.houseNumber || partnerDoc?.address?.houseNumber || "",
+    street: kycAddr?.street || partnerDoc?.address?.street || partnerDoc?.areaAddress || "",
+    city: kycAddr?.city || partnerDoc?.city || "Gurugram",
+    state: kycAddr?.state || partnerDoc?.address?.state || "Haryana",
+    pincode: kycAddr?.pincode || partnerDoc?.address?.pincode || "",
+    fullAddress: kycAddr?.fullAddress || partnerDoc?.address?.fullAddress || partnerDoc?.areaAddress || "",
+    latitude:
+      kycAddr?.latitude != null
+        ? Number(kycAddr.latitude)
+        : partnerDoc?.latitude
+          ? Number(partnerDoc.latitude)
+          : 28.4595,
+    longitude:
+      kycAddr?.longitude != null
+        ? Number(kycAddr.longitude)
+        : partnerDoc?.longitude
+          ? Number(partnerDoc.longitude)
+          : 77.0266,
   });
 
   const [identity, setIdentity] = useState({
-    aadhaarNumber: partnerDoc?.identity?.aadhaarNumber || "",
-    aadhaarFrontUrl: partnerDoc?.identity?.aadhaarFrontUrl || "",
-    aadhaarBackUrl: partnerDoc?.identity?.aadhaarBackUrl || "",
-    panNumber: partnerDoc?.identity?.panNumber || "",
-    panCardUrl: partnerDoc?.identity?.panCardUrl || "",
+    aadhaarNumber: kycIdn?.aadhaarNumber || partnerDoc?.identity?.aadhaarNumber || "",
+    aadhaarFrontUrl: kycIdn?.aadhaarFrontUrl || partnerDoc?.identity?.aadhaarFrontUrl || "",
+    aadhaarBackUrl: kycIdn?.aadhaarBackUrl || partnerDoc?.identity?.aadhaarBackUrl || "",
+    panNumber: kycIdn?.panNumber || partnerDoc?.identity?.panNumber || "",
+    panCardUrl: kycIdn?.panCardUrl || partnerDoc?.identity?.panCardUrl || "",
   });
 
   const [bank, setBank] = useState({
-    accountHolderName: partnerDoc?.bank?.accountHolderName || partnerDoc?.name || "",
-    accountNumber: partnerDoc?.bank?.accountNumber || "",
-    confirmAccountNumber: partnerDoc?.bank?.accountNumber || "",
-    ifscCode: partnerDoc?.bank?.ifscCode || "",
-    bankName: partnerDoc?.bank?.bankName || "",
-    chequeOrPassbookUrl: partnerDoc?.bank?.chequeOrPassbookUrl || "",
-    upiId: partnerDoc?.bank?.upiId || "",
+    accountHolderName:
+      kycBank?.accountHolderName || partnerDoc?.bank?.accountHolderName || partnerDoc?.name || "",
+    accountNumber: kycBank?.accountNumber || partnerDoc?.bank?.accountNumber || "",
+    confirmAccountNumber: kycBank?.accountNumber || partnerDoc?.bank?.accountNumber || "",
+    ifscCode: kycBank?.ifscCode || partnerDoc?.bank?.ifscCode || "",
+    bankName: kycBank?.bankName || partnerDoc?.bank?.bankName || "",
+    chequeOrPassbookUrl:
+      kycBank?.chequeOrPassbookUrl || partnerDoc?.bank?.chequeOrPassbookUrl || "",
+    upiId: kycBank?.upiId || partnerDoc?.bank?.upiId || "",
   });
 
+  const initialCatIds =
+    (Array.isArray(kycProf?.categoryIds) && kycProf.categoryIds.length > 0
+      ? kycProf.categoryIds
+      : Array.isArray(partnerDoc?.categoryIds) && partnerDoc.categoryIds.length > 0
+        ? partnerDoc.categoryIds
+        : kycProf?.categoryId || partnerDoc?.categoryId
+          ? [String(kycProf?.categoryId || partnerDoc?.categoryId)]
+          : []) as string[];
+
   const [professional, setProfessional] = useState({
-    categoryId: partnerDoc?.categoryId || SERVICE_CATEGORIES[0].id,
-    categoryIds: partnerDoc?.categoryIds || [SERVICE_CATEGORIES[0].id],
-    experienceYears: partnerDoc?.professional?.experienceYears || EXPERIENCE_OPTIONS[1],
-    experienceDetails: partnerDoc?.professional?.experienceDetails || "",
-    skills: Array.isArray(partnerDoc?.skills) ? partnerDoc.skills.join(", ") : partnerDoc?.skills || "",
-    certificateUrls: partnerDoc?.professional?.certificateUrls || [],
-    workPhotoUrls: partnerDoc?.professional?.workPhotoUrls || [],
+    categoryId: kycProf?.categoryId || partnerDoc?.categoryId || initialCatIds[0] || "",
+    categoryIds: initialCatIds,
+    experienceYears:
+      kycProf?.experienceYears || partnerDoc?.professional?.experienceYears || EXPERIENCE_OPTIONS[1],
+    experienceDetails:
+      kycProf?.experienceDetails || partnerDoc?.professional?.experienceDetails || "",
+    skills:
+      kycProf?.skills ||
+      (Array.isArray(partnerDoc?.skills) ? partnerDoc.skills.join(", ") : partnerDoc?.skills) ||
+      "",
+    certificateUrls: kycProf?.certificateUrls || partnerDoc?.professional?.certificateUrls || [],
+    workPhotoUrls: kycProf?.workPhotoUrls || partnerDoc?.professional?.workPhotoUrls || [],
   });
 
   const [consents, setConsents] = useState({
@@ -107,6 +158,45 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
     termsAccepted: false,
     consentAccepted: false,
   });
+
+  // Load real service categories from Firestore catalog
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const snap = await getDocs(collection(db, "categories"));
+        const live = snap.docs
+          .map((d): Record<string, any> => ({
+            id: d.id,
+            ...(d.data() as Record<string, any>),
+          }))
+          .filter((c) => c.isActive !== false && c.active !== false)
+          .sort((a, b) => Number(a.order ?? 999) - Number(b.order ?? 999))
+          .map((c) => {
+            const label = String(c.name || c.title || c.id).trim();
+            return {
+              id: c.id,
+              label,
+              icon: iconForCategory(label),
+            };
+          });
+        if (!cancelled && live.length > 0) {
+          setCategories(live);
+          setProfessional((prev) => {
+            if (prev.categoryIds.length > 0) return prev;
+            return { ...prev, categoryId: live[0].id, categoryIds: [live[0].id] };
+          });
+        }
+      } catch {
+        /* keep fallback catalog labels */
+      } finally {
+        if (!cancelled) setLoadingCategories(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Load saved draft on mount
   useEffect(() => {
@@ -120,11 +210,13 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
           if (parsed.identity) setIdentity((prev) => ({ ...prev, ...parsed.identity }));
           if (parsed.bank) setBank((prev) => ({ ...prev, ...parsed.bank }));
           if (parsed.professional) setProfessional((prev) => ({ ...prev, ...parsed.professional }));
-          if (parsed.step) setStep(Math.min(parsed.step, 6));
+          if (!route?.params?.initialStep && parsed.step) {
+            setStep(Math.min(parsed.step, 6));
+          }
         }
       } catch {}
     })();
-  }, []);
+  }, [route?.params?.initialStep]);
 
   // Save draft locally & to backend
   const saveDraft = async (silent = false) => {
@@ -141,9 +233,11 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
         ...consents,
       };
       await AsyncStorage.setItem(KYC_DRAFT_KEY, JSON.stringify(draftPayload));
-      await PartnerApi.saveKycDraft(draftPayload).catch(() => {});
+      if (user) {
+        await PartnerApi.saveKycDraft(draftPayload).catch(() => {});
+      }
       if (!silent) {
-        Alert.alert("Draft Saved", "Your registration progress has been saved. You can continue anytime.");
+        Alert.alert("Draft Saved", "Your registration progress has been saved.");
       }
     } catch {
       if (!silent) Alert.alert("Error", "Could not save draft.");
@@ -157,8 +251,11 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
     if (personal.legalName.trim().length < 2) return "Please enter your full legal name.";
     if (personal.phone.replace(/\D/g, "").length !== 10) return "Please enter a valid 10-digit mobile number.";
     if (!personal.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(personal.email.trim())) return "Please enter a valid email address.";
+    if (!user) {
+      if (password.length < 6) return "Create a password of at least 6 characters.";
+      if (password !== confirmPassword) return "Passwords do not match.";
+    }
     if (!personal.dob || personal.dob.trim().length < 4) return "Please enter your date of birth (DD/MM/YYYY).";
-    if (!personal.profileImageUrl) return "Please upload your profile photograph.";
     return null;
   };
 
@@ -173,6 +270,7 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
   };
 
   const validateStep3 = () => {
+    if (!personal.profileImageUrl) return "Please upload your live or passport profile photograph.";
     const cleanAadhaar = identity.aadhaarNumber.replace(/\D/g, "");
     if (cleanAadhaar.length !== 12) return "Please enter a valid 12-digit Aadhaar number.";
     if (!identity.aadhaarFrontUrl) return "Please upload the front side of your Aadhaar card.";
@@ -201,7 +299,7 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
     return null;
   };
 
-  const handleNext = () => {
+  const handleNext = async () => {
     setError(null);
     let stepError: string | null = null;
     if (step === 1) stepError = validateStep1();
@@ -215,7 +313,24 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
       return;
     }
 
-    // Auto save draft on advancing step
+    if (step === 1 && !user) {
+      setLoading(true);
+      try {
+        await registerFirebaseAccount(personal.email, password, personal.legalName);
+      } catch (err: any) {
+        const msg = String(err?.message || "");
+        if (msg.includes("email-already-in-use")) {
+          setError("This email is already registered. Go back to Sign In with Password or Email OTP.");
+        } else {
+          setError(msg || "Could not create partner login account.");
+        }
+        setLoading(false);
+        return;
+      } finally {
+        setLoading(false);
+      }
+    }
+
     saveDraft(true);
     setStep((s) => Math.min(s + 1, 6));
   };
@@ -230,15 +345,20 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
   };
 
   const toggleCategory = (catId: string) => {
+    setError(null);
     setProfessional((prev) => {
       const exists = prev.categoryIds.includes(catId);
+      if (!exists && prev.categoryIds.length >= 3) {
+        setError("You can select up to 3 primary service categories.");
+        return prev;
+      }
       const nextIds = exists
         ? prev.categoryIds.filter((id) => id !== catId)
         : [...prev.categoryIds, catId];
       return {
         ...prev,
-        categoryIds: nextIds.length > 0 ? nextIds : [catId],
-        categoryId: nextIds[0] || catId,
+        categoryIds: nextIds,
+        categoryId: nextIds[0] || "",
       };
     });
   };
@@ -257,29 +377,41 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
         personal,
         address: {
           ...address,
-          fullAddress: address.fullAddress || `${address.houseNumber}, ${address.street}, ${address.city}, ${address.state} - ${address.pincode}`,
+          fullAddress:
+            address.fullAddress ||
+            `${address.houseNumber}, ${address.street}, ${address.city}, ${address.state} - ${address.pincode}`,
         },
         identity,
         bank,
         professional: {
           ...professional,
-          skills: professional.skills.trim() || SERVICE_CATEGORIES.find((c) => c.id === professional.categoryId)?.label || "",
+          categoryId: professional.categoryIds[0] || professional.categoryId,
+          skills:
+            professional.skills.trim() ||
+            categories
+              .filter((c) => professional.categoryIds.includes(c.id))
+              .map((c) => c.label)
+              .join(", "),
         },
         ...consents,
       };
 
-      const res = await PartnerApi.submitKyc(payload);
+      await PartnerApi.submitKyc(payload);
       await AsyncStorage.removeItem(KYC_DRAFT_KEY);
 
       Alert.alert(
         "KYC Successfully Submitted",
-        "Your KYC application has been received. Our operations team will verify your documents within 24-48 hours. You will be notified once activated.",
+        "Your KYC application has been received and is now Under Review. We'll notify you as soon as your account is activated.",
         [
           {
             text: "View Status",
             onPress: () => {
               refreshPartnerDoc();
-              navigation.navigate("PendingApproval");
+              if (navigation.canGoBack()) {
+                navigation.goBack();
+              } else {
+                navigation.navigate("PendingApproval");
+              }
             },
           },
         ],
@@ -387,10 +519,38 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
                 placeholderTextColor={COLORS.textTertiary}
                 keyboardType="email-address"
                 autoCapitalize="none"
+                editable={!user?.email}
                 value={personal.email}
                 onChangeText={(v) => setPersonal({ ...personal, email: v })}
               />
             </View>
+
+            {!user ? (
+              <View style={styles.row}>
+                <View style={[styles.field, { flex: 1, marginRight: 8 }]}>
+                  <Text style={styles.label}>Create Password *</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Min 6 chars"
+                    placeholderTextColor={COLORS.textTertiary}
+                    secureTextEntry
+                    value={password}
+                    onChangeText={setPassword}
+                  />
+                </View>
+                <View style={[styles.field, { flex: 1 }]}>
+                  <Text style={styles.label}>Confirm Password *</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Re-enter password"
+                    placeholderTextColor={COLORS.textTertiary}
+                    secureTextEntry
+                    value={confirmPassword}
+                    onChangeText={setConfirmPassword}
+                  />
+                </View>
+              </View>
+            ) : null}
 
             <View style={styles.field}>
               <Text style={styles.label}>Date of Birth * (DD/MM/YYYY)</Text>
@@ -419,15 +579,6 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
                 ))}
               </View>
             </View>
-
-            <DocumentUploader
-              label="Profile Photograph"
-              description="Upload a clean, well-lit face photo for customer identification"
-              value={personal.profileImageUrl}
-              onUpload={(uri) => setPersonal({ ...personal, profileImageUrl: uri })}
-              onRemove={() => setPersonal({ ...personal, profileImageUrl: "" })}
-              aspect={[1, 1]}
-            />
           </View>
         )}
 
@@ -525,6 +676,17 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
               Government-issued identity cards are required for background verification and safety.
             </Text>
 
+            <DocumentUploader
+              label="Profile Photograph"
+              description="Upload a clean face photo for customer & ID verification"
+              value={personal.profileImageUrl}
+              uploadKind="profile-partner"
+              ownerId={user?.uid}
+              onUpload={(uri) => setPersonal({ ...personal, profileImageUrl: uri })}
+              onRemove={() => setPersonal({ ...personal, profileImageUrl: "" })}
+              aspect={[1, 1]}
+            />
+
             <View style={styles.field}>
               <Text style={styles.label}>Aadhaar Card Number *</Text>
               <TextInput
@@ -542,6 +704,9 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
               label="Aadhaar Card Front Image"
               description="Front side showing your name, photo, and Aadhaar number"
               value={identity.aadhaarFrontUrl}
+              uploadKind="kyc"
+              ownerId={user?.uid}
+              side="aadhaar-front"
               onUpload={(uri) => setIdentity({ ...identity, aadhaarFrontUrl: uri })}
               onRemove={() => setIdentity({ ...identity, aadhaarFrontUrl: "" })}
             />
@@ -550,6 +715,9 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
               label="Aadhaar Card Back Image"
               description="Back side showing your address and QR code"
               value={identity.aadhaarBackUrl}
+              uploadKind="kyc"
+              ownerId={user?.uid}
+              side="aadhaar-back"
               onUpload={(uri) => setIdentity({ ...identity, aadhaarBackUrl: uri })}
               onRemove={() => setIdentity({ ...identity, aadhaarBackUrl: "" })}
             />
@@ -571,6 +739,9 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
               label="PAN Card Photo"
               description="Clear photo of the original PAN card"
               value={identity.panCardUrl}
+              uploadKind="kyc"
+              ownerId={user?.uid}
+              side="pan-card"
               onUpload={(uri) => setIdentity({ ...identity, panCardUrl: uri })}
               onRemove={() => setIdentity({ ...identity, panCardUrl: "" })}
             />
@@ -662,6 +833,9 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
               label="Cancelled Cheque or Passbook"
               description="Upload cancelled cheque or front page of passbook showing account number and IFSC"
               value={bank.chequeOrPassbookUrl}
+              uploadKind="kyc"
+              ownerId={user?.uid}
+              side="bank-proof"
               onUpload={(uri) => setBank({ ...bank, chequeOrPassbookUrl: uri })}
               onRemove={() => setBank({ ...bank, chequeOrPassbookUrl: "" })}
             />
@@ -673,42 +847,46 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
           <View style={styles.stepSection}>
             <Text style={styles.stepTitle}>Step 5: Professional Trade Details</Text>
             <Text style={styles.stepSubtitle}>
-              Select the service categories you specialize in and detail your trade background.
+              Select up to 3 repair categories you specialize in so matched customer bookings reach you.
             </Text>
 
             <View style={styles.field}>
-              <Text style={styles.label}>Select Service Categories (Multi-select) *</Text>
-              <View style={styles.categoriesGrid}>
-                {SERVICE_CATEGORIES.map((cat) => {
-                  const selected = professional.categoryIds.includes(cat.id);
-                  return (
-                    <TouchableOpacity
-                      key={cat.id}
-                      onPress={() => toggleCategory(cat.id)}
-                      style={[styles.categoryCard, selected && styles.categoryCardSelected]}
-                    >
-                      <Ionicons
-                        name={cat.icon as any}
-                        size={22}
-                        color={selected ? COLORS.primary : COLORS.textSecondary}
-                      />
-                      <Text
-                        style={[
-                          styles.categoryCardText,
-                          selected && styles.categoryCardTextSelected,
-                        ]}
+              <Text style={styles.label}>Select Service Categories (Up to 3) *</Text>
+              {loadingCategories ? (
+                <ActivityIndicator color={COLORS.primary} style={{ marginVertical: 12 }} />
+              ) : (
+                <View style={styles.categoriesGrid}>
+                  {categories.map((cat) => {
+                    const selected = professional.categoryIds.includes(cat.id);
+                    return (
+                      <TouchableOpacity
+                        key={cat.id}
+                        onPress={() => toggleCategory(cat.id)}
+                        style={[styles.categoryCard, selected && styles.categoryCardSelected]}
                       >
-                        {cat.label}
-                      </Text>
-                      {selected ? (
-                        <View style={styles.catCheck}>
-                          <Ionicons name="checkmark-circle" size={16} color={COLORS.primary} />
-                        </View>
-                      ) : null}
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+                        <Ionicons
+                          name={cat.icon as any}
+                          size={22}
+                          color={selected ? COLORS.primary : COLORS.textSecondary}
+                        />
+                        <Text
+                          style={[
+                            styles.categoryCardText,
+                            selected && styles.categoryCardTextSelected,
+                          ]}
+                        >
+                          {cat.label}
+                        </Text>
+                        {selected ? (
+                          <View style={styles.catCheck}>
+                            <Ionicons name="checkmark-circle" size={16} color={COLORS.primary} />
+                          </View>
+                        ) : null}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
             </View>
 
             <View style={styles.field}>
@@ -817,7 +995,10 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
                 </TouchableOpacity>
               </View>
               <Text style={styles.summaryLine}>
-                Services: {professional.categoryIds.map((id) => SERVICE_CATEGORIES.find((c) => c.id === id)?.label || id).join(", ")}
+                Services:{" "}
+                {professional.categoryIds
+                  .map((id) => categories.find((c) => c.id === id)?.label || id)
+                  .join(", ")}
               </Text>
               <Text style={styles.summaryLine}>Experience: {professional.experienceYears}</Text>
             </View>
@@ -886,6 +1067,7 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
               title="Save & Continue"
               variant="primary"
               size="md"
+              loading={loading}
               onPress={handleNext}
               style={{ flex: 1 }}
             />

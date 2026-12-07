@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useCallback,
+  useRef,
+} from "react";
 import {
   collection,
   query,
@@ -7,287 +15,384 @@ import {
   doc,
   updateDoc,
   serverTimestamp,
-  orderBy,
 } from "firebase/firestore";
 import { db } from "../services/firebase";
-import { useAuth } from "./AuthContext";
-import { BookingDoc, BookingLifecycleStatus, BookingStatus } from "../types/booking";
 import { PartnerApi } from "../services/apiClient";
+import { useAuth } from "./AuthContext";
+import { BookingDoc, BookingLifecycleStatus } from "../types/booking";
+import { shouldDedupeJobAlert } from "../services/notificationService";
 
 interface BookingContextType {
   bookings: BookingDoc[];
   activeJobs: BookingDoc[];
-  newRequests: BookingDoc[];
   upcomingJobs: BookingDoc[];
+  pausedJobs: BookingDoc[];
+  incomingRequests: BookingDoc[];
+  newRequests: BookingDoc[];
   completedJobs: BookingDoc[];
+  cancelledJobs: BookingDoc[];
+  incomingAlertBooking: BookingDoc | null;
+  dismissIncomingAlert: () => void;
+  triggerIncomingAlertForBooking: (bookingId: string) => void;
   isLoading: boolean;
   acceptBooking: (bookingId: string) => Promise<boolean>;
-  declineBooking: (bookingId: string, reason?: string) => Promise<boolean>;
-  updateLifecycle: (bookingId: string, nextStatus: BookingLifecycleStatus) => Promise<boolean>;
-  startJobWithOtp: (bookingId: string, otp: string) => Promise<{ success: boolean; error?: string }>;
-  collectCashPayment: (bookingId: string) => Promise<{ success: boolean; error?: string }>;
-  getBookingById: (bookingId: string) => BookingDoc | undefined;
+  declineBooking: (bookingId: string) => Promise<boolean>;
+  updateLifecycle: (
+    bookingId: string,
+    lifecycleStatus: BookingLifecycleStatus,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  sendStartOtp: (bookingId: string) => Promise<{
+    ok: boolean;
+    cooldownSeconds?: number;
+    expiresInMinutes?: number;
+    error?: string;
+  }>;
+  startJobWithOtp: (
+    bookingId: string,
+    otp: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  collectCashPayment: (
+    bookingId: string,
+    amount: number,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  refreshBookings: () => Promise<void>;
 }
 
-const BookingContext = createContext<BookingContextType>({} as BookingContextType);
+const BookingContext = createContext<BookingContextType>({
+  bookings: [],
+  activeJobs: [],
+  upcomingJobs: [],
+  pausedJobs: [],
+  incomingRequests: [],
+  newRequests: [],
+  completedJobs: [],
+  cancelledJobs: [],
+  incomingAlertBooking: null,
+  dismissIncomingAlert: () => {},
+  triggerIncomingAlertForBooking: () => {},
+  isLoading: true,
+  acceptBooking: async () => false,
+  declineBooking: async () => false,
+  updateLifecycle: async () => ({ ok: false }),
+  sendStartOtp: async () => ({ ok: false }),
+  startJobWithOtp: async () => ({ ok: false }),
+  collectCashPayment: async () => ({ ok: false }),
+  refreshBookings: async () => {},
+});
+
+function sortByRecent(a: BookingDoc, b: BookingDoc): number {
+  const ta = a.updatedAt?.seconds || a.createdAt?.seconds || 0;
+  const tb = b.updatedAt?.seconds || b.createdAt?.seconds || 0;
+  return tb - ta;
+}
 
 export const BookingProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const { partnerDoc } = useAuth();
+  const { user, partnerDoc, isOperational } = useAuth();
   const [bookings, setBookings] = useState<BookingDoc[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [incomingAlertBooking, setIncomingAlertBooking] =
+    useState<BookingDoc | null>(null);
+  const knownBookingIdsRef = useRef<Set<string>>(new Set());
+  const initialHydrationDoneRef = useRef(false);
+
+  const partnerId = partnerDoc?.id || user?.uid || "";
 
   useEffect(() => {
-    if (!partnerDoc?.id) {
+    if (!partnerId || !isOperational) {
       setBookings([]);
+      setIncomingAlertBooking(null);
+      knownBookingIdsRef.current.clear();
+      initialHydrationDoneRef.current = false;
       setIsLoading(false);
       return;
     }
 
-    const partnerId = partnerDoc.id;
-    const bookingsCol = collection(db, "bookings");
-
-    // Primary query: bookings where technicianId matches partner UID
-    const q1 = query(
-      bookingsCol,
-      where("technicianId", "==", partnerId),
-      orderBy("updatedAt", "desc"),
-    );
+    setIsLoading(true);
+    const bookingsRef = collection(db, "bookings");
+    const q = query(bookingsRef, where("technicianId", "==", partnerId));
 
     const unsubscribe = onSnapshot(
-      q1,
+      q,
       (snapshot) => {
-        const rows: BookingDoc[] = snapshot.docs.map((d) => ({
-          id: d.id,
-          bookingId: d.id,
-          ...d.data(),
-        })) as BookingDoc[];
-        setBookings(rows);
+        const docs: BookingDoc[] = [];
+        snapshot.forEach((docSnap) => {
+          docs.push({ id: docSnap.id, ...docSnap.data() } as BookingDoc);
+        });
+        docs.sort(sortByRecent);
+        setBookings(docs);
+
+        // Ring alert modal for newly arrived OFFERED/New bookings after initial load
+        if (initialHydrationDoneRef.current) {
+          for (const item of docs) {
+            const st = String(item.status || "").toLowerCase();
+            const asgn = String(item.assignmentStatus || "").toUpperCase();
+            const isOffer =
+              asgn === "OFFERED" ||
+              ((st === "new" || st === "assigned") && asgn !== "ACCEPTED" && asgn !== "DECLINED");
+            if (
+              isOffer &&
+              !knownBookingIdsRef.current.has(item.id) &&
+              !shouldDedupeJobAlert(item.id, "firestore_offer")
+            ) {
+              setIncomingAlertBooking(item);
+              break;
+            }
+          }
+        } else {
+          // On initial launch, surface an active unaccepted OFFERED job once
+          const pendingOffer = docs.find((b) => String(b.assignmentStatus || "").toUpperCase() === "OFFERED");
+          if (pendingOffer && !shouldDedupeJobAlert(pendingOffer.id, "initial_offer")) {
+            setIncomingAlertBooking(pendingOffer);
+          }
+          initialHydrationDoneRef.current = true;
+        }
+
+        knownBookingIdsRef.current = new Set(docs.map((d) => d.id));
         setIsLoading(false);
       },
-      (error) => {
-        console.warn("Bookings listener error:", error);
-        // Fallback without orderBy if Firestore index is pending
-        const qFallback = query(
-          bookingsCol,
-          where("technicianId", "==", partnerId),
-        );
-        onSnapshot(qFallback, (snapFallback) => {
-          const rows: BookingDoc[] = snapFallback.docs.map((d) => ({
-            id: d.id,
-            bookingId: d.id,
-            ...d.data(),
-          })) as BookingDoc[];
-          setBookings(rows);
-          setIsLoading(false);
-        });
+      (err) => {
+        console.error("Bookings listener error:", err);
+        setIsLoading(false);
       },
     );
 
-    return () => unsubscribe();
-  }, [partnerDoc?.id]);
+    return () => {
+      unsubscribe();
+    };
+  }, [partnerId, isOperational]);
 
-  // Derived categorized bookings
-  const newRequests = bookings.filter((b) => {
-    const assignSt = String(b.assignmentStatus || "").toUpperCase();
-    const st = String(b.status || "").toLowerCase();
-    return (
-      (assignSt === "OFFERED" || assignSt === "SEARCHING") &&
-      st !== "completed" &&
-      st !== "cancelled"
-    );
-  });
+  const dismissIncomingAlert = useCallback(() => {
+    setIncomingAlertBooking(null);
+  }, []);
 
-  const activeJobs = bookings.filter((b) => {
-    const st = String(b.status || "").toLowerCase();
-    const assignSt = String(b.assignmentStatus || "").toUpperCase();
-    return (
-      (st === "assigned" || st === "inprogress" || st === "in progress") &&
-      assignSt !== "OFFERED"
-    );
-  });
-
-  const completedJobs = bookings.filter((b) => {
-    const st = String(b.status || "").toLowerCase();
-    return st === "completed";
-  });
-
-  const upcomingJobs = bookings.filter((b) => {
-    const st = String(b.status || "").toLowerCase();
-    if (st === "completed" || st === "cancelled") return false;
-    const today = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Kolkata",
-    }).format(new Date());
-    return b.scheduledDate && b.scheduledDate > today;
-  });
-
-  const acceptBooking = async (bookingId: string): Promise<boolean> => {
-    try {
-      // First attempt backend API call with verification
-      try {
-        await PartnerApi.respondAssignment(bookingId, "accept");
-        return true;
-      } catch (apiErr) {
-        console.info("API respondAssignment failed, falling back to direct Firestore update:", apiErr);
+  const triggerIncomingAlertForBooking = useCallback(
+    (bookingId: string) => {
+      const hit = bookings.find((b) => b.id === bookingId);
+      if (hit) {
+        setIncomingAlertBooking(hit);
       }
+    },
+    [bookings],
+  );
 
-      // Direct Firestore fallback
-      const ref = doc(db, "bookings", bookingId);
-      await updateDoc(ref, {
-        assignmentStatus: "ACCEPTED",
-        lifecycleStatus: "PARTNER_ACCEPTED",
-        status: "Assigned",
-        assignmentRespondedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+  const incomingRequests = useMemo(() => {
+    return bookings.filter((b) => {
+      const st = String(b.status || "").toLowerCase();
+      const asgn = String(b.assignmentStatus || "").toUpperCase();
+      if (st === "cancelled" || st === "completed" || st === "paused") return false;
+      if (asgn === "OFFERED") return true;
+      return st === "new" && asgn !== "ACCEPTED" && asgn !== "DECLINED";
+    });
+  }, [bookings]);
+
+  const activeJobs = useMemo(() => {
+    return bookings.filter((b) => {
+      const st = String(b.status || "").toLowerCase();
+      const lc = String(b.lifecycleStatus || "").toUpperCase();
+      if (st === "paused" || lc === "JOB_PAUSED") return false;
+      if (st === "cancelled" || st === "completed") return false;
+      return (
+        st === "inprogress" ||
+        st === "started" ||
+        lc === "PARTNER_ON_THE_WAY" ||
+        lc === "PARTNER_ARRIVED" ||
+        lc === "JOB_STARTED" ||
+        lc === "DIAGNOSIS" ||
+        lc === "ADDITIONAL_APPROVAL" ||
+        lc === "WORK_IN_PROGRESS" ||
+        lc === "JOB_PAUSE_REQUESTED" ||
+        lc === "WORK_COMPLETED" ||
+        lc === "PAYMENT_PENDING"
+      );
+    });
+  }, [bookings]);
+
+  const pausedJobs = useMemo(() => {
+    return bookings.filter((b) => {
+      const st = String(b.status || "").toLowerCase();
+      const lc = String(b.lifecycleStatus || "").toUpperCase();
+      return st === "paused" || lc === "JOB_PAUSED";
+    });
+  }, [bookings]);
+
+  const upcomingJobs = useMemo(() => {
+    return bookings.filter((b) => {
+      const st = String(b.status || "").toLowerCase();
+      const asgn = String(b.assignmentStatus || "").toUpperCase();
+      const lc = String(b.lifecycleStatus || "").toUpperCase();
+      if (
+        st === "inprogress" ||
+        st === "paused" ||
+        st === "completed" ||
+        st === "cancelled" ||
+        asgn === "OFFERED"
+      ) {
+        return false;
+      }
+      if (
+        lc === "PARTNER_ON_THE_WAY" ||
+        lc === "PARTNER_ARRIVED" ||
+        lc === "JOB_STARTED" ||
+        lc === "WORK_IN_PROGRESS" ||
+        lc === "WORK_COMPLETED" ||
+        lc === "PAYMENT_PENDING" ||
+        lc === "JOB_PAUSED"
+      ) {
+        return false;
+      }
+      return st === "assigned" || asgn === "ACCEPTED";
+    });
+  }, [bookings]);
+
+  const completedJobs = useMemo(() => {
+    return bookings.filter((b) => {
+      const st = String(b.status || "").toLowerCase();
+      return st === "completed";
+    });
+  }, [bookings]);
+
+  const cancelledJobs = useMemo(() => {
+    return bookings.filter((b) => {
+      const st = String(b.status || "").toLowerCase();
+      const asgn = String(b.assignmentStatus || "").toUpperCase();
+      return st === "cancelled" || asgn === "DECLINED" || asgn === "UNRESPONDED";
+    });
+  }, [bookings]);
+
+  const acceptBooking = useCallback(async (bookingId: string): Promise<boolean> => {
+    try {
+      await PartnerApi.respondAssignment({ bookingId, action: "accept" });
+      setIncomingAlertBooking((curr) => (curr?.id === bookingId ? null : curr));
       return true;
     } catch (err) {
       console.error("Failed to accept booking:", err);
       return false;
     }
-  };
+  }, []);
 
-  const declineBooking = async (
-    bookingId: string,
-    reason?: string,
-  ): Promise<boolean> => {
+  const declineBooking = useCallback(async (bookingId: string): Promise<boolean> => {
     try {
-      try {
-        await PartnerApi.respondAssignment(bookingId, "decline");
-        return true;
-      } catch (apiErr) {
-        console.info("API decline failed, falling back to direct Firestore update:", apiErr);
-      }
-
-      const ref = doc(db, "bookings", bookingId);
-      await updateDoc(ref, {
-        assignmentStatus: "DECLINED",
-        lifecycleStatus: "FINDING_PARTNER",
-        declineReason: reason || "Partner unavailable",
-        technicianId: null,
-        technicianName: "",
-        updatedAt: serverTimestamp(),
-      });
+      await PartnerApi.respondAssignment({ bookingId, action: "decline" });
+      setIncomingAlertBooking((curr) => (curr?.id === bookingId ? null : curr));
       return true;
     } catch (err) {
       console.error("Failed to decline booking:", err);
       return false;
     }
-  };
+  }, []);
 
-  const updateLifecycle = async (
-    bookingId: string,
-    nextStatus: BookingLifecycleStatus,
-  ): Promise<boolean> => {
-    try {
-      const ref = doc(db, "bookings", bookingId);
-      const patch: Record<string, any> = {
-        lifecycleStatus: nextStatus,
-        updatedAt: serverTimestamp(),
-      };
-
-      if (nextStatus === "PARTNER_ON_THE_WAY") {
-        patch["onTheWayAt"] = serverTimestamp();
-      } else if (nextStatus === "PARTNER_ARRIVED") {
-        patch["arrivedAt"] = serverTimestamp();
-      } else if (nextStatus === "WORK_COMPLETED") {
-        patch["workCompletedAt"] = serverTimestamp();
+  const updateLifecycle = useCallback(
+    async (
+      bookingId: string,
+      lifecycleStatus: BookingLifecycleStatus,
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (!isOperational) {
+        return { ok: false, error: "Account not active for booking operations." };
       }
-
-      await updateDoc(ref, patch);
-      return true;
-    } catch (err) {
-      console.error(`Failed to update lifecycle to ${nextStatus}:`, err);
-      return false;
-    }
-  };
-
-  const startJobWithOtp = async (
-    bookingId: string,
-    otp: string,
-  ): Promise<{ success: boolean; error?: string }> => {
-    try {
       try {
-        await PartnerApi.startJob(bookingId, otp);
-        return { success: true };
-      } catch (apiErr: any) {
-        // If API returns INVALID_OTP error, surface it directly
-        if (apiErr?.code === "INVALID_OTP" || apiErr?.message?.includes("Invalid OTP")) {
-          return { success: false, error: "Incorrect 4-digit OTP. Please ask the customer for the code shown in their app." };
+        const ref = doc(db, "bookings", bookingId);
+        const updates: Record<string, any> = {
+          lifecycleStatus,
+          updatedAt: serverTimestamp(),
+        };
+        if (lifecycleStatus === "PARTNER_ON_THE_WAY") {
+          updates.onTheWayAt = serverTimestamp();
+        } else if (lifecycleStatus === "PARTNER_ARRIVED") {
+          updates.arrivedAt = serverTimestamp();
         }
-        console.info("API start-job failed, falling back to Firestore validation:", apiErr);
+        await updateDoc(ref, updates);
+        return { ok: true };
+      } catch (err: any) {
+        console.error("Lifecycle update error:", err);
+        return { ok: false, error: err?.message || "Failed to update status." };
       }
+    },
+    [isOperational],
+  );
 
-      // Client Firestore validation fallback
-      const target = bookings.find((b) => b.id === bookingId);
-      const cleanOtp = otp.replace(/\D/g, "").trim();
-
-      if (target?.otp && target.otp.trim() !== cleanOtp) {
-        return { success: false, error: "Incorrect 4-digit OTP. Please ask the customer for the code shown in their app." };
-      }
-
-      const ref = doc(db, "bookings", bookingId);
-      await updateDoc(ref, {
-        status: "InProgress",
-        lifecycleStatus: "JOB_STARTED",
-        otpVerifiedAt: serverTimestamp(),
-        serviceStartedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      return { success: true };
-    } catch (err: any) {
-      return { success: false, error: err?.message || "Failed to verify OTP." };
-    }
-  };
-
-  const collectCashPayment = async (
-    bookingId: string,
-  ): Promise<{ success: boolean; error?: string }> => {
+  const sendStartOtp = useCallback(async (bookingId: string) => {
     try {
-      try {
-        await PartnerApi.collectCash(bookingId);
-        return { success: true };
-      } catch (apiErr) {
-        console.info("API collect-cash failed, falling back to direct Firestore update:", apiErr);
-      }
-
-      const ref = doc(db, "bookings", bookingId);
-      await updateDoc(ref, {
-        paymentStatus: "paid",
-        paymentMethod: "CASH",
-        status: "Completed",
-        lifecycleStatus: "COMPLETED",
-        completedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      return { success: true };
+      const res = await PartnerApi.sendStartOtp(bookingId);
+      return {
+        ok: true,
+        cooldownSeconds: res.cooldownSeconds,
+        expiresInMinutes: res.expiresInMinutes,
+      };
     } catch (err: any) {
-      return { success: false, error: err?.message || "Cash collection failed." };
+      return {
+        ok: false,
+        error: err?.message || "Could not send customer verification OTP.",
+      };
     }
-  };
+  }, []);
 
-  const getBookingById = (bookingId: string) => {
-    return bookings.find((b) => b.id === bookingId);
-  };
+  const startJobWithOtp = useCallback(
+    async (bookingId: string, otp: string): Promise<{ ok: boolean; error?: string }> => {
+      const cleanOtp = otp.replace(/\D/g, "").slice(0, 4);
+      if (cleanOtp.length !== 4) {
+        return { ok: false, error: "Enter the 4-digit customer OTP." };
+      }
+      try {
+        await PartnerApi.startJob({ bookingId, otp: cleanOtp });
+        return { ok: true };
+      } catch (err: any) {
+        return {
+          ok: false,
+          error: err?.message || "Could not verify OTP with server.",
+        };
+      }
+    },
+    [],
+  );
+
+  const collectCashPayment = useCallback(
+    async (bookingId: string, amount: number): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        await PartnerApi.collectCash({
+          bookingId,
+          amount,
+          collectedAmount: amount,
+          idempotencyKey: `cash:${bookingId}:${Math.round(amount * 100)}`,
+        });
+        return { ok: true };
+      } catch (err: any) {
+        return {
+          ok: false,
+          error: err?.message || "Could not record cash collection on server.",
+        };
+      }
+    },
+    [],
+  );
+
+  const refreshBookings = useCallback(async () => {
+    await new Promise((r) => setTimeout(r, 250));
+  }, []);
 
   return (
     <BookingContext.Provider
       value={{
         bookings,
         activeJobs,
-        newRequests,
         upcomingJobs,
+        pausedJobs,
+        incomingRequests,
+        newRequests: incomingRequests,
         completedJobs,
+        cancelledJobs,
+        incomingAlertBooking,
+        dismissIncomingAlert,
+        triggerIncomingAlertForBooking,
         isLoading,
         acceptBooking,
         declineBooking,
         updateLifecycle,
+        sendStartOtp,
         startJobWithOtp,
         collectCashPayment,
-        getBookingById,
+        refreshBookings,
       }}
     >
       {children}

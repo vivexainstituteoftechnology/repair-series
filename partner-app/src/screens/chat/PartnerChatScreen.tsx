@@ -157,9 +157,24 @@ export const PartnerChatScreen = ({ route, navigation }: any) => {
             <View style={styles.centerBox}>
               <Ionicons name="cloud-offline-outline" size={30} color={COLORS.warning} />
               <Text style={styles.errorText}>{error}</Text>
-              <TouchableOpacity onPress={() => void loadSession()} style={styles.retryBtn}>
-                <Text style={styles.retryBtnText}>Retry Connection</Text>
-              </TouchableOpacity>
+              <View style={{ flexDirection: "row", gap: 10, marginTop: 6 }}>
+                <TouchableOpacity onPress={() => void loadSession()} style={styles.retryBtn}>
+                  <Text style={styles.retryBtnText}>Retry Connection</Text>
+                </TouchableOpacity>
+                {initialMode === "booking" && customerPhone ? (
+                  <TouchableOpacity onPress={handleCall} style={styles.callBtn}>
+                    <Ionicons name="call" size={14} color="#fff" />
+                    <Text style={styles.callBtnText}>Call Customer</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    onPress={() => navigation.navigate("PartnerSupport")}
+                    style={styles.retryBtn}
+                  >
+                    <Text style={styles.retryBtnText}>Support Helpline</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
             </View>
           ) : (
             <View style={styles.centerBox}>

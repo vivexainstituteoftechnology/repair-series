@@ -40,27 +40,27 @@ export const BookingCard: React.FC<BookingCardProps> = ({
     Number(booking.partnerPayout ?? booking.technicianPayout) ||
     Math.round((Number(booking.amount || booking.customerTotal || 0) * 0.7));
 
+  const destLat = booking.address?.lat ?? booking.address?.latitude ?? booking.latitude;
+  const destLng = booking.address?.lng ?? booking.address?.longitude ?? booking.longitude;
+
   const distanceKm = calculateDistanceKm(
     partnerCoords?.latitude,
     partnerCoords?.longitude,
-    booking.address?.lat,
-    booking.address?.lng,
+    destLat,
+    destLng,
   );
 
-  const addressLine = [
-    booking.address?.line1,
-    booking.address?.city,
-    booking.address?.pincode,
-  ]
-    .filter(Boolean)
-    .join(", ");
+  const addressLine =
+    [
+      booking.address?.line1,
+      booking.address?.city,
+      booking.address?.pincode,
+    ]
+      .filter(Boolean)
+      .join(", ") || booking.customerAddress || "";
 
   const handleNavigate = () => {
-    openMapsNavigation(
-      addressLine,
-      booking.address?.lat,
-      booking.address?.lng,
-    ).catch(() => {});
+    openMapsNavigation(addressLine, destLat, destLng).catch(() => {});
   };
 
   return (

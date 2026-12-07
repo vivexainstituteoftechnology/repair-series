@@ -109,3 +109,185 @@ export async function processRazorpayRefund(params: {
 
   return { refundId: json.id, status: json.status, amount: json.amount };
 }
+
+function razorpayAuthHeader(): { keyId: string; keySecret: string; auth: string } {
+  const { keyId, keySecret } = razorpayCredentials();
+  if (!keyId || !keySecret) {
+    throw Object.assign(new Error("Razorpay is not configured"), {
+      status: 503,
+      code: "RAZORPAY_CONFIG",
+    });
+  }
+  return {
+    keyId,
+    keySecret,
+    auth: Buffer.from(`${keyId}:${keySecret}`).toString("base64"),
+  };
+}
+
+export async function createRazorpayPaymentLink(params: {
+  amountPaise: number;
+  description: string;
+  referenceId: string;
+  customer?: { name?: string; contact?: string; email?: string };
+  notes?: Record<string, string>;
+}) {
+  const { auth, keyId } = razorpayAuthHeader();
+  const payload: Record<string, unknown> = {
+    amount: Math.max(100, Math.round(params.amountPaise)),
+    currency: "INR",
+    accept_partial: false,
+    reference_id: params.referenceId.slice(0, 40),
+    description: params.description.slice(0, 200),
+    notes: params.notes || {},
+    reminder_enable: false,
+  };
+  if (params.customer && (params.customer.name || params.customer.contact || params.customer.email)) {
+    payload.customer = {
+      ...(params.customer.name ? { name: params.customer.name.slice(0, 50) } : {}),
+      ...(params.customer.contact ? { contact: params.customer.contact } : {}),
+      ...(params.customer.email ? { email: params.customer.email } : {}),
+    };
+  }
+  const res = await fetch("https://api.razorpay.com/v1/payment_links", {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${auth}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    id?: string;
+    short_url?: string;
+    status?: string;
+    error?: { description?: string };
+  };
+  if (!res.ok || !json.id) {
+    throw Object.assign(
+      new Error(json.error?.description || "Could not create Razorpay payment link"),
+      { status: 502, code: "RAZORPAY_LINK_FAILED" },
+    );
+  }
+  return {
+    paymentLinkId: json.id,
+    shortUrl: String(json.short_url || ""),
+    status: String(json.status || "created"),
+    keyId,
+  };
+}
+
+export async function createRazorpayQrCode(params: {
+  amountPaise: number;
+  name: string;
+  description: string;
+  notes?: Record<string, string>;
+}) {
+  const { auth } = razorpayAuthHeader();
+  const closeBy = Math.floor(Date.now() / 1000) + 30 * 60;
+  const res = await fetch("https://api.razorpay.com/v1/payments/qr_codes", {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${auth}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      type: "upi_qr",
+      name: params.name.slice(0, 80),
+      usage: "single_use",
+      fixed_amount: true,
+      payment_amount: Math.max(100, Math.round(params.amountPaise)),
+      description: params.description.slice(0, 255),
+      close_by: closeBy,
+      notes: params.notes || {},
+    }),
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    id?: string;
+    image_url?: string;
+    qr_string?: string;
+    status?: string;
+    error?: { description?: string };
+  };
+  if (!res.ok || !json.id) {
+    throw Object.assign(
+      new Error(json.error?.description || "Razorpay QR generation unavailable on this account"),
+      { status: 502, code: "RAZORPAY_QR_FAILED" },
+    );
+  }
+  return {
+    qrId: json.id,
+    imageUrl: String(json.image_url || ""),
+    qrString: String(json.qr_string || ""),
+    status: String(json.status || "active"),
+  };
+}
+
+export async function fetchRazorpayCapturedPayment(params: {
+  orderId?: string;
+  paymentLinkId?: string;
+  qrId?: string;
+}): Promise<{ paid: boolean; paymentId?: string; orderId?: string; amountPaise?: number }> {
+  const { auth } = razorpayAuthHeader();
+  const headers = { Authorization: `Basic ${auth}` };
+
+  if (params.qrId) {
+    const res = await fetch(
+      `https://api.razorpay.com/v1/payments/qr_codes/${encodeURIComponent(params.qrId)}/payments`,
+      { headers },
+    );
+    const json = (await res.json().catch(() => ({}))) as {
+      items?: Array<{ id?: string; order_id?: string; amount?: number; status?: string }>;
+    };
+    const captured = (json.items || []).find((p) => String(p.status || "").toLowerCase() === "captured");
+    if (captured?.id) {
+      return {
+        paid: true,
+        paymentId: captured.id,
+        orderId: captured.order_id,
+        amountPaise: Number(captured.amount || 0),
+      };
+    }
+  }
+
+  if (params.paymentLinkId) {
+    const res = await fetch(
+      `https://api.razorpay.com/v1/payment_links/${encodeURIComponent(params.paymentLinkId)}`,
+      { headers },
+    );
+    const json = (await res.json().catch(() => ({}))) as {
+      status?: string;
+      amount?: number;
+      payments?: Array<{ payment_id?: string; status?: string; amount?: number }>;
+    };
+    if (String(json.status || "").toLowerCase() === "paid") {
+      const p = (json.payments || []).find((x) => x.payment_id);
+      return {
+        paid: true,
+        paymentId: p?.payment_id || params.paymentLinkId,
+        amountPaise: Number(p?.amount || json.amount || 0),
+      };
+    }
+  }
+
+  if (params.orderId) {
+    const res = await fetch(
+      `https://api.razorpay.com/v1/orders/${encodeURIComponent(params.orderId)}/payments`,
+      { headers },
+    );
+    const json = (await res.json().catch(() => ({}))) as {
+      items?: Array<{ id?: string; order_id?: string; amount?: number; status?: string }>;
+    };
+    const captured = (json.items || []).find((p) => String(p.status || "").toLowerCase() === "captured");
+    if (captured?.id) {
+      return {
+        paid: true,
+        paymentId: captured.id,
+        orderId: captured.order_id || params.orderId,
+        amountPaise: Number(captured.amount || 0),
+      };
+    }
+  }
+
+  return { paid: false };
+}

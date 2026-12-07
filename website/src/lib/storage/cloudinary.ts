@@ -202,7 +202,10 @@ export async function uploadImageToCloudinary(options: {
   const form = new FormData();
   form.append(
     "file",
-    `data:${options.contentType || "image/jpeg"};base64,${options.body.toString("base64")}`,
+    new Blob([new Uint8Array(options.body)], {
+      type: options.contentType || "image/jpeg",
+    }),
+    options.fileName || "upload.jpg",
   );
   form.append("api_key", signed.apiKey);
   form.append("timestamp", String(timestamp));
@@ -214,10 +217,28 @@ export async function uploadImageToCloudinary(options: {
     publicId,
     bytes: options.body.length,
   });
-  const response = await fetch(
-    `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
-    { method: "POST", body: form },
-  );
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 45000) : null;
+  let response: Response;
+  try {
+    response = await fetch(
+      `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+      {
+        method: "POST",
+        body: form,
+        ...(controller ? { signal: controller.signal } : {}),
+      },
+    );
+  } catch (err: unknown) {
+    if ((err as { name?: string })?.name === "AbortError") {
+      throw Object.assign(new Error("Cloudinary upload timed out. Please retry."), {
+        status: 504,
+      });
+    }
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   const payload = (await response.json().catch(() => ({}))) as {
     error?: { message?: string };
     secure_url?: string;

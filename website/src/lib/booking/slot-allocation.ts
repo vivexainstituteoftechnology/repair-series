@@ -128,6 +128,8 @@ function isBlockedAccountLifecycle(status: string): boolean {
   return (
     status === "rejected" ||
     status === "pending" ||
+    status === "under_review" ||
+    status === "incomplete" ||
     status === "inactive" ||
     status === "suspended"
   );

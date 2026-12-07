@@ -1,18 +1,48 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
-import {
-  doc,
-  onSnapshot,
-  collection,
-  query,
-  orderBy,
-  addDoc,
-  serverTimestamp,
-} from "firebase/firestore";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+} from "react";
+import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../services/firebase";
-import { useAuth } from "./AuthContext";
-import { useBookings } from "./BookingContext";
-import { WalletData, PayoutRequest, WalletLedgerEntry, TodaySettlement } from "../types/wallet";
 import { PartnerApi } from "../services/apiClient";
+import { useAuth } from "./AuthContext";
+import {
+  WalletData,
+  WalletLedgerEntry,
+  TodaySettlement,
+  PayoutRequest,
+  EarningsSummary,
+} from "../types/wallet";
+
+const EMPTY_SUMMARY: EarningsSummary = {
+  todayEarningsRupees: 0,
+  thisWeekEarningsRupees: 0,
+  thisMonthEarningsRupees: 0,
+  lifetimeEarningsRupees: 0,
+  mainServiceEarningsRupees: 0,
+  sparePartsEarningsRupees: 0,
+  commissionDeductedRupees: 0,
+  completedJobsCount: 0,
+  cashCollectedCount: 0,
+  onlinePaidCount: 0,
+};
+
+const EMPTY_WALLET: WalletData = {
+  balancePaise: 0,
+  balanceRupees: 0,
+  withdrawableRupees: 0,
+  todayCashDueRupees: 0,
+  totalCashDueRupees: 0,
+  ledger: [],
+  todaySettlement: null,
+  payoutRequests: [],
+  summary: EMPTY_SUMMARY,
+  companySettlementInfo: null,
+  hasMore: false,
+};
 
 interface WalletContextType {
   wallet: WalletData;
@@ -20,149 +50,125 @@ interface WalletContextType {
   todayEarnings: number;
   thisWeekEarnings: number;
   thisMonthEarnings: number;
+  lifetimeEarnings: number;
+  hasMoreLedger: boolean;
+  loadMoreLedger: () => Promise<void>;
   requestPayout: (amountRupees: number) => Promise<{ success: boolean; error?: string }>;
   submitSettlementProof: (params: {
     amountPaise: number;
     paymentReference: string;
     proofUrl?: string;
+    settlementDate?: string;
   }) => Promise<{ success: boolean; error?: string }>;
   refreshWallet: () => Promise<void>;
 }
 
-const defaultWallet: WalletData = {
-  balancePaise: 0,
-  balanceRupees: 0,
-  ledger: [],
-  todaySettlement: null,
-  payoutRequests: [],
-};
-
-const WalletContext = createContext<WalletContextType>({} as WalletContextType);
+const WalletContext = createContext<WalletContextType>({
+  wallet: EMPTY_WALLET,
+  isLoading: true,
+  todayEarnings: 0,
+  thisWeekEarnings: 0,
+  thisMonthEarnings: 0,
+  lifetimeEarnings: 0,
+  hasMoreLedger: false,
+  loadMoreLedger: async () => {},
+  requestPayout: async () => ({ success: false }),
+  submitSettlementProof: async () => ({ success: false }),
+  refreshWallet: async () => {},
+});
 
 export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const { partnerDoc } = useAuth();
-  const { completedJobs } = useBookings();
-  const [wallet, setWallet] = useState<WalletData>(defaultWallet);
+  const { user, partnerDoc, isOperational } = useAuth();
+  const [wallet, setWallet] = useState<WalletData>(EMPTY_WALLET);
   const [isLoading, setIsLoading] = useState(true);
+  const [ledgerLimit, setLedgerLimit] = useState(25);
 
-  const fetchWalletFromApi = async () => {
-    if (!partnerDoc?.id) return;
-    try {
-      const data = await PartnerApi.getWallet();
-      if (data?.ok) {
-        setWallet((prev) => ({
-          ...prev,
-          balancePaise: Number(data.balancePaise) || 0,
-          balanceRupees: Number(data.balanceRupees) || (Number(data.balancePaise) || 0) / 100,
-          ledger: Array.isArray(data.ledger) ? data.ledger : prev.ledger,
-          todaySettlement: data.todaySettlement || prev.todaySettlement,
-        }));
+  const partnerId = partnerDoc?.id || user?.uid || "";
+
+  const fetchWalletFromApi = useCallback(
+    async (overrideLimit?: number) => {
+      if (!partnerId || !isOperational) {
+        setWallet(EMPTY_WALLET);
+        setIsLoading(false);
+        return;
       }
-    } catch (err) {
-      console.warn("Could not fetch wallet from API:", err);
-    }
-  };
 
+      try {
+        const res = await PartnerApi.getWallet(overrideLimit ?? ledgerLimit);
+        if (res && typeof res.wallet?.balancePaise === "number") {
+          const bPaise = Number(res.wallet.balancePaise || 0);
+          const todaySettle = (res.todaySettlement || null) as TodaySettlement | null;
+          const todayDuePaise = Number(
+            todaySettle?.amountOutstandingPaise ?? todaySettle?.netRemittanceDuePaise ?? 0,
+          );
+          const totalDuePaise = Number(res.totalCashDuePaise ?? todayDuePaise);
+          setWallet({
+            balancePaise: bPaise,
+            balanceRupees: bPaise / 100,
+            withdrawableRupees: Number(res.wallet.withdrawableRupees ?? Math.max(0, bPaise / 100)),
+            todayCashDueRupees: todayDuePaise / 100,
+            totalCashDueRupees: totalDuePaise / 100,
+            ledger: (Array.isArray(res.ledger) ? res.ledger : []) as WalletLedgerEntry[],
+            todaySettlement: todaySettle,
+            payoutRequests: (Array.isArray(res.payoutRequests)
+              ? res.payoutRequests
+              : []) as PayoutRequest[],
+            summary: { ...EMPTY_SUMMARY, ...(res.summary || {}) },
+            companySettlementInfo: res.companySettlementInfo || null,
+            hasMore: Boolean(res.hasMore),
+          });
+        }
+      } catch (err) {
+        console.warn("Wallet API lookup notice:", err);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [partnerId, isOperational, ledgerLimit],
+  );
+
+  // Sync wallet document balance live & fetch full summary on mount/changes
   useEffect(() => {
-    if (!partnerDoc?.id) {
-      setWallet(defaultWallet);
+    if (!partnerId || !isOperational) {
+      setWallet(EMPTY_WALLET);
       setIsLoading(false);
       return;
     }
 
-    const partnerId = partnerDoc.id;
+    void fetchWalletFromApi();
 
-    // 1. Listen to partnerWallets/{partnerId} in Firestore
     const walletRef = doc(db, "partnerWallets", partnerId);
-    const unsubWallet = onSnapshot(walletRef, (snap) => {
+    const unsub = onSnapshot(walletRef, (snap) => {
       if (snap.exists()) {
-        const d = snap.data();
-        const paise = Number(d.balancePaise) || 0;
+        const bPaise = Number(snap.data().balancePaise || 0);
         setWallet((prev) => ({
           ...prev,
-          balancePaise: paise,
-          balanceRupees: paise / 100,
+          balancePaise: bPaise,
+          balanceRupees: bPaise / 100,
         }));
       }
-      setIsLoading(false);
     });
 
-    // 2. Listen to payout requests subcollection
-    const payoutsRef = collection(db, `technicians/${partnerId}/payoutRequests`);
-    const qPayouts = query(payoutsRef, orderBy("createdAt", "desc"));
-    const unsubPayouts = onSnapshot(
-      qPayouts,
-      (snap) => {
-        const rows: PayoutRequest[] = snap.docs.map((d) => ({
-          id: d.id,
-          ...d.data(),
-        })) as PayoutRequest[];
-        setWallet((prev) => ({ ...prev, payoutRequests: rows }));
-      },
-      () => {},
-    );
+    return () => unsub();
+  }, [partnerId, isOperational, fetchWalletFromApi]);
 
-    // Initial API sync
-    fetchWalletFromApi();
-
-    return () => {
-      unsubWallet();
-      unsubPayouts();
-    };
-  }, [partnerDoc?.id]);
-
-  // Earnings calculations from completed jobs
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-  }).format(new Date());
-
-  const todayEarnings = completedJobs
-    .filter((b) => {
-      const d = b.scheduledDate || "";
-      return d.startsWith(today);
-    })
-    .reduce((sum, b) => {
-      const payout = Number(b.partnerPayout ?? b.technicianPayout ?? (Number(b.amount || 0) * 0.7));
-      return sum + payout;
-    }, 0);
-
-  const thisWeekEarnings = completedJobs.reduce((sum, b) => {
-    const payout = Number(b.partnerPayout ?? b.technicianPayout ?? (Number(b.amount || 0) * 0.7));
-    return sum + payout;
-  }, 0);
-
-  const thisMonthEarnings = thisWeekEarnings; // Scaled to current cycle
+  const loadMoreLedger = useCallback(async () => {
+    const next = Math.min(100, ledgerLimit + 25);
+    setLedgerLimit(next);
+    await fetchWalletFromApi(next);
+  }, [ledgerLimit, fetchWalletFromApi]);
 
   const requestPayout = async (
     amountRupees: number,
   ): Promise<{ success: boolean; error?: string }> => {
-    if (!partnerDoc?.id) return { success: false, error: "Not authenticated" };
+    if (!partnerId || !isOperational) {
+      return { success: false, error: "Partner account must be active to request payouts." };
+    }
     try {
-      try {
-        const res = await PartnerApi.requestPayout(amountRupees);
-        if (res?.ok || res?.success) {
-          await fetchWalletFromApi();
-          return { success: true };
-        }
-      } catch (apiErr: any) {
-        if (apiErr?.status === 400) {
-          return { success: false, error: apiErr.message };
-        }
-      }
-
-      // Firestore direct fallback
-      const amountPaise = Math.round(amountRupees * 100);
-      const ref = collection(db, `technicians/${partnerDoc.id}/payoutRequests`);
-      await addDoc(ref, {
-        amount: amountRupees,
-        amountPaise,
-        status: "PENDING",
-        partnerId: partnerDoc.id,
-        createdAt: serverTimestamp(),
-      });
-
+      await PartnerApi.requestPayout({ amountRupees });
+      await fetchWalletFromApi();
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.message || "Payout request failed." };
@@ -173,12 +179,14 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({
     amountPaise: number;
     paymentReference: string;
     proofUrl?: string;
+    settlementDate?: string;
   }): Promise<{ success: boolean; error?: string }> => {
     try {
       await PartnerApi.submitSettlement({
         amountPaise: params.amountPaise,
         paymentReference: params.paymentReference,
         proofUrl: params.proofUrl,
+        settlementDate: params.settlementDate,
       });
       await fetchWalletFromApi();
       return { success: true };
@@ -192,12 +200,15 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({
       value={{
         wallet,
         isLoading,
-        todayEarnings,
-        thisWeekEarnings,
-        thisMonthEarnings,
+        todayEarnings: wallet.summary.todayEarningsRupees,
+        thisWeekEarnings: wallet.summary.thisWeekEarningsRupees,
+        thisMonthEarnings: wallet.summary.thisMonthEarningsRupees,
+        lifetimeEarnings: wallet.summary.lifetimeEarningsRupees,
+        hasMoreLedger: Boolean(wallet.hasMore),
+        loadMoreLedger,
         requestPayout,
         submitSettlementProof,
-        refreshWallet: fetchWalletFromApi,
+        refreshWallet: () => fetchWalletFromApi(),
       }}
     >
       {children}

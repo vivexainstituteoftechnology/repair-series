@@ -19,7 +19,7 @@ export const DASHBOARD_TABS = [
   {
     key: "in_progress",
     label: "In Progress",
-    statuses: ["inprogress", "started", "processing"],
+    statuses: ["inprogress", "started", "processing", "paused"],
   },
   {
     key: "completed",
@@ -47,6 +47,7 @@ export function getStatusLabel(status: unknown): string {
   if (s === "new" || s === "pending" || s === "upcoming") return "Confirmed";
   if (s === "assigned") return "Partner Assigned";
   if (s === "partnerontheway" || s === "onway") return "On The Way";
+  if (s === "paused") return "Paused";
   if (s === "inprogress" || s === "started") return "Service Started";
   if (s === "completed") return "Completed";
   if (s === "cancelled" || s === "canceled") return "Cancelled";
@@ -57,6 +58,7 @@ export function getStatusColor(status: unknown): string {
   const s = normalizeStatus(status);
   if (s === "completed") return "bg-green-100 text-green-800";
   if (s === "cancelled" || s === "canceled") return "bg-red-100 text-red-800";
+  if (s === "paused") return "bg-purple-100 text-purple-800";
   if (s === "inprogress" || s === "started") return "bg-blue-100 text-blue-800";
   if (s === "assigned") return "bg-purple-100 text-purple-800";
   if (s === "partnerontheway" || s === "onway") return "bg-indigo-100 text-indigo-800";

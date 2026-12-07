@@ -1,64 +1,175 @@
-import { FieldValue } from "firebase-admin/firestore";
+import crypto from "crypto";
 import { NextRequest } from "next/server";
+import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
-import { requireApiCaller, requirePartnerBookingAccess } from "@/lib/server/auth";
+import {
+  requireApiCaller,
+  requirePartnerBookingAccess,
+} from "@/lib/server/auth";
+import { assertActivePartnerAccount } from "@/lib/server/partner-auth";
 import { LIFECYCLE } from "@/lib/booking/lifecycle";
+import { sendBookingNotification } from "@/lib/notifications/send";
 
 export const runtime = "nodejs";
+
+const MAX_OTP_ATTEMPTS = 5;
 
 export function OPTIONS(req: NextRequest) {
   return apiOptions(req);
 }
 
+function safeOtpEqual(expected: string, provided: string): boolean {
+  if (!expected || expected.length !== provided.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(provided));
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const caller = await requireApiCaller(req);
-
-    const body = (await req.json().catch(() => ({}))) as { bookingId?: string; otp?: string };
+    const body = (await req.json().catch(() => ({}))) as {
+      bookingId?: string;
+      otp?: string;
+    };
     const bookingId = String(body.bookingId || "").trim();
-    const entered = String(body.otp || "").replace(/\D/g, "").trim();
-    if (!bookingId || entered.length < 4) {
-      return jsonWithCors(req, { error: "Missing booking or OTP" }, { status: 400 });
+    const otp = String(body.otp || "").replace(/\D/g, "").trim();
+
+    if (!bookingId || !otp) {
+      return jsonWithCors(req, { error: "Missing bookingId or otp" }, { status: 400 });
     }
 
     const db = getAdminDb();
-    const bookingRef = db.doc(`bookings/${bookingId}`);
+    await assertActivePartnerAccount(db, caller);
 
-    await db.runTransaction(async (tx) => {
-      const snap = await tx.get(bookingRef);
-      if (!snap.exists) {
-        throw Object.assign(new Error("Booking not found"), { status: 404 });
-      }
-      const booking = snap.data() || {};
-      requirePartnerBookingAccess(caller, booking);
+    const ref = db.doc(`bookings/${bookingId}`);
+    const snap = await ref.get();
+    if (!snap.exists) {
+      return jsonWithCors(req, { error: "Booking not found" }, { status: 404 });
+    }
 
-      const status = String(booking.status || "");
-      if (status === "InProgress" || status === "In Progress" || status === "Completed") {
-        return;
-      }
+    const b = (snap.data() || {}) as Record<string, unknown>;
+    requirePartnerBookingAccess(caller, b);
 
-      const expected = String(booking.otp ?? "").trim();
-      if (!expected) {
-        throw Object.assign(new Error("OTP not ready yet"), { status: 409 });
-      }
-      if (entered !== expected) {
-        throw Object.assign(new Error("Invalid OTP"), { status: 403, code: "INVALID_OTP" });
-      }
+    const curStatus = String(b.status || "").toLowerCase();
+    const curLifecycle = String(b.lifecycleStatus || "").toUpperCase();
+    if (curStatus === "cancelled" || curStatus === "completed") {
+      return jsonWithCors(
+        req,
+        { error: `Cannot start a ${curStatus} booking.` },
+        { status: 400 },
+      );
+    }
 
-      tx.update(bookingRef, {
-        status: "InProgress",
-        lifecycleStatus: LIFECYCLE.JOB_STARTED,
-        otpVerifiedAt: FieldValue.serverTimestamp(),
-        serviceStartedAt: FieldValue.serverTimestamp(),
-        otp: FieldValue.delete(),
+    // Duplicate-submission protection if already started and OTP consumed
+    if (curStatus === "inprogress" && !b.otp && curLifecycle !== "PARTNER_ARRIVED") {
+      return jsonWithCors(req, {
+        ok: true,
+        alreadyStarted: true,
+      });
+    }
+
+    const attempts = Number(b.otpAttemptCount || 0);
+    if (attempts >= MAX_OTP_ATTEMPTS) {
+      return jsonWithCors(
+        req,
+        {
+          error: "Too many wrong OTP attempts. Ask customer or tap Resend OTP for a new code.",
+          code: "OTP_ATTEMPTS_EXCEEDED",
+        },
+        { status: 429 },
+      );
+    }
+
+    const expiresIso = String(b.otpExpiresAt || "");
+    if (expiresIso) {
+      const expiresMs = Date.parse(expiresIso);
+      if (Number.isFinite(expiresMs) && Date.now() > expiresMs) {
+        return jsonWithCors(
+          req,
+          { error: "This OTP has expired. Tap Resend OTP to generate a fresh code.", code: "OTP_EXPIRED" },
+          { status: 400 },
+        );
+      }
+    }
+
+    const expected = String(b.otp ?? "").trim();
+    if (!expected) {
+      return jsonWithCors(
+        req,
+        { error: "No active OTP found. Tap Send / Resend OTP first." },
+        { status: 400 },
+      );
+    }
+
+    if (!safeOtpEqual(expected, otp)) {
+      const nextAttempts = attempts + 1;
+      await ref.update({
+        otpAttemptCount: nextAttempts,
         updatedAt: FieldValue.serverTimestamp(),
       });
+      const remaining = Math.max(0, MAX_OTP_ATTEMPTS - nextAttempts);
+      return jsonWithCors(
+        req,
+        {
+          error:
+            remaining > 0
+              ? `Invalid OTP. ${remaining} attempt${remaining === 1 ? "" : "s"} remaining.`
+              : "Too many invalid OTP attempts. Tap Resend OTP for a new code.",
+          code: "INVALID_OTP",
+        },
+        { status: 400 },
+      );
+    }
+
+    let started = false;
+    await db.runTransaction(async (tx) => {
+      const txSnap = await tx.get(ref);
+      const txData = (txSnap.data() || {}) as Record<string, unknown>;
+      const txExpected = String(txData.otp ?? "").trim();
+      if (!txExpected && String(txData.status || "").toLowerCase() === "inprogress") {
+        started = true;
+        return;
+      }
+      if (!safeOtpEqual(txExpected, otp)) {
+        throw Object.assign(new Error("Invalid or already used OTP"), {
+          status: 400,
+          code: "INVALID_OTP",
+        });
+      }
+
+      tx.update(ref, {
+        otp: FieldValue.delete(),
+        otpExpiresAt: FieldValue.delete(),
+        otpAttemptCount: FieldValue.delete(),
+        status: "InProgress",
+        lifecycleStatus: LIFECYCLE.JOB_STARTED,
+        jobStartedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      started = true;
     });
 
-    return jsonWithCors(req, { ok: true, bookingId });
-  } catch (err) {
+    await sendBookingNotification({
+      eventType: "started",
+      bookingId,
+      customerId: String(b.customerId || ""),
+      technicianId: String(b.technicianId || ""),
+      serviceName: String(b.serviceName || ""),
+      bookingCode: String(b.bookingCode || ""),
+      audience: "customer",
+    }).catch(() => undefined);
+
+    return jsonWithCors(req, { ok: started });
+  } catch (err: unknown) {
     const status = Number((err as { status?: number })?.status) || 500;
-    return jsonWithCors(req, { error: publicErrorMessage(err, "Could not start job") }, { status });
+    return jsonWithCors(
+      req,
+      { error: publicErrorMessage(err, "Could not start job") },
+      { status },
+    );
   }
 }

@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { requireApiCaller } from "@/lib/server/auth";
+import { assertActivePartnerAccount } from "@/lib/server/partner-auth";
 
 export const runtime = "nodejs";
 
@@ -20,13 +21,22 @@ export async function POST(req: NextRequest) {
       return jsonWithCors(req, { error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = (await req.json().catch(() => ({}))) as { amountRupees?: number };
-    const amountRupees = Math.round(Number(String(body.amountRupees).replace(/,/g, "")) * 100) / 100;
+    const body = (await req.json().catch(() => ({}))) as {
+      amountRupees?: number;
+      amount?: number;
+      amountPaise?: number;
+    };
+    const rawRupees =
+      body.amountRupees ??
+      body.amount ??
+      (Number(body.amountPaise) > 0 ? Number(body.amountPaise) / 100 : 0);
+    const amountRupees = Math.round(Number(String(rawRupees).replace(/,/g, "")) * 100) / 100;
     if (!Number.isFinite(amountRupees) || amountRupees <= 0) {
       return jsonWithCors(req, { error: "Enter a valid amount greater than ₹0" }, { status: 400 });
     }
 
     const db = getAdminDb();
+    await assertActivePartnerAccount(db, caller);
     const walletSnap = await db.doc(`partnerWallets/${partnerId}`).get();
     const balancePaise = Math.round(Number(walletSnap.data()?.balancePaise) || 0);
     if (balancePaise <= 0) {

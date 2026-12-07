@@ -4,6 +4,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { requireApiCaller } from "@/lib/server/auth";
 import { assertAdminPanelCaller } from "@/lib/server/adminAccess";
+import { sendBookingNotification } from "@/lib/notifications/send";
 
 export const runtime = "nodejs";
 
@@ -153,6 +154,36 @@ export async function POST(req: NextRequest) {
     updates.auditLog = FieldValue.arrayUnion(auditEntry);
 
     await partnerRef.update(updates);
+
+    const notifyEvent =
+      decision === "approve"
+        ? "kyc_approved"
+        : decision === "reactivate"
+          ? "partner_approved"
+          : "kyc_rejected";
+    const notifyTitle =
+      decision === "approve"
+        ? "KYC Approved — Account Active"
+        : decision === "reactivate"
+          ? "Partner Account Reactivated"
+          : decision === "suspend"
+            ? "Account Suspended"
+            : decision === "request_correction"
+              ? "KYC Correction Requested"
+              : "KYC Application Rejected";
+    const notifyBody =
+      decision === "approve" || decision === "reactivate"
+        ? "Your Repair Series Partner account is now active. Go online to receive bookings."
+        : remarks || "Please open the Partner App to review your account status.";
+
+    void sendBookingNotification({
+      eventType: notifyEvent,
+      technicianId: partnerId,
+      techTitle: notifyTitle,
+      techBody: notifyBody,
+      audience: "technician",
+      force: true,
+    }).catch(() => undefined);
 
     return jsonWithCors(req, {
       success: true,

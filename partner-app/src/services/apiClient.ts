@@ -1,48 +1,237 @@
+import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { auth } from "./firebase";
-import { DEFAULT_API_BASE_URL, NETWORK_LAN_API_URL } from "../config/env";
+import { DEFAULT_API_BASE_URL } from "../config/env";
 
-const API_OVERRIDE_KEY = "rs_partner_api_base_url";
+const API_URL_STORAGE_KEY = "rs_partner_api_base_url";
+
+let runtimeBaseUrl: string | null = null;
 
 export async function getApiBaseUrl(): Promise<string> {
+  if (runtimeBaseUrl) return runtimeBaseUrl;
   try {
-    const saved = await AsyncStorage.getItem(API_OVERRIDE_KEY);
-    if (saved && saved.trim()) return saved.trim();
-  } catch {}
+    const saved = await AsyncStorage.getItem(API_URL_STORAGE_KEY);
+    if (saved && saved.trim()) {
+      runtimeBaseUrl = saved.trim().replace(/\/+$/, "");
+      return runtimeBaseUrl;
+    }
+  } catch {
+    /* ignore */
+  }
   return DEFAULT_API_BASE_URL;
 }
 
 export async function setApiBaseUrl(url: string): Promise<void> {
-  await AsyncStorage.setItem(API_OVERRIDE_KEY, url.trim());
+  const cleaned = url.trim().replace(/\/+$/, "");
+  runtimeBaseUrl = cleaned;
+  await AsyncStorage.setItem(API_URL_STORAGE_KEY, cleaned);
 }
 
-export async function resetApiBaseUrl(): Promise<void> {
-  await AsyncStorage.removeItem(API_OVERRIDE_KEY);
-}
-
-async function getAuthToken(): Promise<string | null> {
+async function getAuthToken(forceRefresh = false): Promise<string | null> {
+  const user = auth.currentUser;
+  if (!user) return null;
   try {
-    const user = auth?.currentUser;
-    if (!user) return null;
-    return await user.getIdToken();
+    const token = await user.getIdToken(forceRefresh);
+    if (token) return token;
   } catch {
-    return null;
+    /* retry forced refresh once below */
   }
+  if (!forceRefresh) {
+    try {
+      return await user.getIdToken(true);
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
-interface RequestOptions extends RequestInit {
+export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
   data?: unknown;
+  requireAuth?: boolean;
+  timeoutMs?: number;
+}
+
+function parseServerResponse(
+  status: number,
+  text: string,
+  baseUrl: string,
+): { json: any; errorMsg: string | null } {
+  const trimmed = String(text || "").trim();
+  const isHtml = /^<\s*(!doctype|html)\b/i.test(trimmed);
+  let json: any = {};
+  if (!isHtml && trimmed) {
+    try {
+      json = JSON.parse(trimmed);
+    } catch {
+      json = { message: trimmed.slice(0, 240) };
+    }
+  }
+
+  if (status >= 200 && status < 300) {
+    if (isHtml) {
+      return {
+        json: {},
+        errorMsg: `Unexpected HTML response from server (${baseUrl}). Check your API configuration.`,
+      };
+    }
+    return { json, errorMsg: null };
+  }
+
+  if (isHtml) {
+    if (status === 413) {
+      return {
+        json: {},
+        errorMsg: "Selected image is too large for the server. Please crop or capture a smaller photo.",
+      };
+    }
+    if (status === 404 || status === 405) {
+      return {
+        json: {},
+        errorMsg: `API endpoint unavailable on ${baseUrl} (HTTP ${status}). Deploy or start the latest website server.`,
+      };
+    }
+    return {
+      json: {},
+      errorMsg: `Server returned HTTP ${status} (${baseUrl}). Please try again shortly.`,
+    };
+  }
+
+  return {
+    json,
+    errorMsg:
+      json?.error ||
+      json?.message ||
+      `Request failed (${status})`,
+  };
+}
+
+function normalizeTransportError(
+  err: any,
+  baseUrl: string,
+  timedOut: boolean,
+  fallbackContext = "request",
+): Error {
+  const message = String(err?.message || "");
+  if (timedOut) {
+    return Object.assign(
+      new Error(`Server ${fallbackContext} timed out (${baseUrl}). Please check your connection and retry.`),
+      { status: 408, isNetworkError: true },
+    );
+  }
+  if (
+    err?.name === "AbortError" ||
+    /request has been canceled|request was aborted|operation was aborted|\baborted\b/i.test(
+      message,
+    )
+  ) {
+    return Object.assign(
+      new Error(`Connection was interrupted while reaching ${baseUrl}. Please try again.`),
+      { status: 0, isNetworkError: true },
+    );
+  }
+  if (
+    /network request failed|failed to fetch|fetch failed|econnrefused|network error/i.test(
+      message,
+    )
+  ) {
+    return Object.assign(
+      new Error(
+        `Unable to reach server (${baseUrl}). Check your internet connection or API configuration.`,
+      ),
+      { status: 0, isNetworkError: true },
+    );
+  }
+  return err instanceof Error ? err : new Error(message || "Network request failed.");
+}
+
+/**
+ * Native multipart/form-data upload via React Native XMLHttpRequest.
+ * Avoids Expo SDK's WinterCG fetch/convertFormData limitation on `{ uri }` parts
+ * and eliminates multi-MB base64 JSON serialization overhead.
+ */
+function uploadFormDataWithXhr<T>(
+  url: string,
+  baseUrl: string,
+  token: string,
+  formData: FormData,
+  timeoutMs: number,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.timeout = timeoutMs;
+    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.setRequestHeader("Accept", "application/json");
+
+    xhr.onload = () => {
+      const { json, errorMsg } = parseServerResponse(
+        xhr.status,
+        xhr.responseText || "",
+        baseUrl,
+      );
+      if (errorMsg) {
+        const err: any = new Error(errorMsg);
+        err.status = xhr.status;
+        err.data = json;
+        err.code = json?.code;
+        reject(err);
+        return;
+      }
+      resolve(json as T);
+    };
+
+    xhr.ontimeout = () => {
+      reject(
+        normalizeTransportError(
+          new Error("timeout"),
+          baseUrl,
+          true,
+          "upload",
+        ),
+      );
+    };
+
+    xhr.onabort = () => {
+      reject(
+        Object.assign(
+          new Error("Upload was canceled before completion. Please try again."),
+          { status: 0, isNetworkError: true },
+        ),
+      );
+    };
+
+    xhr.onerror = () => {
+      reject(
+        Object.assign(
+          new Error(
+            `Unable to reach server (${baseUrl}) while uploading photo. Check your internet connection or API URL.`,
+          ),
+          { status: 0, isNetworkError: true },
+        ),
+      );
+    };
+
+    xhr.send(formData as any);
+  });
 }
 
 export async function apiRequest<T = any>(
   endpoint: string,
-  options: RequestOptions = {},
+  options: ApiRequestOptions = {},
 ): Promise<T> {
-  let baseUrl = await getApiBaseUrl();
-  const token = await getAuthToken();
+  const baseUrl = await getApiBaseUrl();
+  const path = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
+  const url = `${baseUrl}${path}`;
+
+  const token = await getAuthToken(false);
+  if (options.requireAuth && !token) {
+    throw Object.assign(new Error("Authentication session expired. Please sign in again."), {
+      status: 401,
+    });
+  }
 
   const headers: Record<string, string> = {
-    Accept: "application/json",
     "Content-Type": "application/json",
     ...(options.headers as Record<string, string>),
   };
@@ -51,116 +240,411 @@ export async function apiRequest<T = any>(
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const url = `${baseUrl.replace(/\/$/, "")}/${endpoint.replace(/^\//, "")}`;
+  const method = (options.method || (options.data ? "POST" : "GET")).toUpperCase();
+  const body = options.data !== undefined ? JSON.stringify(options.data) : undefined;
+  const timeoutMs = options.timeoutMs ?? 25000;
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  let timedOut = false;
+  const timer = controller
+    ? setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs)
+    : null;
 
-  let res: Response;
   try {
-    res = await fetch(url, {
+    const response = await fetch(url, {
       ...options,
+      method,
       headers,
-      body: options.data ? JSON.stringify(options.data) : options.body,
+      body,
+      ...(controller ? { signal: controller.signal } : {}),
     });
-  } catch (err) {
-    // If Android emulator or local host fails, try LAN IP fallback if different
-    if (baseUrl !== NETWORK_LAN_API_URL) {
-      try {
-        const fallbackUrl = `${NETWORK_LAN_API_URL.replace(/\/$/, "")}/${endpoint.replace(/^\//, "")}`;
-        res = await fetch(fallbackUrl, {
-          ...options,
-          headers,
-          body: options.data ? JSON.stringify(options.data) : options.body,
-        });
-        // Cache working LAN URL
-        await setApiBaseUrl(NETWORK_LAN_API_URL);
-      } catch {
-        throw new Error(
-          `Unable to connect to Repair Series server (${url}). Please check your internet or network connection.`,
-        );
-      }
-    } else {
-      throw new Error(
-        `Unable to connect to Repair Series server (${url}). Please check your internet or network connection.`,
-      );
+
+    const text = await response.text();
+    const { json, errorMsg } = parseServerResponse(response.status, text, baseUrl);
+
+    if (errorMsg) {
+      const err: any = new Error(errorMsg);
+      err.status = response.status;
+      err.data = json;
+      err.code = json?.code;
+      throw err;
     }
+
+    return json as T;
+  } catch (err: any) {
+    throw normalizeTransportError(err, baseUrl, timedOut, "request");
+  } finally {
+    if (timer) clearTimeout(timer);
   }
-
-  const json = await res.json().catch(() => ({}));
-
-  if (!res.ok) {
-    const errorMsg =
-      json?.error ||
-      json?.message ||
-      `Request failed with status ${res.status}`;
-    const error = new Error(errorMsg);
-    (error as any).status = res.status;
-    (error as any).code = json?.code;
-    throw error;
-  }
-
-  return json;
 }
 
+export type PartnerMediaUploadKind =
+  | "kyc"
+  | "profile-partner"
+  | "booking-start"
+  | "booking-complete"
+  | "booking-pause-damaged"
+  | "booking-pause-resume"
+  | "settlement-proof";
+
 export const PartnerApi = {
-  resolveIdentity: (displayName?: string) =>
-    apiRequest("/api/auth/resolve-identity", {
-      method: "POST",
-      data: { role: "partner", displayName },
-    }),
+  // Authentication
+  partnerLogin: (data: { identifier: string; password: string }) =>
+    apiRequest<{
+      ok: boolean;
+      uid: string;
+      customToken: string;
+      verificationStatus?: string;
+    }>("/api/partners/auth/login", { method: "POST", data }),
 
-  respondAssignment: (bookingId: string, action: "accept" | "decline" | "timeout") =>
-    apiRequest("/api/bookings/assignment-response", {
-      method: "POST",
-      data: { bookingId, action },
-    }),
+  sendPartnerLoginOtp: (identifier: string) =>
+    apiRequest<{ ok: boolean; maskedEmail: string; cooldownSeconds: number }>(
+      "/api/partners/auth/send-otp",
+      { method: "POST", data: { identifier } },
+    ),
 
-  startJob: (bookingId: string, otp: string) =>
-    apiRequest("/api/bookings/start-job", {
-      method: "POST",
-      data: { bookingId, otp },
-    }),
+  verifyPartnerLoginOtp: (data: { identifier: string; otp: string }) =>
+    apiRequest<{
+      ok: boolean;
+      uid: string;
+      customToken: string;
+      verificationStatus?: string;
+    }>("/api/partners/auth/verify-otp", { method: "POST", data }),
 
-  collectCash: (bookingId: string) =>
-    apiRequest("/api/bookings/collect-cash", {
-      method: "POST",
-      data: { bookingId },
-    }),
+  // Media upload (multipart FormData from fileUri via native XHR, with dataUrl fallback)
+  uploadMedia: async (data: {
+    kind: PartnerMediaUploadKind;
+    fileUri?: string;
+    mimeType?: string;
+    fileName?: string;
+    dataUrl?: string;
+    ownerId?: string;
+    bookingId?: string;
+    side?: string;
+    slot?: string;
+  }): Promise<{ ok: boolean; url: string; publicId: string; bytes: number }> => {
+    const uploadTimeoutMs = 90000;
+    const baseUrl = await getApiBaseUrl();
+    const url = `${baseUrl}/api/partners/upload-media`;
+    const token = await getAuthToken(false);
+    if (!token) {
+      throw Object.assign(new Error("Authentication session expired. Please sign in again."), {
+        status: 401,
+      });
+    }
 
-  getWallet: () =>
-    apiRequest("/api/partners/wallet", {
-      method: "GET",
-    }),
+    const mime = data.mimeType || "image/jpeg";
+    const fileName = data.fileName || `${data.side || data.kind || "photo"}.jpg`;
 
-  requestPayout: (amountRupees: number) =>
+    if (data.fileUri) {
+      const formData = new FormData();
+      formData.append("kind", data.kind);
+      if (data.ownerId && data.ownerId.trim()) formData.append("ownerId", data.ownerId.trim());
+      if (data.bookingId && data.bookingId.trim()) {
+        formData.append("bookingId", data.bookingId.trim());
+      }
+      if (data.side && data.side.trim()) formData.append("side", data.side.trim());
+      if (data.slot && data.slot.trim()) formData.append("slot", data.slot.trim());
+
+      if (Platform.OS === "web") {
+        try {
+          const blobRes = await fetch(data.fileUri);
+          const blob = await blobRes.blob();
+          formData.append("file", blob, fileName);
+          const controller =
+            typeof AbortController !== "undefined" ? new AbortController() : null;
+          let timedOut = false;
+          const timer = controller
+            ? setTimeout(() => {
+                timedOut = true;
+                controller.abort();
+              }, uploadTimeoutMs)
+            : null;
+          try {
+            const response = await fetch(url, {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${token}`,
+                Accept: "application/json",
+              },
+              body: formData,
+              ...(controller ? { signal: controller.signal } : {}),
+            });
+            const text = await response.text();
+            const { json, errorMsg } = parseServerResponse(response.status, text, baseUrl);
+            if (errorMsg) {
+              const err: any = new Error(errorMsg);
+              err.status = response.status;
+              err.data = json;
+              throw err;
+            }
+            return json;
+          } catch (err: any) {
+            if (!data.dataUrl) {
+              throw normalizeTransportError(err, baseUrl, timedOut, "upload");
+            }
+          } finally {
+            if (timer) clearTimeout(timer);
+          }
+        } catch (err: any) {
+          if (!data.dataUrl) {
+            throw normalizeTransportError(err, baseUrl, false, "upload");
+          }
+        }
+      } else {
+        formData.append("file", {
+          uri: data.fileUri,
+          name: fileName,
+          type: mime,
+        } as any);
+        return uploadFormDataWithXhr<{
+          ok: boolean;
+          url: string;
+          publicId: string;
+          bytes: number;
+        }>(url, baseUrl, token, formData, uploadTimeoutMs);
+      }
+    }
+
+    if (!data.dataUrl) {
+      throw new Error("No image file data available to upload.");
+    }
+
+    return apiRequest<{ ok: boolean; url: string; publicId: string; bytes: number }>(
+      "/api/partners/upload-media",
+      {
+        method: "POST",
+        data: {
+          kind: data.kind,
+          dataUrl: data.dataUrl,
+          ownerId: data.ownerId,
+          bookingId: data.bookingId,
+          side: data.side,
+          slot: data.slot,
+          fileName,
+        },
+        requireAuth: true,
+        timeoutMs: uploadTimeoutMs,
+      },
+    );
+  },
+
+  // Wallet & Settlements
+  getWallet: (limit = 40) =>
+    apiRequest(`/api/partners/wallet?limit=${limit}`, { requireAuth: true }),
+
+  requestPayout: (data: { amountRupees: number; amount?: number; amountPaise?: number }) =>
     apiRequest("/api/partners/payout-request", {
       method: "POST",
-      data: { amountRupees },
+      data: {
+        amountRupees: data.amountRupees,
+        amount: data.amount ?? data.amountRupees,
+        amountPaise: data.amountPaise ?? Math.round(data.amountRupees * 100),
+      },
+      requireAuth: true,
     }),
 
   submitSettlement: (data: {
-    settlementDate?: string;
     amountPaise: number;
-    paymentReference?: string;
+    paymentReference: string;
     proofUrl?: string;
+    settlementDate?: string;
+    settlementId?: string;
   }) =>
     apiRequest("/api/partners/settlements/submit", {
       method: "POST",
       data,
+      requireAuth: true,
     }),
 
-  submitKyc: (data: unknown) =>
+  createWalletPayOrder: (amountPaise?: number) =>
+    apiRequest("/api/partners/wallet/pay/create-order", {
+      method: "POST",
+      data: { amountPaise },
+      requireAuth: true,
+    }),
+
+  verifyWalletPay: (data: {
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature: string;
+  }) =>
+    apiRequest("/api/partners/wallet/pay/verify", {
+      method: "POST",
+      data,
+      requireAuth: true,
+    }),
+
+  // Booking Operations & Job Execution
+  respondAssignment: (data: { bookingId: string; action: "accept" | "decline" | "timeout" }) =>
+    apiRequest("/api/bookings/assignment-response", {
+      method: "POST",
+      data,
+      requireAuth: true,
+    }),
+
+  sendStartOtp: (bookingId: string) =>
+    apiRequest<{
+      ok: boolean;
+      sent: boolean;
+      cooldownSeconds: number;
+      expiresInMinutes: number;
+      message?: string;
+    }>("/api/bookings/send-start-otp", {
+      method: "POST",
+      data: { bookingId },
+      requireAuth: true,
+    }),
+
+  startJob: (data: { bookingId: string; otp: string }) =>
+    apiRequest<{ ok: boolean; startedAt?: string }>("/api/bookings/start-job", {
+      method: "POST",
+      data,
+      requireAuth: true,
+    }),
+
+  proposeJobChanges: (data: {
+    bookingId: string;
+    skip?: boolean;
+    replacementService?: { serviceId: string; title?: string } | null;
+    proposedAdditionalServices?: Array<{ id: string; quantity: number }>;
+    proposedSpareParts?: Array<{ id: string; quantity: number }>;
+    notes?: string;
+  }) =>
+    apiRequest("/api/bookings/propose-changes", {
+      method: "POST",
+      data,
+      requireAuth: true,
+    }),
+
+  getPartnerFreeSlots: (date: string, bookingId?: string) =>
+    apiRequest<{
+      ok: boolean;
+      date: string;
+      slots: Array<{ slotIndex: number; label: string; slotDocId: string }>;
+    }>(
+      `/api/bookings/partner-free-slots?date=${encodeURIComponent(date)}${
+        bookingId ? `&bookingId=${encodeURIComponent(bookingId)}` : ""
+      }`,
+      { requireAuth: true },
+    ),
+
+  requestPauseJob: (data: {
+    bookingId: string;
+    reason: string;
+    notes?: string;
+    damagedPartImageUrl: string;
+    expectedReturnDate: string;
+    expectedReturnSlotIndex: number;
+  }) =>
+    apiRequest("/api/bookings/pause-request", {
+      method: "POST",
+      data,
+      requireAuth: true,
+    }),
+
+  resumePausedJob: (data: {
+    bookingId: string;
+    resumePartImageUrl: string;
+    notes?: string;
+  }) =>
+    apiRequest("/api/bookings/resume-job", {
+      method: "POST",
+      data,
+      requireAuth: true,
+    }),
+
+  saveCompletionPhotos: (data: {
+    bookingId: string;
+    photoUrls: string[];
+    notes?: string;
+  }) =>
+    apiRequest("/api/bookings/completion-photos", {
+      method: "POST",
+      data,
+      requireAuth: true,
+    }),
+
+  createBookingPaymentIntent: (data: {
+    bookingId: string;
+    mode: "upi" | "qr";
+  }) =>
+    apiRequest<{
+      ok: boolean;
+      mode: "upi" | "qr";
+      bookingId: string;
+      amount: number;
+      amountPaise: number;
+      orderId?: string;
+      keyId?: string;
+      upiUri?: string;
+      paymentUrl?: string;
+      qrImageUrl?: string;
+      qrPayload?: string;
+      merchantName: string;
+      merchantVpa?: string;
+      status: string;
+      requiresManualVerifyNotice?: string;
+    }>("/api/payments/razorpay/partner-collect", {
+      method: "POST",
+      data,
+      requireAuth: true,
+    }),
+
+  getBookingPaymentStatus: (bookingId: string) =>
+    apiRequest<{
+      ok: boolean;
+      bookingId: string;
+      status: string;
+      paymentStatus: string;
+      paid: boolean;
+      method?: string;
+      amount: number;
+      invoicePdfUrl?: string;
+      invoiceNumber?: string;
+    }>(`/api/bookings/payment-status?bookingId=${encodeURIComponent(bookingId)}`, {
+      requireAuth: true,
+    }),
+
+  collectCash: (data: {
+    bookingId: string;
+    amount: number;
+    collectedAmount?: number;
+    idempotencyKey?: string;
+  }) =>
+    apiRequest("/api/bookings/collect-cash", {
+      method: "POST",
+      data,
+      requireAuth: true,
+    }),
+
+  // KYC Onboarding
+  submitKyc: (data: any) =>
     apiRequest("/api/partners/kyc/submit", {
       method: "POST",
-      data: { ...(data as object), action: "submit" },
+      data: { ...data, action: "submit" },
+      requireAuth: true,
     }),
 
-  saveKycDraft: (data: unknown) =>
+  saveKycDraft: (data: any) =>
     apiRequest("/api/partners/kyc/submit", {
       method: "POST",
-      data: { ...(data as object), action: "save-draft" },
+      data: { ...data, action: "save-draft" },
+      requireAuth: true,
     }),
 
-  getDistance: (originLat: number, originLng: number, destLat: number, destLng: number) =>
-    apiRequest(`/api/maps/distance?originLat=${originLat}&originLng=${originLng}&destLat=${destLat}&destLng=${destLng}`, {
-      method: "GET",
+  // Chat SSO
+  createChatToken: (bookingId?: string) =>
+    apiRequest<{
+      configured: boolean;
+      chatOrigin: string;
+      assertion: string;
+      role: string;
+    }>("/api/chat/token", {
+      method: "POST",
+      data: bookingId ? { bookingId } : {},
+      requireAuth: true,
     }),
 };

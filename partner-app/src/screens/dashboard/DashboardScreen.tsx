@@ -1,84 +1,165 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
-  RefreshControl,
   TouchableOpacity,
-  Image,
+  RefreshControl,
+  Alert,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuth } from "../../context/AuthContext";
 import { useBookings } from "../../context/BookingContext";
 import { useWallet } from "../../context/WalletContext";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { AvailabilityToggle } from "../../components/dashboard/AvailabilityToggle";
 import { IncomingRequestBanner } from "../../components/dashboard/IncomingRequestBanner";
-import { StatCard } from "../../components/common/StatCard";
 import { BookingCard } from "../../components/booking/BookingCard";
-import { EmptyState } from "../../components/common/EmptyState";
+
+function getGreeting(): string {
+  const hr = new Date().getHours();
+  if (hr < 12) return "Good morning";
+  if (hr < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+function getFormattedToday(): string {
+  try {
+    return new Date().toLocaleDateString("en-IN", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  } catch {
+    return new Date().toDateString();
+  }
+}
 
 export const DashboardScreen = ({ navigation }: any) => {
-  const { partnerDoc, isOnline } = useAuth();
+  const { partnerDoc, isOnline, verificationStatus, toggleOnlineStatus, refreshPartnerDoc } =
+    useAuth();
   const {
     activeJobs,
-    newRequests,
+    upcomingJobs,
+    pausedJobs,
+    incomingRequests,
     completedJobs,
     acceptBooking,
     declineBooking,
-    isLoading: loadingBookings,
+    refreshBookings,
   } = useBookings();
-  const { todayEarnings, refreshWallet, isLoading: loadingWallet } = useWallet();
+  const {
+    wallet,
+    todayEarnings,
+    thisMonthEarnings,
+    refreshWallet,
+  } = useWallet();
 
-  const [refreshing, setRefreshing] = React.useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [dutyLoading, setDutyLoading] = useState(false);
+  const [cachedSummary, setCachedSummary] = useState<{
+    todayEarnings?: number;
+    thisMonthEarnings?: number;
+    walletBalance?: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!partnerDoc?.id) return;
+    AsyncStorage.getItem(`rs_partner_dashboard_cache_v1_${partnerDoc.id}`)
+      .then((raw) => {
+        if (raw) setCachedSummary(JSON.parse(raw));
+      })
+      .catch(() => {});
+  }, [partnerDoc?.id]);
+
+  useEffect(() => {
+    if (!partnerDoc?.id || !wallet) return;
+    const payload = {
+      todayEarnings,
+      thisMonthEarnings,
+      walletBalance: wallet.balanceRupees,
+    };
+    AsyncStorage.setItem(
+      `rs_partner_dashboard_cache_v1_${partnerDoc.id}`,
+      JSON.stringify(payload),
+    ).catch(() => {});
+  }, [partnerDoc?.id, todayEarnings, thisMonthEarnings, wallet]);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await refreshWallet();
+    await Promise.all([refreshPartnerDoc(), refreshBookings(), refreshWallet()]);
     setRefreshing(false);
   };
 
-  const currentOngoingJob = activeJobs[0] || null;
-  const latestOffer = newRequests[0] || null;
+  const handleToggleDuty = async () => {
+    setDutyLoading(true);
+    const res = await toggleOnlineStatus();
+    setDutyLoading(false);
+    if (!res.ok && res.error) {
+      Alert.alert("Duty Status", res.error);
+    }
+  };
+
+  const currentJob = activeJobs[0] || pausedJobs[0] || upcomingJobs[0];
+  const displayToday = wallet ? todayEarnings : (cachedSummary?.todayEarnings ?? 0);
+  const displayMonth = wallet ? thisMonthEarnings : (cachedSummary?.thisMonthEarnings ?? 0);
+  const walletBalance = wallet
+    ? wallet.balanceRupees
+    : (cachedSummary?.walletBalance ?? 0);
+  const pendingDues = wallet?.todayCashDueRupees || 0;
+  const completedCount = Math.max(
+    completedJobs.length,
+    Number(partnerDoc?.completedBookings || 0),
+  );
+  const unreadAlertsCount = incomingRequests.length + pausedJobs.length + (pendingDues > 0 ? 1 : 0);
 
   return (
-    <View style={styles.container}>
-      {/* Top App Bar */}
-      <View style={styles.appBar}>
-        <View style={styles.partnerInfo}>
-          <View style={styles.avatarCircle}>
-            {partnerDoc?.profileImage || partnerDoc?.avatar ? (
-              <Image
-                source={{ uri: partnerDoc.profileImage || partnerDoc.avatar }}
-                style={styles.avatarImg}
-              />
-            ) : (
-              <Ionicons name="person" size={20} color={COLORS.primary} />
-            )}
-          </View>
-          <View style={styles.partnerText}>
-            <Text style={styles.greeting} numberOfLines={1}>
-              {partnerDoc?.name || "Service Partner"}
-            </Text>
-            <View style={styles.badgeRow}>
-              <View style={styles.activeDot} />
-              <Text style={styles.subCategory} numberOfLines={1}>
-                {partnerDoc?.skills || partnerDoc?.categoryId || "Certified Partner"} ·{" "}
-                {partnerDoc?.city || "Gurugram"}
+    <SafeAreaView style={styles.container} edges={["top"]}>
+      {/* Compact Header Bar */}
+      <View style={styles.topBar}>
+        <View style={{ flex: 1, paddingRight: SPACING.sm }}>
+          <Text style={styles.dateText}>{getFormattedToday()}</Text>
+          <Text style={styles.greeting} numberOfLines={1}>
+            {getGreeting()}, {(partnerDoc?.name || "Partner").split(" ")[0]}
+          </Text>
+          <View style={styles.statusRow}>
+            <View style={styles.kycPill}>
+              <Ionicons name="shield-checkmark" size={11} color={COLORS.successDark} />
+              <Text style={styles.kycPillText}>
+                {verificationStatus === "active" || verificationStatus === "approved"
+                  ? "KYC Verified"
+                  : verificationStatus.toUpperCase()}
               </Text>
             </View>
+            {partnerDoc?.city ? (
+              <Text style={styles.cityLabel} numberOfLines={1}>
+                · {partnerDoc.city}
+              </Text>
+            ) : null}
           </View>
         </View>
 
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => navigation.navigate("Alerts")}
-          style={styles.iconBtn}
-        >
-          <Ionicons name="notifications-outline" size={22} color={COLORS.text} />
-          {newRequests.length > 0 && <View style={styles.notifBadge} />}
-        </TouchableOpacity>
+        <View style={styles.rightControls}>
+          <AvailabilityToggle compact />
+          <TouchableOpacity
+            onPress={() => navigation.navigate("Alerts")}
+            style={styles.iconBtn}
+            accessibilityLabel="Notifications"
+          >
+            <Ionicons name="notifications-outline" size={20} color={COLORS.text} />
+            {unreadAlertsCount > 0 ? (
+              <View style={styles.notifBadge}>
+                <Text style={styles.notifBadgeText}>
+                  {unreadAlertsCount > 9 ? "9+" : unreadAlertsCount}
+                </Text>
+              </View>
+            ) : null}
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView
@@ -88,119 +169,206 @@ export const DashboardScreen = ({ navigation }: any) => {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            colors={[COLORS.primary]}
+            tintColor={COLORS.primary}
           />
         }
       >
-        {/* Availability Toggle */}
-        <AvailabilityToggle />
+        {/* Incoming Urgent Job Requests Banner */}
+        {incomingRequests.length > 0 ? (
+          <View style={{ marginBottom: SPACING.md }}>
+            {incomingRequests.slice(0, 2).map((req) => (
+              <IncomingRequestBanner
+                key={req.id}
+                request={req}
+                onAccept={acceptBooking}
+                onDecline={declineBooking}
+                onView={(id) => navigation.navigate("JobDetail", { bookingId: id })}
+              />
+            ))}
+          </View>
+        ) : null}
 
-        {/* Incoming Urgent Job Offer Banner */}
-        {latestOffer && (
-          <IncomingRequestBanner
-            request={latestOffer}
-            onAccept={acceptBooking}
-            onDecline={declineBooking}
-            onView={(id) => navigation.navigate("JobDetail", { bookingId: id })}
-          />
-        )}
-
-        {/* Today's Key Metrics */}
-        <View style={styles.statsGrid}>
-          <StatCard
-            title="Today's Earnings"
-            value={`₹${todayEarnings}`}
-            subtitle="Guaranteed payout"
-            icon={<Ionicons name="wallet-outline" size={20} color={COLORS.primary} />}
-            iconBg={COLORS.primaryLight}
-          />
-          <StatCard
-            title="Jobs Done"
-            value={completedJobs.length}
-            subtitle="All time verified"
-            icon={<Ionicons name="checkmark-done" size={20} color={COLORS.success} />}
-            iconBg={COLORS.successLight}
-          />
-        </View>
-
-        <View style={[styles.statsGrid, { marginTop: SPACING.sm }]}>
-          <StatCard
-            title="Active / Pending"
-            value={activeJobs.length + newRequests.length}
-            subtitle={activeJobs.length > 0 ? "1 in progress" : "Ready for jobs"}
-            icon={<Ionicons name="briefcase-outline" size={20} color={COLORS.info} />}
-            iconBg={COLORS.infoLight}
-          />
-          <StatCard
-            title="Customer Rating"
-            value={`★ ${Number(partnerDoc?.rating || 4.9).toFixed(1)}`}
-            subtitle={`${partnerDoc?.ratingCount || 18} verified reviews`}
-            icon={<Ionicons name="star" size={20} color="#F59E0B" />}
-            iconBg="#FEF3C7"
-          />
-        </View>
-
-        {/* Ongoing Active Job Hero */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Current Ongoing Job</Text>
-          {activeJobs.length > 1 && (
-            <TouchableOpacity onPress={() => navigation.navigate("Jobs")}>
-              <Text style={styles.sectionLink}>View All ({activeJobs.length})</Text>
+        {/* Earnings Overview Card */}
+        <View style={styles.earningsCard}>
+          <View style={styles.earningsTopRow}>
+            <View>
+              <Text style={styles.earningsCaption}>WALLET BALANCE</Text>
+              <Text style={styles.walletHeroValue}>₹{Math.round(walletBalance)}</Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => navigation.navigate("Earnings")}
+              style={styles.walletPillBtn}
+            >
+              <Text style={styles.walletPillBtnText}>Open Wallet</Text>
+              <Ionicons name="arrow-forward" size={13} color="#FFFFFF" />
             </TouchableOpacity>
-          )}
+          </View>
+
+          <View style={styles.earningsGrid}>
+            <View style={styles.earningMetric}>
+              <Text style={styles.metricLabel}>Today</Text>
+              <Text style={styles.metricVal}>₹{Math.round(displayToday)}</Text>
+            </View>
+            <View style={styles.metricDivider} />
+            <View style={styles.earningMetric}>
+              <Text style={styles.metricLabel}>This Month</Text>
+              <Text style={styles.metricVal}>₹{Math.round(displayMonth)}</Text>
+            </View>
+            <View style={styles.metricDivider} />
+            <View style={styles.earningMetric}>
+              <Text style={styles.metricLabel}>Completed</Text>
+              <Text style={styles.metricVal}>{completedCount}</Text>
+            </View>
+            <View style={styles.metricDivider} />
+            <View style={styles.earningMetric}>
+              <Text style={styles.metricLabel}>Pending Dues</Text>
+              <Text
+                style={[
+                  styles.metricVal,
+                  pendingDues > 0 && { color: "#FCA5A5" },
+                ]}
+              >
+                ₹{Math.round(pendingDues)}
+              </Text>
+            </View>
+          </View>
         </View>
 
-        {currentOngoingJob ? (
+        {/* Booking Counts Strip */}
+        <Text style={styles.sectionTitle}>Booking Overview</Text>
+        <View style={styles.countsGrid}>
+          {[
+            {
+              label: "New",
+              count: incomingRequests.length,
+              tab: "Requests",
+              color: COLORS.warningDark,
+              bg: COLORS.warningLight,
+            },
+            {
+              label: "Upcoming",
+              count: upcomingJobs.length,
+              tab: "Upcoming",
+              color: COLORS.primaryDark,
+              bg: COLORS.primaryLight,
+            },
+            {
+              label: "Active",
+              count: activeJobs.length,
+              tab: "Active",
+              color: COLORS.info,
+              bg: COLORS.infoLight,
+            },
+            {
+              label: "Paused",
+              count: pausedJobs.length,
+              tab: "Paused",
+              color: "#7C3AED",
+              bg: "#F5F3FF",
+            },
+            {
+              label: "Done",
+              count: completedJobs.length,
+              tab: "History",
+              color: COLORS.successDark,
+              bg: COLORS.successLight,
+            },
+          ].map((tile) => (
+            <TouchableOpacity
+              key={tile.label}
+              onPress={() => navigation.navigate("Jobs", { initialTab: tile.tab })}
+              activeOpacity={0.75}
+              style={styles.countTile}
+            >
+              <View style={[styles.countCircle, { backgroundColor: tile.bg }]}>
+                <Text style={[styles.countNumber, { color: tile.color }]}>
+                  {tile.count}
+                </Text>
+              </View>
+              <Text style={styles.countLabel} numberOfLines={1}>
+                {tile.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {/* Quick Actions */}
+        <Text style={styles.sectionTitle}>Quick Actions</Text>
+        <View style={styles.quickRow}>
+          {[
+            {
+              label: "My Jobs",
+              icon: "briefcase-outline",
+              onPress: () => navigation.navigate("Jobs"),
+            },
+            {
+              label: "Wallet",
+              icon: "wallet-outline",
+              onPress: () => navigation.navigate("Earnings"),
+            },
+            {
+              label: "Settle Dues",
+              icon: "cash-outline",
+              onPress: () => navigation.navigate("CashSettlement"),
+            },
+            {
+              label: "Support",
+              icon: "headset-outline",
+              onPress: () => navigation.navigate("PartnerSupport"),
+            },
+          ].map((qa) => (
+            <TouchableOpacity
+              key={qa.label}
+              onPress={qa.onPress}
+              activeOpacity={0.75}
+              style={styles.quickPill}
+            >
+              <View style={styles.quickIconCircle}>
+                <Ionicons name={qa.icon as any} size={18} color={COLORS.primary} />
+              </View>
+              <Text style={styles.quickPillLabel} numberOfLines={1}>
+                {qa.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {/* Priority / Current Job */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>
+            {activeJobs.length > 0
+              ? "In Progress Now"
+              : pausedJobs.length > 0
+                ? "Paused Job Awaiting Resume"
+                : "Next Upcoming Job"}
+          </Text>
+          <TouchableOpacity onPress={() => navigation.navigate("Jobs")}>
+            <Text style={styles.sectionLink}>View All</Text>
+          </TouchableOpacity>
+        </View>
+
+        {currentJob ? (
           <BookingCard
-            booking={currentOngoingJob}
+            booking={currentJob}
             onPress={() =>
-              navigation.navigate("JobDetail", { bookingId: currentOngoingJob.id })
+              navigation.navigate("JobDetail", { bookingId: currentJob.id })
             }
           />
         ) : (
-          <EmptyState
-            icon={isOnline ? "briefcase-outline" : "moon-outline"}
-            title={isOnline ? "Waiting for Next Booking" : "You Are Currently Offline"}
-            subtitle={
-              isOnline
-                ? "You are online and eligible for instant dispatch. New doorstep requests near your area will alert here automatically."
-                : "Toggle your switch to Online above whenever you're ready to start receiving repair jobs."
-            }
-          />
+          <View style={styles.emptyJobCard}>
+            <Ionicons name="checkmark-done-circle-outline" size={32} color={COLORS.primarySoft} />
+            <Text style={styles.emptyJobTitle}>
+              {isOnline ? "You're Online & Ready" : "You're Currently Offline"}
+            </Text>
+            <Text style={styles.emptyJobText}>
+              {isOnline
+                ? "Stay nearby your service area to receive matched customer jobs."
+                : "Switch duty status Online above when ready to accept repairs."}
+            </Text>
+          </View>
         )}
-
-        {/* Quick Action Cards */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Quick Management</Text>
-        </View>
-
-        <View style={styles.quickGrid}>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => navigation.navigate("Jobs")}
-            style={styles.quickCard}
-          >
-            <View style={[styles.quickIcon, { backgroundColor: "#EFF6FF" }]}>
-              <Ionicons name="list" size={22} color={COLORS.info} />
-            </View>
-            <Text style={styles.quickTitle}>All Bookings</Text>
-            <Text style={styles.quickSubtitle}>View job queue & history</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => navigation.navigate("Earnings")}
-            style={styles.quickCard}
-          >
-            <View style={[styles.quickIcon, { backgroundColor: COLORS.primaryLight }]}>
-              <Ionicons name="cash-outline" size={22} color={COLORS.primary} />
-            </View>
-            <Text style={styles.quickTitle}>Wallet & Payouts</Text>
-            <Text style={styles.quickSubtitle}>Balance & bank transfer</Text>
-          </TouchableOpacity>
-        </View>
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 };
 
@@ -209,67 +377,63 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
-  appBar: {
+  topBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.md,
-    paddingBottom: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
     backgroundColor: COLORS.card,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
   },
-  partnerInfo: {
-    flexDirection: "row",
-    alignItems: "center",
-    flex: 1,
-  },
-  avatarCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: COLORS.primaryLight,
-    borderWidth: 1.5,
-    borderColor: COLORS.primary,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: SPACING.sm,
-    overflow: "hidden",
-  },
-  avatarImg: {
-    width: "100%",
-    height: "100%",
-  },
-  partnerText: {
-    flex: 1,
-  },
-  greeting: {
-    ...TYPOGRAPHY.h3,
-    fontSize: 16,
-    color: COLORS.text,
-  },
-  badgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 1,
-  },
-  activeDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: COLORS.success,
-    marginRight: 4,
-  },
-  subCategory: {
+  dateText: {
     ...TYPOGRAPHY.small,
     fontSize: 11,
     color: COLORS.textSecondary,
     fontWeight: "600",
   },
+  greeting: {
+    ...TYPOGRAPHY.h2,
+    fontSize: 18,
+    color: COLORS.text,
+    marginTop: 1,
+  },
+  statusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 3,
+  },
+  kycPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: COLORS.successLight,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADIUS.full,
+  },
+  kycPillText: {
+    ...TYPOGRAPHY.small,
+    fontSize: 10,
+    fontWeight: "700",
+    color: COLORS.successDark,
+  },
+  cityLabel: {
+    ...TYPOGRAPHY.small,
+    fontSize: 11,
+    color: COLORS.textSecondary,
+    fontWeight: "600",
+  },
+  rightControls: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
   iconBtn: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
     borderRadius: RADIUS.md,
     backgroundColor: COLORS.backgroundSecondary,
     alignItems: "center",
@@ -278,72 +442,197 @@ const styles = StyleSheet.create({
   },
   notifBadge: {
     position: "absolute",
-    top: 8,
-    right: 8,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    top: 3,
+    right: 3,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
     backgroundColor: COLORS.danger,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 3,
+  },
+  notifBadgeText: {
+    color: "#FFFFFF",
+    fontSize: 9,
+    fontWeight: "800",
   },
   scrollContent: {
-    padding: SPACING.lg,
+    padding: SPACING.md,
     paddingBottom: SPACING.xxxl,
   },
-  statsGrid: {
+  earningsCard: {
+    backgroundColor: COLORS.primaryDark,
+    borderRadius: RADIUS.xl,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
+    shadowColor: COLORS.primaryDark,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  earningsTopRow: {
     flexDirection: "row",
-    gap: SPACING.sm,
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: SPACING.md,
+  },
+  earningsCaption: {
+    ...TYPOGRAPHY.small,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1,
+    color: COLORS.primaryLight,
+  },
+  walletHeroValue: {
+    ...TYPOGRAPHY.h1,
+    fontSize: 28,
+    color: "#FFFFFF",
+    marginTop: 2,
+  },
+  walletPillBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+    borderColor: COLORS.primarySoft,
+  },
+  walletPillBtnText: {
+    ...TYPOGRAPHY.small,
+    fontWeight: "700",
+    color: "#FFFFFF",
+  },
+  earningsGrid: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(255,255,255,0.1)",
+    borderRadius: RADIUS.lg,
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.xs,
+  },
+  earningMetric: {
+    flex: 1,
+    alignItems: "center",
+  },
+  metricDivider: {
+    width: 1,
+    height: 24,
+    backgroundColor: "rgba(255,255,255,0.18)",
+  },
+  metricLabel: {
+    ...TYPOGRAPHY.small,
+    fontSize: 10,
+    color: COLORS.primaryLight,
+  },
+  metricVal: {
+    ...TYPOGRAPHY.bodyBold,
+    fontSize: 14,
+    color: "#FFFFFF",
+    marginTop: 2,
   },
   sectionHeader: {
     flexDirection: "row",
-    alignItems: "center",
     justifyContent: "space-between",
-    marginTop: SPACING.xl,
-    marginBottom: SPACING.sm,
+    alignItems: "center",
+    marginTop: SPACING.sm,
   },
   sectionTitle: {
     ...TYPOGRAPHY.h3,
-    fontSize: 16,
+    fontSize: 15,
     color: COLORS.text,
+    marginBottom: SPACING.sm,
+    marginTop: SPACING.xs,
   },
   sectionLink: {
     ...TYPOGRAPHY.small,
     color: COLORS.primary,
     fontWeight: "700",
   },
-  quickGrid: {
+  countsGrid: {
     flexDirection: "row",
-    gap: SPACING.md,
+    gap: 6,
+    marginBottom: SPACING.md,
   },
-  quickCard: {
+  countTile: {
     flex: 1,
     backgroundColor: COLORS.card,
     borderRadius: RADIUS.lg,
-    padding: SPACING.md,
+    paddingVertical: SPACING.sm,
+    alignItems: "center",
     borderWidth: 1,
     borderColor: COLORS.border,
-    shadowColor: COLORS.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
   },
-  quickIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: RADIUS.md,
+  countCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: SPACING.sm,
+    marginBottom: 4,
   },
-  quickTitle: {
+  countNumber: {
     ...TYPOGRAPHY.bodyBold,
-    color: COLORS.text,
-    fontSize: 14,
+    fontSize: 15,
+    fontWeight: "800",
   },
-  quickSubtitle: {
+  countLabel: {
+    ...TYPOGRAPHY.small,
+    fontSize: 10,
+    fontWeight: "700",
+    color: COLORS.textSecondary,
+  },
+  quickRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: SPACING.md,
+  },
+  quickPill: {
+    flex: 1,
+    backgroundColor: COLORS.card,
+    borderRadius: RADIUS.lg,
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: 4,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  quickIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  quickPillLabel: {
     ...TYPOGRAPHY.small,
     fontSize: 11,
+    fontWeight: "700",
+    color: COLORS.text,
+  },
+  emptyJobCard: {
+    backgroundColor: COLORS.card,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.lg,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  emptyJobTitle: {
+    ...TYPOGRAPHY.bodyBold,
+    color: COLORS.text,
+    marginTop: 6,
+  },
+  emptyJobText: {
+    ...TYPOGRAPHY.caption,
     color: COLORS.textSecondary,
+    textAlign: "center",
     marginTop: 2,
   },
 });

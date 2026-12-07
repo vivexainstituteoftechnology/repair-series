@@ -1,76 +1,139 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
+  TextInput,
   StyleSheet,
   FlatList,
-  TextInput,
   TouchableOpacity,
+  ScrollView,
   RefreshControl,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useBookings } from "../../context/BookingContext";
-import { useAuth } from "../../context/AuthContext";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
-import { Header } from "../../components/common/Header";
 import { BookingCard } from "../../components/booking/BookingCard";
 import { EmptyState } from "../../components/common/EmptyState";
+import { Header } from "../../components/common/Header";
+import { BookingDoc } from "../../types/booking";
 
-type TabType = "active" | "requests" | "upcoming" | "history";
+type JobsTab = "Active" | "Requests" | "Upcoming" | "Paused" | "History" | "Cancelled";
 
-export const JobsScreen = ({ navigation }: any) => {
+const TABS: Array<{ key: JobsTab; label: string }> = [
+  { key: "Active", label: "Active" },
+  { key: "Requests", label: "New" },
+  { key: "Upcoming", label: "Upcoming" },
+  { key: "Paused", label: "Paused" },
+  { key: "History", label: "Completed" },
+  { key: "Cancelled", label: "Cancelled" },
+];
+
+export const JobsScreen = ({ navigation, route }: any) => {
   const {
     activeJobs,
-    newRequests,
+    incomingRequests,
     upcomingJobs,
+    pausedJobs,
     completedJobs,
+    cancelledJobs,
     acceptBooking,
     declineBooking,
-    isLoading,
+    refreshBookings,
   } = useBookings();
-  const { isOnline } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<TabType>(
-    newRequests.length > 0 ? "requests" : "active",
+  const [selectedTab, setSelectedTab] = useState<JobsTab>(
+    route?.params?.initialTab || (incomingRequests.length > 0 ? "Requests" : "Active"),
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
 
-  const getTabList = () => {
-    switch (activeTab) {
-      case "requests":
-        return newRequests;
-      case "upcoming":
+  useEffect(() => {
+    if (route?.params?.initialTab) {
+      setSelectedTab(route.params.initialTab);
+    }
+  }, [route?.params?.initialTab]);
+
+  const countsByTab: Record<JobsTab, number> = {
+    Active: activeJobs.length,
+    Requests: incomingRequests.length,
+    Upcoming: upcomingJobs.length,
+    Paused: pausedJobs.length,
+    History: completedJobs.length,
+    Cancelled: cancelledJobs.length,
+  };
+
+  const rawList = useMemo(() => {
+    switch (selectedTab) {
+      case "Requests":
+        return incomingRequests;
+      case "Upcoming":
         return upcomingJobs;
-      case "history":
+      case "Paused":
+        return pausedJobs;
+      case "History":
         return completedJobs;
-      case "active":
+      case "Cancelled":
+        return cancelledJobs;
+      case "Active":
       default:
         return activeJobs;
     }
-  };
+  }, [
+    selectedTab,
+    activeJobs,
+    incomingRequests,
+    upcomingJobs,
+    pausedJobs,
+    completedJobs,
+    cancelledJobs,
+  ]);
 
-  const currentList = getTabList().filter((b) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    return (
-      (b.serviceName && b.serviceName.toLowerCase().includes(q)) ||
-      (b.customerName && b.customerName.toLowerCase().includes(q)) ||
-      (b.id && b.id.toLowerCase().includes(q)) ||
-      (b.address?.city && b.address.city.toLowerCase().includes(q))
-    );
-  });
+  const filteredList = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return rawList;
+    return rawList.filter((b) => {
+      const target = [
+        b.bookingCode,
+        b.id,
+        b.serviceName,
+        b.customerName,
+        b.address?.city,
+        b.address?.line1,
+        b.customerAddress,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return target.includes(q);
+    });
+  }, [rawList, searchQuery]);
 
-  const onRefresh = () => {
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 600);
-  };
+    await refreshBookings();
+    setRefreshing(false);
+  }, [refreshBookings]);
+
+  const renderItem = useCallback(
+    ({ item }: { item: BookingDoc }) => (
+      <BookingCard
+        booking={item}
+        onPress={() => navigation.navigate("JobDetail", { bookingId: item.id })}
+        onAccept={selectedTab === "Requests" ? () => void acceptBooking(item.id) : undefined}
+        onDecline={selectedTab === "Requests" ? () => void declineBooking(item.id) : undefined}
+      />
+    ),
+    [navigation, selectedTab, acceptBooking, declineBooking],
+  );
 
   return (
     <View style={styles.container}>
-      <Header title="My Bookings & Jobs" subtitle="Manage Doorstep Assignments" />
+      <Header
+        title="My Jobs"
+        subtitle="Manage requests, ongoing work, paused visits & history"
+      />
 
-      {/* Search Input Bar */}
+      {/* Search Bar */}
       <View style={styles.searchContainer}>
         <Ionicons
           name="search-outline"
@@ -79,124 +142,70 @@ export const JobsScreen = ({ navigation }: any) => {
           style={styles.searchIcon}
         />
         <TextInput
-          style={styles.searchInput}
-          placeholder="Search by customer, service or ID..."
-          placeholderTextColor={COLORS.textMuted}
           value={searchQuery}
           onChangeText={setSearchQuery}
+          placeholder="Search booking #, service, customer, area..."
+          placeholderTextColor={COLORS.textTertiary}
+          style={styles.searchInput}
         />
-        {searchQuery.length > 0 && (
+        {searchQuery ? (
           <TouchableOpacity onPress={() => setSearchQuery("")}>
-            <Ionicons name="close-circle" size={18} color={COLORS.textMuted} />
+            <Ionicons name="close-circle" size={18} color={COLORS.textTertiary} />
           </TouchableOpacity>
-        )}
+        ) : null}
       </View>
 
-      {/* Segmented Filter Tabs */}
-      <View style={styles.tabsContainer}>
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => setActiveTab("active")}
-          style={[styles.tab, activeTab === "active" && styles.tabActive]}
+      {/* Filter Pills */}
+      <View style={styles.tabsWrapper}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabsContainer}
         >
-          <Text
-            style={[styles.tabText, activeTab === "active" && styles.tabTextActive]}
-          >
-            Active ({activeJobs.length})
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => setActiveTab("requests")}
-          style={[styles.tab, activeTab === "requests" && styles.tabActive]}
-        >
-          <Text
-            style={[
-              styles.tabText,
-              activeTab === "requests" && styles.tabTextActive,
-            ]}
-          >
-            Requests ({newRequests.length})
-          </Text>
-          {newRequests.length > 0 && <View style={styles.tabBadgeDot} />}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => setActiveTab("upcoming")}
-          style={[styles.tab, activeTab === "upcoming" && styles.tabActive]}
-        >
-          <Text
-            style={[styles.tabText, activeTab === "upcoming" && styles.tabTextActive]}
-          >
-            Upcoming ({upcomingJobs.length})
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => setActiveTab("history")}
-          style={[styles.tab, activeTab === "history" && styles.tabActive]}
-        >
-          <Text
-            style={[styles.tabText, activeTab === "history" && styles.tabTextActive]}
-          >
-            History ({completedJobs.length})
-          </Text>
-        </TouchableOpacity>
+          {TABS.map((t) => {
+            const active = selectedTab === t.key;
+            const cnt = countsByTab[t.key];
+            return (
+              <TouchableOpacity
+                key={t.key}
+                onPress={() => setSelectedTab(t.key)}
+                style={[styles.tab, active && styles.tabActive]}
+              >
+                <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                  {t.label}
+                  {cnt > 0 ? ` (${cnt})` : ""}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
-      {/* Bookings List */}
+      {/* Virtualized Jobs List */}
       <FlatList
-        data={currentList}
+        data={filteredList}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <BookingCard
-            booking={item}
-            onPress={() =>
-              navigation.navigate("JobDetail", { bookingId: item.id })
-            }
-            onAccept={() => acceptBooking(item.id)}
-            onDecline={() => declineBooking(item.id)}
-          />
-        )}
+        renderItem={renderItem}
         contentContainerStyle={styles.listContent}
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        removeClippedSubviews
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            colors={[COLORS.primary]}
+            tintColor={COLORS.primary}
           />
         }
         ListEmptyComponent={
           <EmptyState
-            icon={
-              activeTab === "requests"
-                ? "notifications-off-outline"
-                : activeTab === "active"
-                  ? "briefcase-outline"
-                  : activeTab === "upcoming"
-                    ? "calendar-outline"
-                    : "checkmark-done-circle-outline"
-            }
-            title={
-              activeTab === "requests"
-                ? "No New Booking Requests"
-                : activeTab === "active"
-                  ? "No Active Jobs Right Now"
-                  : activeTab === "upcoming"
-                    ? "No Upcoming Scheduled Bookings"
-                    : "No Completed Jobs Yet"
-            }
+            icon="briefcase-outline"
+            title={`No ${TABS.find((x) => x.key === selectedTab)?.label || ""} Bookings`}
             subtitle={
-              activeTab === "requests"
-                ? isOnline
-                  ? "You're online. When a customer nearby books your service, the offer will appear here."
-                  : "Turn your availability Online on the dashboard to receive new job alerts."
-                : activeTab === "active"
-                  ? "You don't have any ongoing repair jobs in progress."
-                  : "Bookings scheduled for future dates will be listed here."
+              selectedTab === "Requests"
+                ? "Stay Online from Dashboard to receive instant job requests in your category."
+                : "Bookings in this stage will appear here automatically."
             }
           />
         }
@@ -214,8 +223,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: COLORS.card,
-    marginHorizontal: SPACING.lg,
-    marginTop: SPACING.md,
+    marginHorizontal: SPACING.md,
+    marginTop: SPACING.sm,
     paddingHorizontal: SPACING.md,
     borderRadius: RADIUS.md,
     borderWidth: 1,
@@ -226,47 +235,41 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    paddingVertical: 10,
-    fontSize: 14,
+    paddingVertical: 9,
+    fontSize: 13,
     color: COLORS.text,
   },
+  tabsWrapper: {
+    paddingVertical: SPACING.sm,
+  },
   tabsContainer: {
-    flexDirection: "row",
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.md,
-    gap: SPACING.xs,
+    paddingHorizontal: SPACING.md,
+    gap: 8,
   },
   tab: {
-    flex: 1,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
     borderRadius: RADIUS.full,
     backgroundColor: COLORS.backgroundSecondary,
-    alignItems: "center",
-    justifyContent: "center",
-    flexDirection: "row",
-    position: "relative",
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
   tabActive: {
     backgroundColor: COLORS.primary,
+    borderColor: COLORS.primaryDark,
   },
   tabText: {
     ...TYPOGRAPHY.small,
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.textSecondary,
     fontWeight: "700",
   },
   tabTextActive: {
-    color: COLORS.textInverse,
-  },
-  tabBadgeDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: "#FBBF24",
-    marginLeft: 4,
+    color: "#FFFFFF",
   },
   listContent: {
-    paddingHorizontal: SPACING.lg,
+    paddingHorizontal: SPACING.md,
     paddingBottom: SPACING.xxxl,
+    flexGrow: 1,
   },
 });

@@ -10,11 +10,13 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 
-export const AvailabilityToggle: React.FC = () => {
-  const { isOnline, toggleOnlineStatus, verificationStatus } = useAuth();
+export const AvailabilityToggle: React.FC<{
+  compact?: boolean;
+}> = ({ compact = false }) => {
+  const { isOnline, isOperational, toggleOnlineStatus } = useAuth();
   const [switching, setSwitching] = useState(false);
 
-  const isApproved = verificationStatus === "active";
+  const isApproved = isOperational;
 
   const handleToggle = async () => {
     if (!isApproved || switching) return;
@@ -25,6 +27,30 @@ export const AvailabilityToggle: React.FC = () => {
       setSwitching(false);
     }
   };
+
+  if (compact) {
+    return (
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={handleToggle}
+        disabled={!isApproved || switching}
+        style={[
+          styles.compactPill,
+          isOnline ? styles.onlineContainer : styles.offlineContainer,
+        ]}
+      >
+        <View
+          style={[
+            styles.dot,
+            isOnline ? styles.onlineDot : styles.offlineDot,
+          ]}
+        />
+        <Text style={styles.compactText}>
+          {switching ? "..." : isOnline ? "Online" : "Offline"}
+        </Text>
+      </TouchableOpacity>
+    );
+  }
 
   return (
     <TouchableOpacity
@@ -127,5 +153,19 @@ const styles = StyleSheet.create({
   },
   switchWrapper: {
     paddingLeft: SPACING.xs,
+  },
+  compactPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+  },
+  compactText: {
+    ...TYPOGRAPHY.small,
+    fontSize: 12,
+    fontWeight: "800",
+    color: COLORS.text,
   },
 });

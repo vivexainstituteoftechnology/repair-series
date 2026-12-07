@@ -31,16 +31,42 @@ export function resolvePartnerIdFromBooking(booking: Record<string, unknown>): s
   ).trim();
 }
 
-export function computePaymentWalletAmounts(booking: Record<string, unknown>): {
+export function computePaymentWalletAmounts(
+  booking: Record<string, unknown>,
+  settings?: {
+    settingsGeneral?: Record<string, unknown>;
+    settingsInvoice?: Record<string, unknown>;
+  },
+): {
   partnerEarningPaise: number;
   companySharePaise: number;
   customerTotalPaise: number;
+  serviceEarningPaise: number;
+  spareEarningPaise: number;
+  serviceCommissionPaise: number;
+  spareCommissionPaise: number;
 } {
-  const finance = financeFromBooking({ booking });
+  const finance = financeFromBooking({
+    booking,
+    settingsGeneral: settings?.settingsGeneral,
+    settingsInvoice: settings?.settingsInvoice,
+  });
   const partnerEarningPaise = rupeesToPaise(finance.technicianFinalEarning);
   const customerTotalPaise = rupeesToPaise(bookingPayableAmount(booking));
   const companySharePaise = Math.max(0, customerTotalPaise - partnerEarningPaise);
-  return { partnerEarningPaise, companySharePaise, customerTotalPaise };
+  return {
+    partnerEarningPaise,
+    companySharePaise,
+    customerTotalPaise,
+    serviceEarningPaise: rupeesToPaise(finance.technicianServiceEarning),
+    spareEarningPaise: rupeesToPaise(
+      finance.technicianSpareEarning + finance.technicianAddonEarning,
+    ),
+    serviceCommissionPaise: rupeesToPaise(finance.platformFeeAmount),
+    spareCommissionPaise: rupeesToPaise(
+      finance.sparePartFeeAmount + finance.addonFeeAmount,
+    ),
+  };
 }
 
 function ledgerRef(db: Firestore, idempotencyKey: string) {
@@ -63,6 +89,8 @@ export type WalletPostInput = {
   method: "ONLINE" | "CASH";
   paymentEventKey: string;
   booking: Record<string, unknown>;
+  settingsGeneral?: Record<string, unknown>;
+  settingsInvoice?: Record<string, unknown>;
 };
 
 type PlannedEntry = {
@@ -120,6 +148,8 @@ type SettlementWrite = {
 export type PartnerWalletPlan = {
   partnerId: string;
   bookingId: string;
+  bookingCode: string;
+  serviceName: string;
   paymentEventKey: string;
   method: "ONLINE" | "CASH";
   summaryRef: DocumentReference;
@@ -127,6 +157,12 @@ export type PartnerWalletPlan = {
   ledgerWrites: LedgerWrite[];
   balancePaiseAfter: number;
   settlementWrite: SettlementWrite | null;
+  breakdownMeta: {
+    serviceEarningPaise: number;
+    spareEarningPaise: number;
+    serviceCommissionPaise: number;
+    spareCommissionPaise: number;
+  };
 };
 
 /**
@@ -141,8 +177,18 @@ export async function readPartnerWalletPlan(
   const partnerId = String(input.partnerId || "").trim();
   if (!partnerId) return null;
 
-  const { partnerEarningPaise, companySharePaise, customerTotalPaise } =
-    computePaymentWalletAmounts(input.booking);
+  const {
+    partnerEarningPaise,
+    companySharePaise,
+    customerTotalPaise,
+    serviceEarningPaise,
+    spareEarningPaise,
+    serviceCommissionPaise,
+    spareCommissionPaise,
+  } = computePaymentWalletAmounts(input.booking, {
+    settingsGeneral: input.settingsGeneral,
+    settingsInvoice: input.settingsInvoice,
+  });
   const planned = planWalletEntries(input.method, partnerEarningPaise, companySharePaise);
 
   const summaryRef = walletSummaryRef(db, partnerId);
@@ -219,6 +265,8 @@ export async function readPartnerWalletPlan(
   return {
     partnerId,
     bookingId: input.bookingId,
+    bookingCode: String(input.booking.bookingCode || input.bookingId.slice(0, 8)).trim(),
+    serviceName: String(input.booking.serviceName || "Service Booking").trim(),
     paymentEventKey: input.paymentEventKey,
     method: input.method,
     summaryRef,
@@ -226,6 +274,12 @@ export async function readPartnerWalletPlan(
     ledgerWrites,
     balancePaiseAfter: balancePaise,
     settlementWrite,
+    breakdownMeta: {
+      serviceEarningPaise,
+      spareEarningPaise,
+      serviceCommissionPaise,
+      spareCommissionPaise,
+    },
   };
 }
 
@@ -244,13 +298,24 @@ export function commitPartnerWalletPlan(
     const signed =
       entry.direction === "CREDIT" ? entry.amountPaise : -entry.amountPaise;
     running = opening + signed;
+    const label =
+      entry.type === "PARTNER_EARNING"
+        ? `Online Booking Earning · ${plan.serviceName}`
+        : `Cash Commission Deduction · ${plan.serviceName}`;
     tx.set(ledgerRef(db, idempotencyKey), {
       transactionId: idempotencyKey,
       partnerId: plan.partnerId,
       bookingId: plan.bookingId,
+      bookingCode: plan.bookingCode,
+      serviceName: plan.serviceName,
+      label,
       type: entry.type,
       direction: entry.direction,
       amountPaise: entry.amountPaise,
+      serviceEarningPaise: plan.breakdownMeta.serviceEarningPaise,
+      spareEarningPaise: plan.breakdownMeta.spareEarningPaise,
+      serviceCommissionPaise: plan.breakdownMeta.serviceCommissionPaise,
+      spareCommissionPaise: plan.breakdownMeta.spareCommissionPaise,
       balanceImpact: signed,
       openingBalancePaise: opening,
       closingBalancePaise: running,

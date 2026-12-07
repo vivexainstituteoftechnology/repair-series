@@ -1,5 +1,8 @@
 import React, { useState } from "react";
-import { NavigationContainer } from "@react-navigation/native";
+import {
+  NavigationContainer,
+  createNavigationContainerRef,
+} from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -17,9 +20,16 @@ import { PartnerSupportScreen } from "../screens/profile/PartnerSupportScreen";
 import { PartnerChatScreen } from "../screens/chat/PartnerChatScreen";
 
 const Stack = createNativeStackNavigator();
+export const navigationRef = createNavigationContainerRef<any>();
+
+export function navigateFromNotification(screen: string, params?: Record<string, any>) {
+  if (navigationRef.isReady()) {
+    navigationRef.navigate(screen, params);
+  }
+}
 
 export const RootNavigator = () => {
-  const { partnerDoc, isLoading, verificationStatus } = useAuth();
+  const { user, partnerDoc, isLoading, isOperational } = useAuth();
   const [splashDone, setSplashDone] = useState(false);
 
   if (!splashDone) {
@@ -31,16 +41,14 @@ export const RootNavigator = () => {
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
-        {!partnerDoc ? (
-          // Unauthenticated / Auth Flow
+        {!user || !partnerDoc ? (
           <>
             <Stack.Screen name="Login" component={LoginScreen} />
             <Stack.Screen name="Register" component={PartnerRegisterScreen} />
           </>
-        ) : verificationStatus !== "active" && verificationStatus !== "approved" ? (
-          // Partner registered but awaiting admin verification
+        ) : !isOperational ? (
           <>
             <Stack.Screen
               name="PendingApproval"
@@ -53,7 +61,6 @@ export const RootNavigator = () => {
             />
           </>
         ) : (
-          // Active Partner Authenticated Main App
           <>
             <Stack.Screen name="MainTabs" component={MainTabNavigator} />
             <Stack.Screen

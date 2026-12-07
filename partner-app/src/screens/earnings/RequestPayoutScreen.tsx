@@ -21,7 +21,10 @@ export const RequestPayoutScreen = ({ navigation }: any) => {
   const { wallet, requestPayout } = useWallet();
   const { partnerDoc } = useAuth();
 
-  const balance = wallet.balanceRupees || wallet.balancePaise / 100 || 0;
+  const balance =
+    wallet.withdrawableRupees ??
+    wallet.balanceRupees ??
+    (wallet.balancePaise || 0) / 100;
   const [amount, setAmount] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

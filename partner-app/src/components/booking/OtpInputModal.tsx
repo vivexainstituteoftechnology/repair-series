@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Modal,
   View,
@@ -17,6 +17,8 @@ interface OtpInputModalProps {
   visible: boolean;
   onClose: () => void;
   onSubmit: (otp: string) => Promise<void>;
+  onResendOtp?: () => Promise<{ ok: boolean; cooldownSeconds?: number; error?: string }>;
+  sendingOtp?: boolean;
   loading?: boolean;
   serviceTitle?: string;
   errorMessage?: string | null;
@@ -26,27 +28,66 @@ export const OtpInputModal: React.FC<OtpInputModalProps> = ({
   visible,
   onClose,
   onSubmit,
+  onResendOtp,
+  sendingOtp = false,
   loading = false,
   serviceTitle = "Service",
   errorMessage,
 }) => {
   const [otp, setOtp] = useState("");
+  const [cooldown, setCooldown] = useState(30);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [resendInfo, setResendInfo] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!visible) {
+      setOtp("");
+      setLocalError(null);
+      setResendInfo(null);
+      return;
+    }
+    setCooldown(30);
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible || cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [visible, cooldown]);
 
   const handleVerify = () => {
-    if (otp.length < 4) return;
-    onSubmit(otp);
+    if (otp.length !== 4 || loading) return;
+    setLocalError(null);
+    void onSubmit(otp);
+  };
+
+  const handleResend = async () => {
+    if (!onResendOtp || cooldown > 0 || sendingOtp || loading) return;
+    setLocalError(null);
+    setResendInfo(null);
+    const res = await onResendOtp();
+    if (res.ok) {
+      setCooldown(res.cooldownSeconds || 30);
+      setResendInfo("Fresh OTP sent to the customer's app & notification.");
+      setOtp("");
+    } else if (res.error) {
+      setLocalError(res.error);
+    }
   };
 
   const handleClose = () => {
+    if (loading) return;
     setOtp("");
     onClose();
   };
+
+  const displayError = localError || errorMessage;
 
   return (
     <Modal
       visible={visible}
       transparent
-      animationType="fade"
+      animationType="slide"
       onRequestClose={handleClose}
     >
       <KeyboardAvoidingView
@@ -54,7 +95,7 @@ export const OtpInputModal: React.FC<OtpInputModalProps> = ({
         style={styles.overlay}
       >
         <View style={styles.container}>
-          {/* Header */}
+          <View style={styles.handle} />
           <View style={styles.header}>
             <View style={styles.iconCircle}>
               <Ionicons name="key-outline" size={24} color={COLORS.primary} />
@@ -64,17 +105,20 @@ export const OtpInputModal: React.FC<OtpInputModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.title}>Customer Service OTP</Text>
+          <Text style={styles.title}>Enter Customer Start OTP</Text>
           <Text style={styles.subtitle}>
-            Ask the customer for the 4-digit verification OTP shown on their screen for{" "}
+            We notified the customer with a 4-digit start OTP for{" "}
             <Text style={{ fontWeight: "700", color: COLORS.text }}>{serviceTitle}</Text>.
+            Ask them for the code shown in their Booking screen.
           </Text>
 
-          {/* OTP Input Box */}
           <View style={styles.inputContainer}>
             <TextInput
               value={otp}
-              onChangeText={(text) => setOtp(text.replace(/\D/g, "").slice(0, 4))}
+              onChangeText={(text) => {
+                setLocalError(null);
+                setOtp(text.replace(/\D/g, "").slice(0, 4));
+              }}
               keyboardType="number-pad"
               placeholder="••••"
               placeholderTextColor={COLORS.textMuted}
@@ -84,10 +128,17 @@ export const OtpInputModal: React.FC<OtpInputModalProps> = ({
             />
           </View>
 
-          {errorMessage ? (
+          {resendInfo ? (
+            <View style={styles.infoBanner}>
+              <Ionicons name="checkmark-circle" size={16} color={COLORS.successDark} />
+              <Text style={styles.infoText}>{resendInfo}</Text>
+            </View>
+          ) : null}
+
+          {displayError ? (
             <View style={styles.errorBanner}>
               <Ionicons name="alert-circle" size={16} color={COLORS.danger} />
-              <Text style={styles.errorText}>{errorMessage}</Text>
+              <Text style={styles.errorText}>{displayError}</Text>
             </View>
           ) : null}
 
@@ -97,18 +148,40 @@ export const OtpInputModal: React.FC<OtpInputModalProps> = ({
               onPress={handleClose}
               variant="outline"
               size="md"
+              disabled={loading}
               style={{ flex: 1 }}
             />
             <Button
-              title="Verify & Start"
+              title="Verify & Start Job"
               onPress={handleVerify}
               variant="primary"
               size="md"
               loading={loading}
-              disabled={otp.length < 4}
-              style={{ flex: 1.5 }}
+              disabled={otp.length !== 4 || loading}
+              style={{ flex: 1.6 }}
             />
           </View>
+
+          {onResendOtp ? (
+            <TouchableOpacity
+              onPress={handleResend}
+              disabled={cooldown > 0 || sendingOtp || loading}
+              style={styles.resendBtn}
+            >
+              <Text
+                style={[
+                  styles.resendText,
+                  (cooldown > 0 || sendingOtp) && { color: COLORS.textTertiary },
+                ]}
+              >
+                {sendingOtp
+                  ? "Sending OTP..."
+                  : cooldown > 0
+                    ? `Resend OTP in ${cooldown}s`
+                    : "Didn't receive OTP? Resend OTP"}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -118,28 +191,29 @@ export const OtpInputModal: React.FC<OtpInputModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.65)",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: SPACING.lg,
+    backgroundColor: "rgba(15, 23, 42, 0.6)",
+    justifyContent: "flex-end",
   },
   container: {
-    width: "100%",
-    maxWidth: 380,
     backgroundColor: COLORS.card,
-    borderRadius: RADIUS.xl,
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
     padding: SPACING.xl,
-    shadowColor: COLORS.shadowDark,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.2,
-    shadowRadius: 16,
-    elevation: 8,
+    paddingBottom: SPACING.xxl,
+  },
+  handle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: COLORS.border,
+    alignSelf: "center",
+    marginBottom: SPACING.md,
   },
   header: {
     flexDirection: "row",
-    alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: SPACING.md,
+    alignItems: "center",
+    marginBottom: SPACING.sm,
   },
   iconCircle: {
     width: 44,
@@ -151,53 +225,78 @@ const styles = StyleSheet.create({
   },
   closeBtn: {
     padding: 6,
-    borderRadius: 8,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.backgroundSecondary,
   },
   title: {
     ...TYPOGRAPHY.h2,
     color: COLORS.text,
-    marginBottom: 4,
   },
   subtitle: {
     ...TYPOGRAPHY.caption,
     color: COLORS.textSecondary,
+    marginTop: 4,
     lineHeight: 18,
-    marginBottom: SPACING.lg,
   },
   inputContainer: {
+    marginVertical: SPACING.lg,
     alignItems: "center",
-    marginBottom: SPACING.lg,
   },
   textInput: {
-    width: 200,
-    height: 56,
-    borderWidth: 2,
-    borderColor: COLORS.primary,
-    borderRadius: RADIUS.lg,
+    width: "100%",
+    height: 62,
     backgroundColor: COLORS.backgroundSecondary,
-    textAlign: "center",
-    fontSize: 28,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    fontSize: 30,
     fontWeight: "800",
-    letterSpacing: 12,
     color: COLORS.text,
+    textAlign: "center",
+    letterSpacing: 14,
+  },
+  infoBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: COLORS.successLight,
+    padding: SPACING.sm,
+    borderRadius: RADIUS.md,
+    marginBottom: SPACING.md,
+  },
+  infoText: {
+    ...TYPOGRAPHY.small,
+    color: COLORS.successDark,
+    fontWeight: "600",
+    flex: 1,
   },
   errorBanner: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 6,
     backgroundColor: COLORS.dangerLight,
     padding: SPACING.sm,
     borderRadius: RADIUS.md,
     marginBottom: SPACING.md,
-    gap: 6,
   },
   errorText: {
     ...TYPOGRAPHY.small,
     color: COLORS.dangerDark,
-    flex: 1,
     fontWeight: "600",
+    flex: 1,
   },
   actionRow: {
     flexDirection: "row",
-    gap: SPACING.md,
+    gap: SPACING.sm,
+  },
+  resendBtn: {
+    marginTop: SPACING.md,
+    alignItems: "center",
+    paddingVertical: 6,
+  },
+  resendText: {
+    ...TYPOGRAPHY.small,
+    fontWeight: "700",
+    color: COLORS.primary,
   },
 });

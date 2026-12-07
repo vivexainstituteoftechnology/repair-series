@@ -5,6 +5,7 @@ import { assertBookingAccess, requireApiCaller } from "@/lib/server/auth";
 import { applyVerifiedPayment } from "@/lib/payments/applyVerifiedPayment";
 import { verifyRazorpayPaymentSignature } from "@/lib/payments/razorpay";
 import { bookingPayableAmount } from "@/lib/payments/bookingAmount";
+import { finalizeCompletedBooking } from "@/lib/booking/completeBookingPipeline";
 
 export const runtime = "nodejs";
 
@@ -76,6 +77,10 @@ export async function POST(req: NextRequest) {
       razorpayPaymentId: paymentId,
       idempotencyKey: `rzp:${paymentId}`,
     });
+
+    if (result.applied) {
+      await finalizeCompletedBooking(db, bookingId);
+    }
 
     return jsonWithCors(req, {
       ok: true,

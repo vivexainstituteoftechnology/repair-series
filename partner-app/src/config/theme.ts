@@ -1,8 +1,9 @@
 export const COLORS = {
   // Brand Colors
   primary: "#C45508",
-  primaryDark: "#9A3412",
-  primaryLight: "#FFF7ED",
+  primaryDark: "#9A4206",
+  primarySoft: "#E08A4C",
+  primaryLight: "#FDE7DD",
   primaryHover: "#EA580C",
   secondary: "#7E1926",
   secondaryLight: "#FFE4E6",
@@ -24,10 +25,10 @@ export const COLORS = {
   infoLight: "#EFF6FF",
 
   // Background & Surface
-  background: "#F8FAFC",
-  backgroundSecondary: "#F1F5F9",
+  background: "#F8F6F4",
+  backgroundSecondary: "#F1ECE7",
   card: "#FFFFFF",
-  cardSecondary: "#F8FAFC",
+  cardSecondary: "#FAF8F6",
   darkCard: "#0F172A",
 
   // Text

@@ -1,3 +1,4 @@
+import Constants from "expo-constants";
 import { Platform } from "react-native";
 
 export const FIREBASE_CONFIG = {
@@ -12,14 +13,54 @@ export const FIREBASE_CONFIG = {
 
 /**
  * Resolves the backend Next.js API URL based on platform.
- * - Android Emulator uses 10.0.2.2
- * - Local physical device over WiFi uses the dev machine LAN IP
- * - iOS Simulator / Web uses localhost
+ * - Production builds use PRODUCTION_API_BASE_URL unless EXPO_PUBLIC_API_URL is set
+ * - Expo Go / Dev Client on physical LAN resolves Metro's LAN IP automatically on port 3000
+ * - Android Emulator falls back to 10.0.2.2:3000; iOS Simulator / Web uses localhost:3000
  */
+export const PRODUCTION_API_BASE_URL = "https://www.repairseries.in";
+
+function detectExpoLanHost(): string | null {
+  try {
+    const manifest2Host = (Constants as unknown as {
+      manifest2?: { extra?: { expoGo?: { debuggerHost?: string }; expoClient?: { hostUri?: string } } };
+    }).manifest2;
+    const rawUri =
+      Constants.expoConfig?.hostUri ||
+      manifest2Host?.extra?.expoGo?.debuggerHost ||
+      manifest2Host?.extra?.expoClient?.hostUri ||
+      "";
+    const host = String(rawUri).split(":")[0]?.trim();
+    if (!host) return null;
+    if (host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0" || host === "10.0.2.2") {
+      return null;
+    }
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
+      return host;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export const DEFAULT_API_BASE_URL = (() => {
+  const configured =
+    typeof process !== "undefined" ? process.env?.EXPO_PUBLIC_API_URL : undefined;
+  if (configured && configured.trim()) {
+    return configured.trim().replace(/\/+$/, "");
+  }
+  if (typeof __DEV__ !== "undefined" && !__DEV__) {
+    return PRODUCTION_API_BASE_URL;
+  }
+  if (Platform.OS === "web" && typeof window !== "undefined" && window.location?.hostname) {
+    const proto = window.location.protocol === "https:" ? "https:" : "http:";
+    return `${proto}//${window.location.hostname}:3000`;
+  }
+  const lanHost = detectExpoLanHost();
+  if (lanHost) {
+    return `http://${lanHost}:3000`;
+  }
   if (Platform.OS === "android") {
-    // 10.0.2.2 is the Android Emulator alias to host machine localhost.
-    // For physical testing over LAN, 192.168.1.40 is used.
     return "http://10.0.2.2:3000";
   }
   return "http://localhost:3000";

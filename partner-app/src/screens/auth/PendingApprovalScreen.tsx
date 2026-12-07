@@ -1,178 +1,249 @@
-import React, { useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Linking,
-  TouchableOpacity,
-} from "react-native";
+import React, { useEffect } from "react";
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { Button } from "../../components/common/Button";
 import { useAuth } from "../../context/AuthContext";
 import { APP_INFO } from "../../config/env";
+import { registerForPushNotificationsAsync } from "../../services/notificationService";
 
 export const PendingApprovalScreen = ({ navigation }: any) => {
-  const { partnerDoc, verificationStatus, refreshPartnerDoc, logout } = useAuth();
-  const [checking, setChecking] = useState(false);
+  const { partnerDoc, verificationStatus, logout, refreshPartnerDoc } = useAuth();
+  const [checking, setChecking] = React.useState(false);
 
   const kycStatus = String(partnerDoc?.kyc?.status || verificationStatus || "pending").toLowerCase();
-  const isRejected = kycStatus === "rejected" || verificationStatus === "rejected";
-  const isSuspended = verificationStatus === "suspended" || partnerDoc?.suspended === true;
-  const isIncomplete = kycStatus === "incomplete";
-  const isUnderReview = kycStatus === "under_review";
-  const isPending = !isRejected && !isSuspended && !isIncomplete;
+  const rejectionReason =
+    partnerDoc?.kyc?.rejectionReason ||
+    partnerDoc?.rejectionReason ||
+    partnerDoc?.suspensionReason;
+  const docStatus = partnerDoc?.kyc?.documentStatus || {};
+
+  const hasCorrectionRequest = Object.values(docStatus).some(
+    (v) => v === "rejected" || v === "correction_requested",
+  );
+  const isSuspended = verificationStatus === "suspended";
+  const isRejected =
+    !isSuspended &&
+    (verificationStatus === "rejected" ||
+      kycStatus === "rejected" ||
+      (kycStatus === "under_review" && Boolean(rejectionReason || hasCorrectionRequest)));
+  const isIncomplete = !isSuspended && !isRejected && (verificationStatus === "incomplete" || kycStatus === "incomplete");
+  const isUnderReview = !isSuspended && !isRejected && !isIncomplete && kycStatus === "under_review";
+
+  useEffect(() => {
+    if (partnerDoc?.id && !isSuspended) {
+      void registerForPushNotificationsAsync(partnerDoc.id);
+    }
+  }, [partnerDoc?.id, isSuspended]);
 
   const handleRefresh = async () => {
     setChecking(true);
-    refreshPartnerDoc();
-    setTimeout(() => setChecking(false), 800);
+    await refreshPartnerDoc();
+    setTimeout(() => setChecking(false), 600);
   };
 
   const handleSupport = () => {
     const text = encodeURIComponent(
-      `Hello Repair Series Support, I am checking my Partner account status. Partner ID: ${partnerDoc?.id || ""} Mobile: ${partnerDoc?.phone || ""}`,
+      `Hello Repair Series Support, I need assistance with my Partner KYC (${
+        partnerDoc?.name || ""
+      }, ${partnerDoc?.phone || ""}, Status: ${verificationStatus}).`,
     );
     Linking.openURL(`https://wa.me/${APP_INFO.supportWhatsApp}?text=${text}`);
   };
 
-  const handleCorrectKyc = () => {
-    if (navigation && navigation.navigate) {
-      navigation.navigate("Register");
-    }
+  const handleCallSupport = () => {
+    Linking.openURL(`tel:${APP_INFO.supportPhone.replace(/\s+/g, "")}`);
   };
+
+  const handleOpenKycEditor = () => {
+    let targetStep = partnerDoc?.kyc?.step || 1;
+    if (docStatus.aadhaar === "rejected" || docStatus.aadhaar === "correction_requested") {
+      targetStep = 3;
+    } else if (docStatus.pan === "rejected" || docStatus.pan === "correction_requested") {
+      targetStep = 3;
+    } else if (docStatus.bank === "rejected" || docStatus.bank === "correction_requested") {
+      targetStep = 4;
+    } else if (docStatus.address === "rejected") {
+      targetStep = 2;
+    } else if (docStatus.professional === "rejected") {
+      targetStep = 5;
+    }
+    navigation.navigate("Register", { initialStep: targetStep });
+  };
+
+  const iconName = isSuspended
+    ? "ban-outline"
+    : isRejected
+      ? "alert-circle-outline"
+      : isIncomplete
+        ? "document-text-outline"
+        : isUnderReview
+          ? "shield-checkmark-outline"
+          : "hourglass-outline";
+
+  const iconBg = isSuspended || isRejected
+    ? `${COLORS.danger}15`
+    : isIncomplete
+      ? `${COLORS.warning}18`
+      : COLORS.primaryLight;
+
+  const iconColor = isSuspended || isRejected
+    ? COLORS.danger
+    : isIncomplete
+      ? COLORS.warningDark
+      : COLORS.primary;
+
+  const headline = isSuspended
+    ? "Partner Account Suspended"
+    : isRejected
+      ? "Action Required: Fix KYC"
+      : isIncomplete
+        ? "Registration Incomplete"
+        : isUnderReview
+          ? "KYC Under Verification"
+          : "KYC Verification Pending";
+
+  const subtitle = isSuspended
+    ? "Your partner account has been temporarily paused by operations. Job assignments and online availability are disabled."
+    : isRejected
+      ? "Our verification team flagged one or more details. Review the feedback below and resubmit your KYC."
+      : isIncomplete
+        ? "Please finish your registration and mandatory KYC documents to unlock job assignments."
+        : isUnderReview
+          ? "Our team is actively verifying your identity, bank proof, and service categories."
+          : "Your application is queued for verification. We will notify you immediately once activated.";
+
+  const docEntries: Array<{ key: keyof typeof docStatus; label: string }> = [
+    { key: "aadhaar", label: "Aadhaar" },
+    { key: "pan", label: "PAN Card" },
+    { key: "bank", label: "Bank Proof" },
+    { key: "address", label: "Address" },
+    { key: "professional", label: "Trade Skills" },
+  ];
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.card}>
-        <View
-          style={[
-            styles.iconCircle,
-            isPending && { backgroundColor: `${COLORS.warning}18` },
-            isUnderReview && { backgroundColor: `${COLORS.primary}18` },
-            (isSuspended || isRejected) && { backgroundColor: `${COLORS.danger}18` },
-            isIncomplete && { backgroundColor: `${COLORS.warning}18` },
-          ]}
-        >
-          <Ionicons
-            name={
-              isPending
-                ? "time-outline"
-                : isUnderReview
-                  ? "search-outline"
-                  : isSuspended
-                    ? "pause-circle-outline"
-                    : isRejected
-                      ? "close-circle-outline"
-                      : "document-text-outline"
-            }
-            size={48}
-            color={
-              isPending
-                ? COLORS.warning
-                : isUnderReview
-                  ? COLORS.primary
-                  : isSuspended || isRejected
-                    ? COLORS.danger
-                    : COLORS.warning
-            }
-          />
+        <View style={[styles.iconCircle, { backgroundColor: iconBg }]}>
+          <Ionicons name={iconName as any} size={44} color={iconColor} />
         </View>
 
-        <Text style={styles.title}>
-          {isRejected
-            ? "KYC Verification Rejected"
-            : isSuspended
-              ? "Account Temporarily Suspended"
-              : isIncomplete
-                ? "Mandatory KYC Incomplete"
-                : isUnderReview
-                  ? "KYC Documents Under Review"
-                  : "Application Pending Verification"}
-        </Text>
+        <Text style={styles.title}>{headline}</Text>
+        <Text style={styles.subtitle}>{subtitle}</Text>
 
-        <Text style={styles.subtitle}>
-          {isRejected
-            ? "Your KYC documents were reviewed by our operations team and require correction before approval."
-            : isSuspended
-              ? "Your partner account has been temporarily suspended. Please connect with operations support."
-              : isIncomplete
-                ? "Please submit all mandatory personal, identity, address and bank documents to complete your onboarding."
-                : isUnderReview
-                  ? "An operations executive is actively auditing your identity and trade credentials."
-                  : "Your KYC onboarding application has been submitted and queued for verification."}
-        </Text>
-
-        {/* Rejection Remarks Banner */}
-        {isRejected && (partnerDoc?.rejectionReason || partnerDoc?.kyc?.rejectionReason) ? (
+        {/* Remarks Banner */}
+        {(isRejected || isSuspended) && rejectionReason ? (
           <View style={styles.rejectionBox}>
             <View style={styles.rejectionHeader}>
-              <Ionicons name="alert-circle" size={18} color={COLORS.danger} />
-              <Text style={styles.rejectionTitle}>Admin Review Remarks:</Text>
+              <Ionicons name="warning" size={16} color={COLORS.danger} />
+              <Text style={styles.rejectionTitle}>
+                {isSuspended ? "Suspension Notice" : "Admin Feedback"}
+              </Text>
             </View>
-            <Text style={styles.rejectionReason}>
-              {partnerDoc?.rejectionReason || partnerDoc?.kyc?.rejectionReason}
-            </Text>
+            <Text style={styles.rejectionReason}>{rejectionReason}</Text>
           </View>
         ) : null}
 
-        {/* Verification Progress Steps */}
-        <View style={styles.timelineBox}>
-          <View style={styles.timelineRow}>
-            <Ionicons name="checkmark-circle" size={18} color={COLORS.success} />
-            <Text style={styles.timelineTextDone}>Mobile Verified & Profile Created</Text>
+        {/* Document Status Chips */}
+        {Object.keys(docStatus).length > 0 && !isSuspended ? (
+          <View style={styles.docGrid}>
+            {docEntries.map((item) => {
+              const st = String(docStatus[item.key] || "pending").toLowerCase();
+              const isBad = st === "rejected" || st === "correction_requested";
+              const isGood = st === "approved";
+              return (
+                <View
+                  key={item.key}
+                  style={[
+                    styles.docChip,
+                    isGood && styles.docChipGood,
+                    isBad && styles.docChipBad,
+                  ]}
+                >
+                  <Ionicons
+                    name={
+                      isGood
+                        ? "checkmark-circle"
+                        : isBad
+                          ? "close-circle"
+                          : "time-outline"
+                    }
+                    size={13}
+                    color={isGood ? COLORS.successDark : isBad ? COLORS.danger : COLORS.warningDark}
+                  />
+                  <Text
+                    style={[
+                      styles.docChipText,
+                      isGood && { color: COLORS.successDark },
+                      isBad && { color: COLORS.dangerDark },
+                    ]}
+                  >
+                    {item.label}
+                  </Text>
+                </View>
+              );
+            })}
           </View>
-          <View style={styles.timelineDivider} />
-          <View style={styles.timelineRow}>
-            <Ionicons
-              name={
-                isRejected
-                  ? "close-circle"
+        ) : null}
+
+        {/* Onboarding Timeline */}
+        {!isSuspended ? (
+          <View style={styles.timelineBox}>
+            <View style={styles.timelineRow}>
+              <Ionicons name="checkmark-circle" size={18} color={COLORS.success} />
+              <Text style={styles.timelineTextDone}>Partner Account Created</Text>
+            </View>
+            <View style={styles.timelineDivider} />
+            <View style={styles.timelineRow}>
+              <Ionicons
+                name={
+                  isRejected
+                    ? "alert-circle"
+                    : isIncomplete
+                      ? "ellipse-outline"
+                      : "checkmark-circle"
+                }
+                size={18}
+                color={
+                  isRejected
+                    ? COLORS.danger
+                    : isIncomplete
+                      ? COLORS.textTertiary
+                      : COLORS.success
+                }
+              />
+              <Text
+                style={[
+                  styles.timelineTextDone,
+                  isRejected && { color: COLORS.danger },
+                  isIncomplete && { color: COLORS.textSecondary },
+                ]}
+              >
+                {isRejected
+                  ? "KYC Correction Needed"
                   : isIncomplete
-                    ? "ellipse-outline"
-                    : "checkmark-circle"
-              }
-              size={18}
-              color={
-                isRejected
-                  ? COLORS.danger
-                  : isIncomplete
-                    ? COLORS.textTertiary
-                    : COLORS.success
-              }
-            />
-            <Text
-              style={[
-                styles.timelineText,
-                isRejected && { color: COLORS.danger },
-                !isIncomplete && { fontWeight: "700" },
-              ]}
-            >
-              {isRejected
-                ? "KYC Documents Need Correction"
-                : isIncomplete
-                  ? "Mandatory KYC Submission"
-                  : "KYC Documents Submitted"}
-            </Text>
+                    ? "Mandatory KYC Submission Pending"
+                    : "KYC Documents Submitted"}
+              </Text>
+            </View>
+            <View style={styles.timelineDivider} />
+            <View style={styles.timelineRow}>
+              <Ionicons
+                name="time-outline"
+                size={18}
+                color={isUnderReview ? COLORS.primary : COLORS.textTertiary}
+              />
+              <Text
+                style={[
+                  styles.timelineText,
+                  isUnderReview && { color: COLORS.primary, fontWeight: "700" },
+                ]}
+              >
+                Admin Verification & Account Activation
+              </Text>
+            </View>
           </View>
-          <View style={styles.timelineDivider} />
-          <View style={styles.timelineRow}>
-            <Ionicons
-              name="time-outline"
-              size={18}
-              color={isUnderReview ? COLORS.primary : COLORS.textTertiary}
-            />
-            <Text
-              style={[
-                styles.timelineText,
-                isUnderReview && { color: COLORS.primary, fontWeight: "700" },
-              ]}
-            >
-              Admin Audit & Background Verification
-            </Text>
-          </View>
-        </View>
+        ) : null}
 
         {/* Profile Snapshot Box */}
         {partnerDoc && (
@@ -183,28 +254,28 @@ export const PendingApprovalScreen = ({ navigation }: any) => {
             </View>
             <View style={styles.snapshotRow}>
               <Text style={styles.snapshotKey}>Mobile Number:</Text>
-              <Text style={styles.snapshotVal}>{partnerDoc.phone}</Text>
+              <Text style={styles.snapshotVal}>{partnerDoc.phone || "—"}</Text>
             </View>
             <View style={styles.snapshotRow}>
               <Text style={styles.snapshotKey}>City & Zone:</Text>
               <Text style={styles.snapshotVal}>{partnerDoc.city || "Gurugram"}</Text>
             </View>
             <View style={styles.snapshotRow}>
-              <Text style={styles.snapshotKey}>KYC Status:</Text>
+              <Text style={styles.snapshotKey}>Status:</Text>
               <Text
                 style={[
                   styles.snapshotVal,
                   {
-                    color: isRejected
+                    color: isSuspended || isRejected
                       ? COLORS.danger
                       : isUnderReview
                         ? COLORS.primary
-                        : COLORS.warning,
+                        : COLORS.warningDark,
                     fontWeight: "800",
                   },
                 ]}
               >
-                {kycStatus.replace(/_/g, " ").toUpperCase()}
+                {(isSuspended ? "SUSPENDED" : kycStatus).replace(/_/g, " ").toUpperCase()}
               </Text>
             </View>
           </View>
@@ -213,8 +284,8 @@ export const PendingApprovalScreen = ({ navigation }: any) => {
         <View style={styles.actionContainer}>
           {isRejected || isIncomplete ? (
             <Button
-              title="Correct & Resubmit KYC"
-              onPress={handleCorrectKyc}
+              title={isRejected ? "Fix & Resubmit KYC" : "Complete Registration & KYC"}
+              onPress={handleOpenKycEditor}
               variant="primary"
               size="lg"
               icon={<Ionicons name="create-outline" size={18} color="#fff" />}
@@ -232,13 +303,24 @@ export const PendingApprovalScreen = ({ navigation }: any) => {
           />
 
           <Button
-            title="Chat with Support on WhatsApp"
+            title="WhatsApp Partner Support"
             onPress={handleSupport}
             variant="outline"
             size="md"
             icon={<Ionicons name="logo-whatsapp" size={18} color={COLORS.primary} />}
             style={styles.btn}
           />
+
+          {isSuspended ? (
+            <Button
+              title="Call Operations Helpline"
+              onPress={handleCallSupport}
+              variant="outline"
+              size="md"
+              icon={<Ionicons name="call-outline" size={18} color={COLORS.primary} />}
+              style={styles.btn}
+            />
+          ) : null}
 
           <TouchableOpacity onPress={logout} style={styles.logoutBtn}>
             <Text style={styles.logoutText}>Sign Out & Switch Account</Text>
@@ -265,9 +347,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   iconCircle: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
+    width: 82,
+    height: 82,
+    borderRadius: 41,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: SPACING.md,
@@ -283,7 +365,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     color: COLORS.textSecondary,
     lineHeight: 18,
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.md,
   },
   rejectionBox: {
     width: "100%",
@@ -309,6 +391,38 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.small,
     color: COLORS.text,
     lineHeight: 18,
+  },
+  docGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    width: "100%",
+    marginBottom: SPACING.md,
+  },
+  docChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.warningLight,
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+  },
+  docChipGood: {
+    backgroundColor: COLORS.successLight,
+    borderColor: "#A7F3D0",
+  },
+  docChipBad: {
+    backgroundColor: COLORS.dangerLight,
+    borderColor: "#FECACA",
+  },
+  docChipText: {
+    ...TYPOGRAPHY.small,
+    fontSize: 11,
+    fontWeight: "700",
+    color: COLORS.warningDark,
   },
   timelineBox: {
     width: "100%",

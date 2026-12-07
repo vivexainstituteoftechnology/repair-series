@@ -1,48 +1,137 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useCallback,
+} from "react";
 import {
   User,
   onAuthStateChanged,
-  signOut,
   signInWithCustomToken,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  updateProfile,
+  signOut,
 } from "firebase/auth";
 import {
   doc,
   onSnapshot,
   setDoc,
   updateDoc,
+  getDoc,
   serverTimestamp,
-  collection,
-  query,
-  where,
-  getDocs,
 } from "firebase/firestore";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { auth, db } from "../services/firebase";
-import { PartnerDoc, ShiftStatus, VerificationStatus } from "../types/partner";
 import { PartnerApi } from "../services/apiClient";
-import { registerForPushNotificationsAsync } from "../services/notificationService";
-import { getCurrentLocation, updatePartnerLocationInDb } from "../services/locationService";
+import {
+  PartnerDoc,
+  ShiftStatus,
+  VerificationStatus,
+} from "../types/partner";
 
-const STORAGE_PARTNER_KEY = "rs_partner_profile";
+const CACHE_PARTNER_PROFILE_PREFIX = "rs_partner_profile_cache_v2_";
+const LEGACY_STORAGE_KEYS = [
+  "rs_partner_session_phone",
+  "rs_partner_doc_cache",
+  "rs_partner_kyc_draft_v2",
+];
+
+export function normalizePartnerVerificationStatus(
+  docData: PartnerDoc | null,
+): VerificationStatus {
+  if (!docData) return "pending";
+  if (docData.suspended === true) return "suspended";
+
+  const vStatus = String(
+    docData.verificationStatus || docData.accountStatus || docData.status || "",
+  )
+    .trim()
+    .toLowerCase();
+  const kycStatus = String(docData.kyc?.status || "").trim().toLowerCase();
+
+  if (vStatus === "suspended") return "suspended";
+  if (vStatus === "rejected" || kycStatus === "rejected") return "rejected";
+  if (
+    (vStatus === "active" || vStatus === "approved") &&
+    (!kycStatus || kycStatus === "approved")
+  ) {
+    return "approved";
+  }
+  if (kycStatus === "incomplete" || vStatus === "incomplete") return "incomplete";
+  if (kycStatus === "under_review" || vStatus === "under_review") {
+    return "under_review";
+  }
+  if (vStatus === "active" || vStatus === "approved") return "approved";
+  return "pending";
+}
+
+export function isPartnerOperationalAccount(docData: PartnerDoc | null): boolean {
+  if (!docData) return false;
+  const st = normalizePartnerVerificationStatus(docData);
+  return st === "approved" || st === "active";
+}
 
 interface AuthContextType {
   user: User | null;
   partnerDoc: PartnerDoc | null;
   isLoading: boolean;
   isOnline: boolean;
+  isOperational: boolean;
   verificationStatus: VerificationStatus;
   authError: string | null;
-  toggleOnlineStatus: () => Promise<boolean>;
-  setShiftStatus: (status: ShiftStatus) => Promise<boolean>;
+  toggleOnlineStatus: () => Promise<{ ok: boolean; error?: string }>;
+  setShiftStatus: (shift: ShiftStatus) => Promise<{ ok: boolean; error?: string }>;
+  loginWithPassword: (
+    identifier: string,
+    password: string,
+  ) => Promise<{ success: boolean; error?: string; code?: string }>;
+  sendLoginOtp: (
+    identifier: string,
+  ) => Promise<{ ok: boolean; maskedEmail?: string; cooldownSeconds?: number; error?: string }>;
+  verifyLoginOtp: (
+    identifier: string,
+    otp: string,
+  ) => Promise<{ success: boolean; error?: string }>;
+  registerFirebaseAccount: (
+    email: string,
+    password: string,
+    legalName?: string,
+  ) => Promise<{ user: User; error?: never }>;
+  sendPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
   loginWithCustomToken: (token: string) => Promise<void>;
-  devLoginWithPhone: (phone: string) => Promise<boolean>;
-  registerPartnerProfile: (profile: Partial<PartnerDoc>) => Promise<boolean>;
-  updatePartnerProfile: (patch: Partial<PartnerDoc>) => Promise<boolean>;
+  registerPartnerProfile: (data: Partial<PartnerDoc>) => Promise<void>;
+  updatePartnerProfile: (data: Partial<PartnerDoc>) => Promise<void>;
   logout: () => Promise<void>;
-  refreshPartnerDoc: () => void;
+  refreshPartnerDoc: () => Promise<void>;
 }
 
-const AuthContext = createContext<AuthContextType>({} as AuthContextType);
+const AuthContext = createContext<AuthContextType>({
+  user: null,
+  partnerDoc: null,
+  isLoading: true,
+  isOnline: false,
+  isOperational: false,
+  verificationStatus: "pending",
+  authError: null,
+  toggleOnlineStatus: async () => ({ ok: false }),
+  setShiftStatus: async () => ({ ok: false }),
+  loginWithPassword: async () => ({ success: false }),
+  sendLoginOtp: async () => ({ ok: false }),
+  verifyLoginOtp: async () => ({ success: false }),
+  registerFirebaseAccount: async () => {
+    throw new Error("AuthContext not mounted");
+  },
+  sendPasswordReset: async () => ({ ok: false }),
+  loginWithCustomToken: async () => {},
+  registerPartnerProfile: async () => {},
+  updatePartnerProfile: async () => {},
+  logout: async () => {},
+  refreshPartnerDoc: async () => {},
+});
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -52,298 +141,316 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  // Restore cached profile on startup for instant UI responsiveness
+  // Sync Firebase Auth user -> live technicians/{uid} listener
   useEffect(() => {
-    (async () => {
-      try {
-        const cached = await AsyncStorage.getItem(STORAGE_PARTNER_KEY);
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          setPartnerDoc(parsed);
-        }
-      } catch {}
-    })();
-  }, []);
+    let partnerUnsub: (() => void) | undefined;
+    let cancelled = false;
 
-  // Listen to Firebase Auth state changes
-  useEffect(() => {
-    const unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
-      setUser(currentUser);
+    const authUnsub = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (cancelled) return;
+      partnerUnsub?.();
+      partnerUnsub = undefined;
 
-      if (!currentUser) {
+      setUser(firebaseUser);
+      setAuthError(null);
+
+      if (!firebaseUser) {
         setPartnerDoc(null);
-        await AsyncStorage.removeItem(STORAGE_PARTNER_KEY);
         setIsLoading(false);
         return;
       }
 
-      // If user exists, subscribe to their Firestore technician document in real time
-      const partnerRef = doc(db, "technicians", currentUser.uid);
-      const unsubscribeDoc = onSnapshot(
-        partnerRef,
-        async (docSnap) => {
-          if (docSnap.exists()) {
-            const data = { id: docSnap.id, ...docSnap.data() } as PartnerDoc;
-            setPartnerDoc(data);
-            await AsyncStorage.setItem(
-              STORAGE_PARTNER_KEY,
-              JSON.stringify(data),
-            );
+      const uid = firebaseUser.uid;
+      try {
+        const cached = await AsyncStorage.getItem(`${CACHE_PARTNER_PROFILE_PREFIX}${uid}`);
+        if (cached && !cancelled) {
+          setPartnerDoc(JSON.parse(cached) as PartnerDoc);
+        }
+      } catch {
+        /* ignore corrupt cache */
+      }
 
-            // Register push notifications
-            registerForPushNotificationsAsync(currentUser.uid);
-
-            // Sync current location once if available
-            getCurrentLocation().then((coords) => {
-              if (coords) updatePartnerLocationInDb(currentUser.uid, coords);
-            });
+      const techRef = doc(db, "technicians", uid);
+      partnerUnsub = onSnapshot(
+        techRef,
+        (snap) => {
+          if (cancelled) return;
+          if (snap.exists()) {
+            const nextDoc = { id: snap.id, ...snap.data() } as PartnerDoc;
+            setPartnerDoc(nextDoc);
+            AsyncStorage.setItem(
+              `${CACHE_PARTNER_PROFILE_PREFIX}${uid}`,
+              JSON.stringify(nextDoc),
+            ).catch(() => {});
           } else {
-            // User signed in but has no technician doc yet (new applicant)
-            setPartnerDoc(null);
+            // Authenticated Firebase user who hasn't submitted registration/KYC yet
+            const minimalIncomplete: PartnerDoc = {
+              id: uid,
+              name: firebaseUser.displayName || "Partner Onboarding",
+              phone: firebaseUser.phoneNumber || "",
+              email: firebaseUser.email || "",
+              verificationStatus: "pending",
+              status: "pending",
+              shiftStatus: "Offline",
+              kyc: { status: "incomplete", step: 1 },
+            };
+            setPartnerDoc(minimalIncomplete);
           }
           setIsLoading(false);
         },
-        (error) => {
-          console.warn("Firestore partner doc listener error:", error);
-          setIsLoading(false);
+        (err) => {
+          console.error("Partner doc snapshot error:", err);
+          if (!cancelled) {
+            setAuthError("Unable to sync partner verification profile.");
+            setIsLoading(false);
+          }
         },
       );
-
-      return () => unsubscribeDoc();
     });
 
-    return () => unsubscribeAuth();
+    return () => {
+      cancelled = true;
+      authUnsub();
+      partnerUnsub?.();
+    };
   }, []);
 
-  const isOnline = (() => {
-    if (!partnerDoc) return false;
-    if (partnerDoc.shiftStatus === "Available" || partnerDoc.isOnline === true) {
-      return true;
-    }
-    return false;
-  })();
+  const verificationStatus = useMemo(
+    () => normalizePartnerVerificationStatus(partnerDoc),
+    [partnerDoc],
+  );
+  const isOperational = verificationStatus === "approved" || verificationStatus === "active";
 
-  const verificationStatus: VerificationStatus = (() => {
-    if (!partnerDoc) return "pending";
-    if (partnerDoc.suspended === true) return "suspended";
-    const v = String(
-      partnerDoc.verificationStatus || partnerDoc.status || "active",
-    ).toLowerCase();
-    if (v === "pending" || v === "rejected" || v === "suspended") {
-      return v as VerificationStatus;
-    }
-    return "active";
-  })();
+  const isOnline = Boolean(
+    isOperational &&
+      partnerDoc &&
+      (partnerDoc.isOnline === true ||
+        partnerDoc.shiftStatus === "Available" ||
+        partnerDoc.shiftStatus === "Busy" ||
+        (partnerDoc.status as string) === "Available"),
+  );
 
-  const toggleOnlineStatus = async (): Promise<boolean> => {
-    if (!user || !partnerDoc) return false;
-    const nextShift: ShiftStatus = isOnline ? "Offline" : "Available";
-    const nextOnline = !isOnline;
-
-    try {
-      const partnerRef = doc(db, "technicians", user.uid);
-      await updateDoc(partnerRef, {
-        shiftStatus: nextShift,
-        isOnline: nextOnline,
-        updatedAt: serverTimestamp(),
-      });
-
-      // Update location if going online
-      if (nextOnline) {
-        const coords = await getCurrentLocation();
-        if (coords) {
-          await updatePartnerLocationInDb(user.uid, coords);
-        }
+  const setShiftStatus = useCallback(
+    async (shift: ShiftStatus): Promise<{ ok: boolean; error?: string }> => {
+      if (!partnerDoc?.id) return { ok: false, error: "Partner profile not loaded." };
+      if (shift !== "Offline" && !isOperational) {
+        return {
+          ok: false,
+          error: "Complete KYC verification before going online for bookings.",
+        };
       }
-
-      return true;
-    } catch (err) {
-      console.error("Failed to toggle online status:", err);
-      return false;
-    }
-  };
-
-  const setShiftStatus = async (status: ShiftStatus): Promise<boolean> => {
-    if (!user || !partnerDoc) return false;
-    try {
-      const partnerRef = doc(db, "technicians", user.uid);
-      await updateDoc(partnerRef, {
-        shiftStatus: status,
-        isOnline: status === "Available",
-        updatedAt: serverTimestamp(),
-      });
-      return true;
-    } catch (err) {
-      console.error("Failed to set shift status:", err);
-      return false;
-    }
-  };
-
-  const loginWithCustomToken = async (customToken: string): Promise<void> => {
-    setAuthError(null);
-    try {
-      await signInWithCustomToken(auth, customToken);
-    } catch (err: any) {
-      setAuthError(err?.message || "Failed to sign in with token.");
-      throw err;
-    }
-  };
-
-  /**
-   * Fast phone sign-in helper:
-   * Looks up the technician record by phone number in Firestore,
-   * resolves partner identity via the backend API, or binds the partner document.
-   */
-  const devLoginWithPhone = async (phone: string): Promise<boolean> => {
-    setAuthError(null);
-    setIsLoading(true);
-    const cleanPhone = phone.replace(/\D/g, "");
-    const formatted10 = cleanPhone.slice(-10);
-
-    try {
-      // Find technician with matching phone
-      const techCol = collection(db, "technicians");
-      const snap = await getDocs(
-        query(techCol, where("phone", ">=", formatted10)),
-      );
-
-      let matchedDoc: PartnerDoc | null = null;
-      for (const d of snap.docs) {
-        const p = String(d.data()?.phone || "").replace(/\D/g, "");
-        if (p.endsWith(formatted10)) {
-          matchedDoc = { id: d.id, ...d.data() } as PartnerDoc;
-          break;
-        }
+      const nextOnline = shift === "Available" || shift === "Busy";
+      try {
+        const ref = doc(db, "technicians", partnerDoc.id);
+        await updateDoc(ref, {
+          shiftStatus: shift,
+          status: shift,
+          isOnline: nextOnline,
+          updatedAt: serverTimestamp(),
+        });
+        return { ok: true };
+      } catch (err: any) {
+        console.error("Failed to update shift status:", err);
+        return {
+          ok: false,
+          error: err?.message || "Could not update availability status.",
+        };
       }
+    },
+    [partnerDoc?.id, isOperational],
+  );
 
-      if (!matchedDoc) {
-        // Search by phoneNormalized or fallback
-        const snap2 = await getDocs(techCol);
-        for (const d of snap2.docs) {
-          const p = String(d.data()?.phone || "").replace(/\D/g, "");
-          if (p.includes(formatted10)) {
-            matchedDoc = { id: d.id, ...d.data() } as PartnerDoc;
-            break;
+  const toggleOnlineStatus = useCallback(async () => {
+    const targetShift: ShiftStatus = isOnline ? "Offline" : "Available";
+    return setShiftStatus(targetShift);
+  }, [isOnline, setShiftStatus]);
+
+  const loginWithCustomToken = useCallback(async (token: string) => {
+    await signInWithCustomToken(auth, token);
+  }, []);
+
+  const loginWithPassword = useCallback(
+    async (
+      identifier: string,
+      password: string,
+    ): Promise<{ success: boolean; error?: string; code?: string }> => {
+      setAuthError(null);
+      const cleanId = identifier.trim();
+      if (!cleanId || !password) {
+        return { success: false, error: "Enter mobile/email and password." };
+      }
+      try {
+        const res = await PartnerApi.partnerLogin({
+          identifier: cleanId,
+          password,
+        });
+        if (!res?.customToken) {
+          return { success: false, error: "Could not complete authentication." };
+        }
+        await signInWithCustomToken(auth, res.customToken);
+        return { success: true };
+      } catch (err: any) {
+        if (err?.isNetworkError && cleanId.includes("@")) {
+          try {
+            await signInWithEmailAndPassword(auth, cleanId.toLowerCase(), password);
+            return { success: true };
+          } catch (fbErr: any) {
+            return {
+              success: false,
+              error: fbErr?.message || "Invalid email or password.",
+            };
           }
         }
+        return {
+          success: false,
+          error: err?.message || "Sign in failed. Check your credentials.",
+          code: err?.code,
+        };
       }
+    },
+    [],
+  );
 
-      if (matchedDoc) {
-        setPartnerDoc(matchedDoc);
-        await AsyncStorage.setItem(
-          STORAGE_PARTNER_KEY,
-          JSON.stringify(matchedDoc),
-        );
-        setIsLoading(false);
-        return true;
-      }
-
-      throw new Error(`No partner account found for +91 ${formatted10}. Please register first.`);
-    } catch (err: any) {
-      setAuthError(err?.message || "Partner sign in failed.");
-      setIsLoading(false);
-      return false;
-    }
-  };
-
-  /**
-   * Registers a new partner profile and submits it for Admin Panel approval.
-   */
-  const registerPartnerProfile = async (
-    profile: Partial<PartnerDoc>,
-  ): Promise<boolean> => {
+  const sendLoginOtp = useCallback(async (identifier: string) => {
     setAuthError(null);
-    setIsLoading(true);
     try {
-      const uid = user?.uid || `partner_${Date.now()}`;
-      const cleanPhone = String(profile.phone || "").replace(/\D/g, "").slice(-10);
-      const e164 = `+91${cleanPhone}`;
-
-      const newPartner: PartnerDoc = {
-        id: uid,
-        name: String(profile.name || "").trim() || "New Partner",
-        phone: e164,
-        phoneNormalized: e164,
-        email: String(profile.email || "").trim(),
-        status: "pending",
-        verificationStatus: "pending",
-        shiftStatus: "Offline",
-        isOnline: false,
-        categoryId: profile.categoryId || "",
-        categoryIds: profile.categoryIds || (profile.categoryId ? [profile.categoryId] : []),
-        skills: profile.skills || "",
-        areaAddress: profile.areaAddress || "",
-        city: profile.city || "Gurugram",
-        serviceRadius: 10,
-        completedBookings: 0,
-        pendingBookings: 0,
-        rating: 5.0,
-        ratingCount: 0,
-        suspended: false,
-        createdAt: serverTimestamp() as any,
-        updatedAt: serverTimestamp() as any,
+      const res = await PartnerApi.sendPartnerLoginOtp(identifier.trim());
+      return {
+        ok: true,
+        maskedEmail: res.maskedEmail,
+        cooldownSeconds: res.cooldownSeconds,
       };
-
-      const ref = doc(db, "technicians", uid);
-      await setDoc(ref, newPartner, { merge: true });
-
-      setPartnerDoc(newPartner);
-      await AsyncStorage.setItem(
-        STORAGE_PARTNER_KEY,
-        JSON.stringify(newPartner),
-      );
-      setIsLoading(false);
-      return true;
     } catch (err: any) {
-      setAuthError(err?.message || "Failed to register partner profile.");
-      setIsLoading(false);
-      return false;
+      return {
+        ok: false,
+        error: err?.message || "Unable to send login OTP.",
+      };
     }
-  };
+  }, []);
 
-  const updatePartnerProfile = async (
-    patch: Partial<PartnerDoc>,
-  ): Promise<boolean> => {
-    if (!partnerDoc) return false;
+  const verifyLoginOtp = useCallback(
+    async (identifier: string, otp: string): Promise<{ success: boolean; error?: string }> => {
+      setAuthError(null);
+      try {
+        const res = await PartnerApi.verifyPartnerLoginOtp({
+          identifier: identifier.trim(),
+          otp: otp.trim(),
+        });
+        if (!res?.customToken) {
+          return { success: false, error: "Verification failed." };
+        }
+        await signInWithCustomToken(auth, res.customToken);
+        return { success: true };
+      } catch (err: any) {
+        return {
+          success: false,
+          error: err?.message || "Invalid or expired OTP.",
+        };
+      }
+    },
+    [],
+  );
+
+  const registerFirebaseAccount = useCallback(
+    async (email: string, password: string, legalName?: string): Promise<{ user: User }> => {
+      const cleanEmail = email.trim().toLowerCase();
+      if (auth.currentUser) {
+        if (legalName && !auth.currentUser.displayName) {
+          await updateProfile(auth.currentUser, { displayName: legalName }).catch(() => {});
+        }
+        return { user: auth.currentUser };
+      }
+      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+      if (legalName?.trim()) {
+        await updateProfile(cred.user, { displayName: legalName.trim() }).catch(() => {});
+      }
+      return { user: cred.user };
+    },
+    [],
+  );
+
+  const sendPasswordReset = useCallback(async (email: string) => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      return { ok: false, error: "Enter a valid registered email address first." };
+    }
     try {
-      const ref = doc(db, "technicians", partnerDoc.id);
+      await sendPasswordResetEmail(auth, cleanEmail);
+      return { ok: true };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || "Could not send password reset email." };
+    }
+  }, []);
+
+  const registerPartnerProfile = useCallback(async (data: Partial<PartnerDoc>) => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) throw new Error("Sign in or create an account before saving profile.");
+    const ref = doc(db, "technicians", uid);
+    const payload = {
+      ...data,
+      id: uid,
+      verificationStatus: "pending" as VerificationStatus,
+      status: "pending",
+      shiftStatus: "Offline",
+      isOnline: false,
+      completedBookings: 0,
+      pendingBookings: 0,
+      rating: 5.0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(ref, payload, { merge: true });
+    setPartnerDoc(payload as unknown as PartnerDoc);
+  }, []);
+
+  const updatePartnerProfile = useCallback(
+    async (data: Partial<PartnerDoc>) => {
+      const targetId = partnerDoc?.id || auth.currentUser?.uid;
+      if (!targetId) return;
+      const ref = doc(db, "technicians", targetId);
       await updateDoc(ref, {
-        ...patch,
+        ...data,
         updatedAt: serverTimestamp(),
       });
-      return true;
-    } catch (err) {
-      console.error("Failed to update profile:", err);
-      return false;
-    }
-  };
+    },
+    [partnerDoc?.id],
+  );
 
-  const logout = async () => {
+  const refreshPartnerDoc = useCallback(async () => {
+    const targetId = partnerDoc?.id || auth.currentUser?.uid;
+    if (!targetId) return;
     try {
-      if (partnerDoc && isOnline) {
-        // Automatically switch to Offline on logout to avoid phantom assignments
-        await setShiftStatus("Offline");
+      const snap = await getDoc(doc(db, "technicians", targetId));
+      if (snap.exists()) {
+        const fresh = { id: snap.id, ...snap.data() } as PartnerDoc;
+        setPartnerDoc(fresh);
+        AsyncStorage.setItem(
+          `${CACHE_PARTNER_PROFILE_PREFIX}${targetId}`,
+          JSON.stringify(fresh),
+        ).catch(() => {});
       }
-      await signOut(auth).catch(() => {});
-      await AsyncStorage.removeItem(STORAGE_PARTNER_KEY);
-      setUser(null);
-      setPartnerDoc(null);
     } catch (err) {
-      console.warn("Logout error:", err);
+      console.error("Failed to refresh partner doc:", err);
     }
-  };
+  }, [partnerDoc?.id]);
 
-  const refreshPartnerDoc = () => {
-    if (!partnerDoc?.id) return;
-    const partnerRef = doc(db, "technicians", partnerDoc.id);
-    onSnapshot(partnerRef, (docSnap) => {
-      if (docSnap.exists()) {
-        const data = { id: docSnap.id, ...docSnap.data() } as PartnerDoc;
-        setPartnerDoc(data);
-        AsyncStorage.setItem(STORAGE_PARTNER_KEY, JSON.stringify(data));
-      }
-    });
-  };
+  const logout = useCallback(async () => {
+    const uid = auth.currentUser?.uid;
+    if (uid) {
+      await AsyncStorage.removeItem(`${CACHE_PARTNER_PROFILE_PREFIX}${uid}`).catch(() => {});
+      await AsyncStorage.removeItem(`rs_partner_dashboard_cache_v1_${uid}`).catch(() => {});
+    }
+    for (const k of LEGACY_STORAGE_KEYS) {
+      await AsyncStorage.removeItem(k).catch(() => {});
+    }
+    try {
+      await signOut(auth);
+    } catch {
+      /* ignore */
+    }
+    setPartnerDoc(null);
+    setUser(null);
+  }, []);
 
   return (
     <AuthContext.Provider
@@ -352,12 +459,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         partnerDoc,
         isLoading,
         isOnline,
+        isOperational,
         verificationStatus,
         authError,
         toggleOnlineStatus,
         setShiftStatus,
+        loginWithPassword,
+        sendLoginOtp,
+        verifyLoginOtp,
+        registerFirebaseAccount,
+        sendPasswordReset,
         loginWithCustomToken,
-        devLoginWithPhone,
         registerPartnerProfile,
         updatePartnerProfile,
         logout,

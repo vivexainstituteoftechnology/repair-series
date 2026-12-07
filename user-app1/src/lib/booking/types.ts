@@ -150,6 +150,9 @@ export type BookingDoc = {
   };
   paymentStatus?: string;
   completionPhoto?: { url?: string };
+  completionPhotos?: Array<{ url?: string; uploadedAt?: string }>;
+  pauseRequest?: Record<string, unknown> | null;
+  pauseHistory?: Array<Record<string, unknown>>;
   createdAt?: { toDate?: () => Date };
   assignedAt?: { toDate?: () => Date };
   serviceStartedAt?: { toDate?: () => Date };

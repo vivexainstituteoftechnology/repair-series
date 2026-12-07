@@ -1,5 +1,5 @@
 import type { ApiCaller } from "@/lib/server/auth";
-import { assertBookingAccess } from "@/lib/server/auth";
+import { assertBookingAccess, requirePartnerBookingAccess } from "@/lib/server/auth";
 import { getAdminDb } from "@/lib/firebase/admin";
 
 export const UPLOAD_KINDS = [
@@ -19,6 +19,7 @@ export const UPLOAD_KINDS = [
   "payment-qr",
   "company",
   "spare-part",
+  "settlement-proof",
 ] as const;
 
 export type UploadKind = (typeof UPLOAD_KINDS)[number];
@@ -62,23 +63,29 @@ type FormLike = {
   get(name: string): unknown;
 };
 
+function cleanFormValue(raw: unknown): string | undefined {
+  const val = String(raw ?? "").trim();
+  if (!val || val === "undefined" || val === "null") return undefined;
+  return val;
+}
+
 export function metaFromForm(form: FormLike, caller: ApiCaller): UploadMeta {
   const kind = parseUploadKind(form.get("kind"));
-  const ownerId = String(form.get("ownerId") || caller.uid).trim();
+  const ownerId = cleanFormValue(form.get("ownerId")) || caller.uid;
   return {
     kind,
     ownerId,
-    serviceName: String(form.get("serviceName") || "").trim() || undefined,
-    serviceId: String(form.get("serviceId") || "").trim() || undefined,
-    categoryName: String(form.get("categoryName") || "").trim() || undefined,
-    categoryId: String(form.get("categoryId") || "").trim() || undefined,
-    slot: String(form.get("slot") || "").trim() || undefined,
-    section: String(form.get("section") || "").trim() || undefined,
-    bannerId: String(form.get("bannerId") || "").trim() || undefined,
-    offerId: String(form.get("offerId") || "").trim() || undefined,
-    sectionId: String(form.get("sectionId") || "").trim() || undefined,
-    bookingId: String(form.get("bookingId") || "").trim() || undefined,
-    side: String(form.get("side") || "").trim() || undefined,
+    serviceName: cleanFormValue(form.get("serviceName")),
+    serviceId: cleanFormValue(form.get("serviceId")),
+    categoryName: cleanFormValue(form.get("categoryName")),
+    categoryId: cleanFormValue(form.get("categoryId")),
+    slot: cleanFormValue(form.get("slot")),
+    section: cleanFormValue(form.get("section")),
+    bannerId: cleanFormValue(form.get("bannerId")),
+    offerId: cleanFormValue(form.get("offerId")),
+    sectionId: cleanFormValue(form.get("sectionId")),
+    bookingId: cleanFormValue(form.get("bookingId")),
+    side: cleanFormValue(form.get("side")),
   };
 }
 
@@ -125,6 +132,14 @@ export async function authorizeUpload(
   }
 
   if (meta.kind === "profile-partner" || meta.kind === "kyc") {
+    if (caller.role === "admin") return;
+    if (meta.ownerId !== caller.uid) {
+      throw Object.assign(new Error("Not allowed"), { status: 403 });
+    }
+    return;
+  }
+
+  if (meta.kind === "settlement-proof") {
     if (caller.role !== "technician" && caller.role !== "admin") {
       throw Object.assign(new Error("Not allowed"), { status: 403 });
     }
@@ -138,14 +153,13 @@ export async function authorizeUpload(
     if (!meta.bookingId) {
       throw Object.assign(new Error("bookingId is required"), { status: 400 });
     }
-    if (caller.role !== "technician" && caller.role !== "admin") {
-      throw Object.assign(new Error("Not allowed"), { status: 403 });
-    }
     const snap = await getAdminDb().doc(`bookings/${meta.bookingId}`).get();
     if (!snap.exists) {
       throw Object.assign(new Error("Booking not found"), { status: 404 });
     }
-    assertBookingAccess(caller, (snap.data() || {}) as Record<string, unknown>);
+    const booking = (snap.data() || {}) as Record<string, unknown>;
+    if (caller.role === "admin") return;
+    requirePartnerBookingAccess(caller, booking);
     return;
   }
 

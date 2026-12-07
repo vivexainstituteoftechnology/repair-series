@@ -1,12 +1,24 @@
 export interface WalletLedgerEntry {
   id: string;
   partnerId: string;
-  type: "credit" | "debit" | string;
+  bookingId?: string;
+  bookingCode?: string;
+  serviceName?: string;
+  label?: string;
+  type: "PARTNER_EARNING" | "COMPANY_SHARE_DEBIT" | "SETTLEMENT_CLEARING" | "credit" | "debit" | string;
+  direction?: "CREDIT" | "DEBIT";
   amountPaise: number;
   amountRupees?: number;
+  serviceEarningPaise?: number;
+  spareEarningPaise?: number;
+  serviceCommissionPaise?: number;
+  spareCommissionPaise?: number;
+  balanceImpact?: number;
+  openingBalancePaise?: number;
+  closingBalancePaise?: number;
   balanceAfterPaise?: number;
+  paymentMethod?: string;
   reason?: string;
-  bookingId?: string;
   createdAt?: string | { seconds: number; nanoseconds: number };
 }
 
@@ -14,11 +26,16 @@ export interface TodaySettlement {
   id?: string;
   partnerId?: string;
   dateKey?: string;
+  settlementDate?: string;
   collectedCashPaise?: number;
+  totalCashCollectedPaise?: number;
   partnerPayoutPaise?: number;
   companySharePaise?: number;
+  companyShareDuePaise?: number;
+  amountRemittedPaise?: number;
+  amountOutstandingPaise?: number;
   netRemittanceDuePaise?: number;
-  status?: "PENDING" | "SUBMITTED" | "VERIFIED" | string;
+  status?: "PENDING" | "SUBMITTED" | "VERIFIED" | "SETTLED" | string;
   lastSubmissionId?: string;
   submissionStatus?: string;
 }
@@ -33,10 +50,39 @@ export interface PayoutRequest {
   processedAt?: string | { seconds: number; nanoseconds: number };
 }
 
+export interface EarningsSummary {
+  todayEarningsRupees: number;
+  thisWeekEarningsRupees: number;
+  thisMonthEarningsRupees: number;
+  lifetimeEarningsRupees: number;
+  mainServiceEarningsRupees: number;
+  sparePartsEarningsRupees: number;
+  commissionDeductedRupees: number;
+  completedJobsCount: number;
+  cashCollectedCount: number;
+  onlinePaidCount: number;
+}
+
+export interface CompanySettlementInfo {
+  companyName: string;
+  upiId?: string;
+  paymentQrUrl?: string;
+  bankName?: string;
+  accountHolder?: string;
+  accountNumber?: string;
+  ifscCode?: string;
+}
+
 export interface WalletData {
   balancePaise: number;
   balanceRupees: number;
+  withdrawableRupees: number;
+  todayCashDueRupees: number;
+  totalCashDueRupees: number;
   ledger: WalletLedgerEntry[];
   todaySettlement: TodaySettlement | null;
   payoutRequests: PayoutRequest[];
+  summary: EarningsSummary;
+  companySettlementInfo: CompanySettlementInfo | null;
+  hasMore?: boolean;
 }

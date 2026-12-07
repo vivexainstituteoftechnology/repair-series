@@ -7,19 +7,30 @@ import {
   Image,
   ActivityIndicator,
   Alert,
+  Platform,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
+import { PartnerMediaUploadKind } from "../../services/apiClient";
+import { uploadPickedImageAsset } from "../../services/mediaUpload";
+
+export type UploadMediaKind = PartnerMediaUploadKind;
 
 interface DocumentUploaderProps {
   label: string;
   description?: string;
   value?: string;
   required?: boolean;
-  onUpload: (uri: string) => void;
+  onUpload: (url: string) => void;
   onRemove?: () => void;
   aspect?: [number, number];
+  uploadKind?: UploadMediaKind;
+  ownerId?: string;
+  bookingId?: string;
+  side?: string;
+  slot?: string;
+  allowLocalFallback?: boolean;
 }
 
 export const DocumentUploader: React.FC<DocumentUploaderProps> = ({
@@ -30,8 +41,14 @@ export const DocumentUploader: React.FC<DocumentUploaderProps> = ({
   onUpload,
   onRemove,
   aspect = [4, 3],
+  uploadKind = "kyc",
+  ownerId,
+  bookingId,
+  side,
+  slot,
 }) => {
   const [loading, setLoading] = useState(false);
+  const [uploadingLabel, setUploadingLabel] = useState("Uploading securely...");
 
   const pickImage = async (useCamera = false) => {
     try {
@@ -50,38 +67,42 @@ export const DocumentUploader: React.FC<DocumentUploaderProps> = ({
       }
 
       setLoading(true);
+      setUploadingLabel("Processing photo...");
+      const pickerOptions: ImagePicker.ImagePickerOptions = {
+        mediaTypes: ["images"],
+        allowsEditing: true,
+        aspect,
+        quality: 0.55,
+        base64: Platform.OS === "web",
+      };
       const result = useCamera
-        ? await ImagePicker.launchCameraAsync({
-            mediaTypes: ["images"],
-            allowsEditing: true,
-            aspect,
-            quality: 0.7,
-            base64: true,
-          })
-        : await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ["images"],
-            allowsEditing: true,
-            aspect,
-            quality: 0.7,
-            base64: true,
-          });
+        ? await ImagePicker.launchCameraAsync(pickerOptions)
+        : await ImagePicker.launchImageLibraryAsync(pickerOptions);
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
-        // If base64 is available, build data URL for instant cross-device storage and preview
-        const uri = asset.base64
-          ? `data:image/jpeg;base64,${asset.base64}`
-          : asset.uri;
-        onUpload(uri);
+        setUploadingLabel("Uploading to secure storage...");
+        const uploadedUrl = await uploadPickedImageAsset(asset, {
+          kind: uploadKind,
+          ownerId,
+          bookingId,
+          side: side || label.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+          slot,
+        });
+        onUpload(uploadedUrl);
       }
     } catch (err: any) {
-      Alert.alert("Upload Error", err?.message || "Could not select document.");
+      Alert.alert(
+        "Upload Error",
+        err?.message || "Could not upload image. Please check your connection and try again.",
+      );
     } finally {
       setLoading(false);
     }
   };
 
   const handlePress = () => {
+    if (loading) return;
     Alert.alert("Upload Document", `Choose source for ${label}:`, [
       { text: "Take Photo", onPress: () => pickImage(true) },
       { text: "Choose from Gallery", onPress: () => pickImage(false) },
@@ -111,14 +132,22 @@ export const DocumentUploader: React.FC<DocumentUploaderProps> = ({
 
       {value ? (
         <View style={styles.previewContainer}>
-          <Image source={{ uri: value }} style={styles.previewImage} resizeMode="contain" />
+          <View style={{ position: "relative" }}>
+            <Image source={{ uri: value }} style={styles.previewImage} resizeMode="contain" />
+            {loading ? (
+              <View style={styles.previewLoadingOverlay}>
+                <ActivityIndicator size="small" color="#FFFFFF" />
+                <Text style={styles.previewLoadingText}>{uploadingLabel}</Text>
+              </View>
+            ) : null}
+          </View>
           <View style={styles.previewActions}>
-            <TouchableOpacity onPress={handlePress} style={styles.actionBtn}>
+            <TouchableOpacity onPress={handlePress} disabled={loading} style={styles.actionBtn}>
               <Ionicons name="camera-reverse-outline" size={15} color={COLORS.primary} />
-              <Text style={styles.actionBtnText}>Change</Text>
+              <Text style={styles.actionBtnText}>{loading ? "Uploading..." : "Change"}</Text>
             </TouchableOpacity>
             {onRemove ? (
-              <TouchableOpacity onPress={onRemove} style={styles.removeBtn}>
+              <TouchableOpacity onPress={onRemove} disabled={loading} style={styles.removeBtn}>
                 <Ionicons name="trash-outline" size={15} color={COLORS.danger} />
                 <Text style={styles.removeBtnText}>Remove</Text>
               </TouchableOpacity>
@@ -132,7 +161,10 @@ export const DocumentUploader: React.FC<DocumentUploaderProps> = ({
           style={styles.uploadBox}
         >
           {loading ? (
-            <ActivityIndicator size="small" color={COLORS.primary} />
+            <View style={{ alignItems: "center", gap: 6 }}>
+              <ActivityIndicator size="small" color={COLORS.primary} />
+              <Text style={styles.uploadSubPrompt}>{uploadingLabel}</Text>
+            </View>
           ) : (
             <>
               <View style={styles.uploadIconCircle}>
@@ -240,6 +272,22 @@ const styles = StyleSheet.create({
     width: "100%",
     height: 160,
     backgroundColor: "#111",
+  },
+  previewLoadingOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(15, 23, 42, 0.65)",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  previewLoadingText: {
+    ...TYPOGRAPHY.small,
+    color: "#FFFFFF",
+    fontWeight: "700",
   },
   previewActions: {
     flexDirection: "row",

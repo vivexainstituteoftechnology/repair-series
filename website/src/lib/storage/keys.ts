@@ -98,6 +98,8 @@ export function buildPublicImageKey(input: ImageKeyInput): string {
       return `${ROOT}/bookings/${safeId(input.bookingId)}/pause-damaged-${stamp()}`;
     case "booking-pause-resume":
       return `${ROOT}/bookings/${safeId(input.bookingId)}/pause-resume-${stamp()}`;
+    case "settlement-proof":
+      return `${ROOT}/settlements/${safeId(input.ownerId)}/proof-${stamp()}`;
     case "payment-qr":
       return `${ROOT}/company/payment-qr-${stamp()}`;
     case "company":

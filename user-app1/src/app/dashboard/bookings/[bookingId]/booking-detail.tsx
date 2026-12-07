@@ -12,6 +12,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { formatAddressForDisplay } from "@/lib/booking/address";
 import { getCustomerTotal } from "@/lib/booking/finance";
 import { BookingExtrasApproval } from "@/components/booking-extras-approval";
+import { BookingPauseApproval } from "@/components/booking-pause-approval";
 import { BookingPaymentRequestBanner } from "@/components/booking-payment-request";
 import { launchRazorpayCustomerCheckout } from "@/lib/payments/client-checkout";
 import { cancelBookingByUser } from "@/lib/booking/allocation";
@@ -552,11 +553,87 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
           ) : null}
 
           {user ? (
-            <BookingExtrasApproval
-              bookingId={bookingId}
-              customerId={user.uid}
-              request={booking.extrasApprovalRequest as Record<string, unknown> | undefined}
-            />
+            <>
+              <BookingPauseApproval
+                bookingId={bookingId}
+                pauseRequest={booking.pauseRequest as Record<string, unknown> | undefined}
+              />
+              <BookingExtrasApproval
+                bookingId={bookingId}
+                customerId={user.uid}
+                request={booking.extrasApprovalRequest as Record<string, unknown> | undefined}
+              />
+            </>
+          ) : null}
+
+          {Array.isArray(booking.pauseHistory) && booking.pauseHistory.length > 0 ? (
+            <div className="rounded-[24px] border bg-white p-6 shadow-sm">
+              <h2 className="text-lg font-bold text-[#0a0f1c]">Pause &amp; Resume Evidence</h2>
+              <div className="mt-4 space-y-4">
+                {(booking.pauseHistory as Array<Record<string, unknown>>).map((entry, idx) => (
+                  <div key={idx} className="rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm">
+                    <div className="font-semibold text-[#0a0f1c]">
+                      Reason: {String(entry.reason || "Follow-up visit")}
+                    </div>
+                    {entry.expectedReturnDate ? (
+                      <div className="mt-0.5 text-xs text-[#64748b]">
+                        Return schedule: {String(entry.expectedReturnDate)} ·{" "}
+                        {String(entry.expectedReturnSlotLabel || "")}
+                      </div>
+                    ) : null}
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      {entry.damagedPartImageUrl ? (
+                        <div>
+                          <div className="mb-1 text-xs font-medium text-[#64748b]">
+                            Inspection / Damaged Part Photo
+                          </div>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={String(entry.damagedPartImageUrl)}
+                            alt="Damaged part evidence"
+                            className="h-36 w-full rounded-lg border object-cover"
+                          />
+                        </div>
+                      ) : null}
+                      {entry.resumePartImageUrl ? (
+                        <div>
+                          <div className="mb-1 text-xs font-medium text-emerald-700">
+                            Resumed Service Progress Photo
+                          </div>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={String(entry.resumePartImageUrl)}
+                            alt="Work resumed progress"
+                            className="h-36 w-full rounded-lg border object-cover"
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {Array.isArray((booking as Record<string, unknown>).completionPhotos) &&
+          ((booking as Record<string, unknown>).completionPhotos as Array<{ url?: string }>).length > 0 ? (
+            <div className="rounded-[24px] border bg-white p-6 shadow-sm">
+              <h2 className="text-lg font-bold text-[#0a0f1c]">Completed Job Photos</h2>
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {((booking as Record<string, unknown>).completionPhotos as Array<{ url?: string }>).map(
+                  (ph, idx) =>
+                    ph?.url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        key={idx}
+                        src={ph.url}
+                        alt={`Completion proof ${idx + 1}`}
+                        className="h-32 w-full rounded-xl border object-cover"
+                      />
+                    ) : null,
+                )}
+              </div>
+            </div>
           ) : null}
 
           {String(booking.status).toLowerCase() === "completed" ? (
@@ -736,6 +813,18 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
                 <span className="text-[#64748b]">Service charge</span>
                 <span>₹{serviceCharge}</span>
               </div>
+              {Number((booking as Record<string, unknown>).addedServicesAmount || 0) > 0 ? (
+                <div className="flex justify-between">
+                  <span className="text-[#64748b]">Additional services</span>
+                  <span>₹{Number((booking as Record<string, unknown>).addedServicesAmount)}</span>
+                </div>
+              ) : null}
+              {Number((booking as Record<string, unknown>).sparePartValue || 0) > 0 ? (
+                <div className="flex justify-between">
+                  <span className="text-[#64748b]">Spare parts</span>
+                  <span>₹{Number((booking as Record<string, unknown>).sparePartValue)}</span>
+                </div>
+              ) : null}
               {convenienceFee > 0 ? (
                 <div className="flex justify-between">
                   <span className="text-[#64748b]">Convenience fee</span>

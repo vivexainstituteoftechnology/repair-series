@@ -4,6 +4,7 @@ import { jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { applyVerifiedPayment } from "@/lib/payments/applyVerifiedPayment";
 import { applyPartnerWalletPayment } from "@/lib/payments/applyPartnerWalletPayment";
 import { verifyRazorpayWebhookSignature } from "@/lib/payments/razorpay";
+import { finalizeCompletedBooking } from "@/lib/booking/completeBookingPipeline";
 
 export const runtime = "nodejs";
 
@@ -16,6 +17,21 @@ type RazorpayWebhookPayload = {
         order_id?: string;
         amount?: number;
         status?: string;
+        notes?: Record<string, string>;
+      };
+    };
+    payment_link?: {
+      entity?: {
+        id?: string;
+        amount?: number;
+        amount_paid?: number;
+        status?: string;
+        notes?: Record<string, string>;
+      };
+    };
+    qr_code?: {
+      entity?: {
+        id?: string;
         notes?: Record<string, string>;
       };
     };
@@ -32,21 +48,31 @@ export async function POST(req: NextRequest) {
 
     const body = JSON.parse(rawBody) as RazorpayWebhookPayload;
     const event = String(body.event || "");
-    if (event !== "payment.captured") {
+    if (!["payment.captured", "payment_link.paid", "qr_code.credited"].includes(event)) {
       return jsonWithCors(req, { ok: true, ignored: true });
     }
 
     const entity = body.payload?.payment?.entity;
-    const paymentId = String(entity?.id || "").trim();
+    const linkEntity = body.payload?.payment_link?.entity;
+    const qrEntity = body.payload?.qr_code?.entity;
+
+    const paymentId = String(entity?.id || linkEntity?.id || "").trim();
     const orderId = String(entity?.order_id || "").trim();
-    const status = String(entity?.status || "").toLowerCase();
-    if (!paymentId || !orderId || status !== "captured") {
+    const linkId = String(linkEntity?.id || "").trim();
+    const qrId = String(qrEntity?.id || "").trim();
+    const status = String(entity?.status || linkEntity?.status || "").toLowerCase();
+
+    if (event === "payment.captured" && (!paymentId || status !== "captured")) {
       return jsonWithCors(req, { ok: true, ignored: true });
     }
 
     const db = getAdminDb();
-    const notes = entity?.notes || {};
-    if (String(notes.purpose || "") === "partner_wallet_settlement") {
+    const notes = {
+      ...(qrEntity?.notes || {}),
+      ...(linkEntity?.notes || {}),
+      ...(entity?.notes || {}),
+    };
+    if (String(notes.purpose || "") === "partner_wallet_settlement" && paymentId && orderId) {
       const partnerId = String(notes.partnerId || "").trim();
       const paymentIntentId = String(notes.paymentIntentId || "").trim();
       const amountPaise = Math.round(Number(entity?.amount || 0));
@@ -63,7 +89,7 @@ export async function POST(req: NextRequest) {
     }
 
     let bookingId = String(notes.bookingId || "").trim();
-    if (!bookingId) {
+    if (!bookingId && orderId) {
       const q = await db
         .collection("bookings")
         .where("payment.razorpayOrderId", "==", orderId)
@@ -71,13 +97,31 @@ export async function POST(req: NextRequest) {
         .get();
       bookingId = q.empty ? "" : q.docs[0]!.id;
     }
-    if (!bookingId) {
-      const intentQ = await db
-        .collection("partnerWalletPayments")
-        .where("razorpayOrderId", "==", orderId)
+    if (!bookingId && linkId) {
+      const q = await db
+        .collection("bookings")
+        .where("payment.razorpayLinkId", "==", linkId)
         .limit(1)
         .get();
-      if (!intentQ.empty) {
+      bookingId = q.empty ? "" : q.docs[0]!.id;
+    }
+    if (!bookingId && qrId) {
+      const q = await db
+        .collection("bookings")
+        .where("payment.razorpayQrId", "==", qrId)
+        .limit(1)
+        .get();
+      bookingId = q.empty ? "" : q.docs[0]!.id;
+    }
+    if (!bookingId) {
+      const intentQ = orderId
+        ? await db
+            .collection("partnerWalletPayments")
+            .where("razorpayOrderId", "==", orderId)
+            .limit(1)
+            .get()
+        : null;
+      if (intentQ && !intentQ.empty) {
         const intent = intentQ.docs[0]!;
         const data = intent.data() || {};
         const walletResult = await applyPartnerWalletPayment(db, {
@@ -94,15 +138,21 @@ export async function POST(req: NextRequest) {
       return jsonWithCors(req, { error: "Payment not mapped" }, { status: 404 });
     }
 
-    const amountRupees = Number(entity?.amount || 0) / 100;
+    const amountPaise = Number(entity?.amount || linkEntity?.amount_paid || linkEntity?.amount || 0);
+    const amountRupees = amountPaise / 100;
+    const keyId = paymentId || linkId || qrId;
     const result = await applyVerifiedPayment(db, {
       bookingId,
       method: "ONLINE",
       amount: amountRupees,
-      razorpayOrderId: orderId,
-      razorpayPaymentId: paymentId,
-      idempotencyKey: `rzp:${paymentId}`,
+      razorpayOrderId: orderId || undefined,
+      razorpayPaymentId: paymentId || undefined,
+      idempotencyKey: `rzp:${keyId}`,
     });
+
+    if (result.applied) {
+      await finalizeCompletedBooking(db, bookingId);
+    }
 
     return jsonWithCors(req, { ok: true, applied: result.applied, bookingId });
   } catch (err) {

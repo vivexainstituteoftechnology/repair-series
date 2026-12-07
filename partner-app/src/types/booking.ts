@@ -2,6 +2,7 @@ export type BookingStatus =
   | "New"
   | "Assigned"
   | "InProgress"
+  | "Paused"
   | "Completed"
   | "Cancelled";
 
@@ -16,7 +17,10 @@ export type BookingLifecycleStatus =
   | "DIAGNOSIS"
   | "ADDITIONAL_APPROVAL"
   | "WORK_IN_PROGRESS"
+  | "JOB_PAUSE_REQUESTED"
+  | "JOB_PAUSED"
   | "WORK_COMPLETED"
+  | "PAYMENT_PENDING"
   | "INVOICE_GENERATED"
   | "COMPLETED"
   | "RATED"
@@ -29,72 +33,167 @@ export type AssignmentStatus =
   | "DECLINED"
   | "UNRESPONDED";
 
-export interface BookingAddress {
-  line1?: string;
-  line2?: string;
-  city?: string;
-  pincode?: string;
-  landmark?: string;
-  lat?: number;
-  lng?: number;
-  formattedAddress?: string;
-}
-
 export interface BookingServiceItem {
+  id?: string;
   serviceId?: string;
-  serviceName?: string;
-  variantId?: string;
-  variantName?: string;
+  title: string;
+  name?: string;
   price?: number;
   unitPrice?: number;
+  lineTotal?: number;
   quantity?: number;
-  categoryId?: string;
-  serviceCategoryId?: string;
+  variantTitle?: string;
+  imageUrl?: string;
+  description?: string;
+}
+
+export interface BookingPauseEntry {
+  pauseId?: string;
+  reason: string;
+  notes?: string;
+  damagedPartImageUrl: string;
+  resumePartImageUrl?: string;
+  expectedReturnDate: string;
+  expectedReturnSlotIndex: number;
+  expectedReturnSlotLabel?: string;
+  pausedAt: string;
+  resumedAt?: string;
+  status?: string;
+}
+
+export interface BookingPauseRequest {
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  reason: string;
+  notes?: string;
+  damagedPartImageUrl: string;
+  expectedReturnDate: string;
+  expectedReturnSlotIndex: number;
+  expectedReturnSlotLabel?: string;
+  requestedAt: string;
+  requestedBy: string;
+  customerResponseAt?: string;
+  rejectionReason?: string;
+}
+
+export interface BookingExtrasApprovalRequest {
+  status: "PENDING" | "APPROVED" | "REJECTED" | string;
+  requestedAt?: string;
+  requestedBy?: string;
+  notes?: string;
+  proposedServiceChange?: {
+    serviceId: string;
+    title: string;
+    price: number;
+    imageUrl?: string;
+  } | null;
+  replacementService?: {
+    serviceId?: string;
+    serviceName?: string;
+    title?: string;
+    price?: number;
+    imageUrl?: string;
+  } | null;
+  proposedAddOnServices?: BookingServiceItem[];
+  proposedAdditionalServices?: BookingServiceItem[];
+  proposedSpareParts?: BookingServiceItem[];
+  proposedTotalDelta?: number;
+  proposedNewTotal?: number;
+  resolvedAt?: string;
+  rejectionReason?: string;
 }
 
 export interface BookingDoc {
   id: string;
-  bookingId?: string;
+  bookingCode?: string;
   customerId: string;
   customerName?: string;
   customerPhone?: string;
-  customerNotes?: string;
-  address?: BookingAddress;
-  serviceId?: string;
-  serviceName?: string;
-  serviceImage?: string;
-  items?: BookingServiceItem[];
-  addOnServices?: Array<{ title?: string; amount?: number; quantity?: number }>;
-  additionalServices?: Array<{ title?: string; amount?: number; quantity?: number }>;
-  status: BookingStatus;
-  lifecycleStatus?: BookingLifecycleStatus | string;
-  assignmentStatus?: AssignmentStatus | string;
+  customerEmail?: string;
   technicianId?: string;
   technicianName?: string;
-  partnerAssignments?: Array<{
-    partnerId?: string;
+  technicianPhone?: string;
+  categoryId?: string;
+  categoryName?: string;
+  serviceId?: string;
+  serviceName: string;
+  serviceDescription?: string;
+  serviceImage?: string;
+  services?: BookingServiceItem[];
+  additionalServices?: BookingServiceItem[];
+  addOnServices?: BookingServiceItem[];
+  spareParts?: BookingServiceItem[];
+  status: BookingStatus | string;
+  lifecycleStatus?: BookingLifecycleStatus | string;
+  assignmentStatus?: AssignmentStatus | string;
+  amount: number;
+  servicePrice?: number;
+  originalBookingAmount?: number;
+  addedServicesAmount?: number;
+  sparePartValue?: number;
+  discountAmount?: number;
+  convenienceFee?: number;
+  customerTotal?: number;
+  quotedFinalAmount?: number;
+  partnerPayout?: number;
+  technicianPayout?: number;
+  financeSnapshot?: {
+    formulaVersion?: string;
+    serviceAmount?: number;
+    addedServicesAmount?: number;
+    sparePartValue?: number;
+    finalAmount?: number;
+    platformFeePercent?: number;
+    addonFeePercent?: number;
+    sparePartCommissionPercent?: number;
+    platformFeeAmount?: number;
+    addonFeeAmount?: number;
+    sparePartFeeAmount?: number;
+    technicianServiceEarning?: number;
+    technicianAddonEarning?: number;
+    technicianSpareEarning?: number;
+    technicianFinalEarning?: number;
+    companyEarnings?: number;
+  };
+  paymentStatus?: "PENDING" | "PAID" | "CASH_COLLECTED" | string;
+  paymentMethod?: "CASH" | "ONLINE" | "UPI" | string;
+  payment?: {
     status?: string;
-    categoryId?: string;
-  }>;
+    method?: string;
+    amount?: number;
+    razorpayOrderId?: string;
+    razorpayPaymentId?: string;
+  };
   scheduledDate?: string;
   scheduledTime?: string;
   scheduledSlot?: string;
   timeSlot?: string;
-  otp?: string;
-  otpVerifiedAt?: string | { seconds: number; nanoseconds: number };
-  serviceStartedAt?: string | { seconds: number; nanoseconds: number };
-  completedAt?: string | { seconds: number; nanoseconds: number };
-  amount?: number;
-  baseAmount?: number;
-  customerTotal?: number;
-  partnerPayout?: number;
-  technicianPayout?: number;
-  visitingCharge?: number;
-  convenienceFee?: number;
-  paymentStatus?: "pending" | "paid" | string;
-  paymentMethod?: "CASH" | "ONLINE" | "COD" | string;
-  distanceKm?: number;
-  completionPhoto?: { url?: string };
-  createdAt?: string | { seconds: number; nanoseconds: number };
-  updatedAt?: string | { seconds: number; nanoseconds: number };
+  slotIndex?: number;
+  address?: {
+    line1?: string;
+    line2?: string;
+    city?: string;
+    state?: string;
+    pincode?: string;
+    latitude?: number;
+    longitude?: number;
+    lat?: number;
+    lng?: number;
+  };
+  customerAddress?: string;
+  latitude?: number;
+  longitude?: number;
+  notes?: string;
+  otpLastSentAt?: string;
+  extrasApprovalRequest?: BookingExtrasApprovalRequest | null;
+  pauseRequest?: BookingPauseRequest | null;
+  currentPause?: BookingPauseEntry | null;
+  pauseHistory?: BookingPauseEntry[];
+  completionPhoto?: { url: string; uploadedAt?: string };
+  completionPhotos?: Array<{ url: string; uploadedAt?: string }>;
+  invoiceId?: string;
+  invoiceNumber?: string;
+  invoicePdfUrl?: string;
+  createdAt?: any;
+  updatedAt?: any;
+  completedAt?: any;
 }
