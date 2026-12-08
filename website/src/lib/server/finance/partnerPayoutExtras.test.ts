@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { deleteApp, getApps, initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
 import { calculateTransactionFinance } from "./calculateTransaction";
 import { financeFromBooking } from "./fromBooking";
 
@@ -191,5 +193,72 @@ describe("partner payout includes additional services", () => {
     });
     assert.equal(snap.technicianFinalEarning, 874);
     assert.equal(snap.finalAmount, 1548);
+  });
+
+  it("financeSnapshot from v2 and v3 never contains undefined values for Firestore serialization", async () => {
+    const collectUndefinedPaths = (val: unknown, prefix = ""): string[] => {
+      if (val === undefined) return [prefix || "(root)"];
+      if (Array.isArray(val)) {
+        return val.flatMap((item, idx) => collectUndefinedPaths(item, `${prefix}[${idx}]`));
+      }
+      if (val && typeof val === "object") {
+        return Object.entries(val as Record<string, unknown>).flatMap(([k, v]) =>
+          collectUndefinedPaths(v, prefix ? `${prefix}.${k}` : k),
+        );
+      }
+      return [];
+    };
+
+    const cases = [
+      financeFromBooking({
+        booking: {
+          financeFormulaVersion: "v3",
+          servicePrice: 499,
+          customerConvenienceFee: 29,
+          visitingCharge: 0,
+        },
+      }),
+      financeFromBooking({
+        booking: {
+          financeFormulaVersion: "v3",
+          servicePrice: 499,
+          customerConvenienceFee: 29,
+          visitingCharge: 99,
+          spareParts: [{ title: "Valve", price: 200, quantity: 1 }],
+        },
+      }),
+      financeFromBooking({
+        booking: {
+          financeFormulaVersion: "v2",
+          servicePrice: 799,
+          additionalServices: [{ title: "Jet wash", price: 250, quantity: 1 }],
+          spareParts: [{ title: "Hose", price: 150, quantity: 2 }],
+        },
+      }),
+    ];
+
+    for (const snap of cases) {
+      assert.deepEqual(collectUndefinedPaths(snap), []);
+    }
+
+    const appName = `test-firestore-serialize-${Date.now()}`;
+    const app = initializeApp({ projectId: "demo-repair-series" }, appName);
+    try {
+      const db = getFirestore(app);
+      const wb = db.batch();
+      wb.update(db.doc("bookings/test-change-approval"), {
+        financeSnapshot: cases[0],
+      });
+      wb.update(db.doc("bookings/test-change-approval-2"), {
+        financeSnapshot: cases[1],
+      });
+      wb.update(db.doc("bookings/test-change-approval-3"), {
+        financeSnapshot: cases[2],
+      });
+    } finally {
+      if (getApps().some((a) => a.name === appName)) {
+        await deleteApp(app);
+      }
+    }
   });
 });

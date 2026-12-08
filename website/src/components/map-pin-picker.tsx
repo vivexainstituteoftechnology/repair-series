@@ -20,6 +20,7 @@ type Props = {
   lng: number | null;
   onChange: (lat: number, lng: number) => void;
   onAddressPopulate?: (details: PopulatedAddress) => void;
+  hideDetectButton?: boolean;
 };
 
 type AutocompletePrediction = {
@@ -38,11 +39,32 @@ type AutocompletePrediction = {
   };
 };
 
-export function MapPinPicker({ lat, lng, onChange, onAddressPopulate }: Props) {
+export function MapPinPicker({
+  lat,
+  lng,
+  onChange,
+  onAddressPopulate,
+  hideDetectButton = false,
+}: Props) {
   const hasPin = Number.isFinite(Number(lat)) && Number.isFinite(Number(lng));
   const la = Number(lat);
   const ln = Number(lng);
   const delta = 0.0008;
+
+  const nudgePin = async (nextLat: number, nextLng: number) => {
+    onChange(nextLat, nextLng);
+    if (!onAddressPopulate) return;
+    try {
+      const rev = await reverseGeocode(nextLat, nextLng);
+      onAddressPopulate({
+        ...rev,
+        lat: nextLat,
+        lng: nextLng,
+      });
+    } catch {
+      /* keep raw pin coords */
+    }
+  };
 
   const [searchQuery, setSearchQuery] = useState("");
   const [predictions, setPredictions] = useState<AutocompletePrediction[]>([]);
@@ -51,12 +73,14 @@ export function MapPinPicker({ lat, lng, onChange, onAddressPopulate }: Props) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
+  const hasActiveSearch = searchQuery.trim().length >= 2;
+  const visiblePredictions = hasActiveSearch ? predictions : [];
+  const isDropdownOpen = hasActiveSearch && dropdownOpen && visiblePredictions.length > 0;
+
   // Autocomplete search
   useEffect(() => {
     if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
-    if (!searchQuery.trim() || searchQuery.trim().length < 2) {
-      setPredictions([]);
-      setDropdownOpen(false);
+    if (!hasActiveSearch) {
       return;
     }
 
@@ -81,7 +105,7 @@ export function MapPinPicker({ lat, lng, onChange, onAddressPopulate }: Props) {
     return () => {
       if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
     };
-  }, [searchQuery]);
+  }, [hasActiveSearch, searchQuery]);
 
   const selectPrediction = async (item: AutocompletePrediction) => {
     setDropdownOpen(false);
@@ -202,15 +226,17 @@ export function MapPinPicker({ lat, lng, onChange, onAddressPopulate }: Props) {
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={handleGetCurrentLocation}
-          disabled={locating}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#C45508]/30 bg-white px-3 text-xs font-bold text-[#C45508] transition hover:bg-[#FFF7ED] disabled:opacity-50 dark:bg-slate-800 dark:hover:bg-slate-700"
-        >
-          {locating ? <Loader2 className="size-3.5 animate-spin" /> : <Crosshair className="size-3.5" />}
-          <span>{locating ? "Detecting GPS..." : "Detect My Location"}</span>
-        </button>
+        {!hideDetectButton ? (
+          <button
+            type="button"
+            onClick={handleGetCurrentLocation}
+            disabled={locating}
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#C45508]/30 bg-white px-3 text-xs font-bold text-[#C45508] transition hover:bg-[#FFF7ED] disabled:opacity-50 dark:bg-slate-800 dark:hover:bg-slate-700"
+          >
+            {locating ? <Loader2 className="size-3.5 animate-spin" /> : <Crosshair className="size-3.5" />}
+            <span>{locating ? "Detecting GPS..." : "Detect My Location"}</span>
+          </button>
+        ) : null}
       </div>
 
       {/* Autocomplete Search Bar */}
@@ -242,9 +268,9 @@ export function MapPinPicker({ lat, lng, onChange, onAddressPopulate }: Props) {
         </div>
 
         {/* Dropdown Predictions */}
-        {dropdownOpen && predictions.length > 0 && (
+        {isDropdownOpen && (
           <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-800">
-            {predictions.map((item) => (
+            {visiblePredictions.map((item) => (
               <button
                 key={item.placeId}
                 type="button"
@@ -306,10 +332,10 @@ export function MapPinPicker({ lat, lng, onChange, onAddressPopulate }: Props) {
 
           <div className="flex items-center gap-1">
             <span className="mr-1 text-[11px] font-bold uppercase text-slate-400">Fine-tune:</span>
-            <Nudge label="↑" title="Move North" onClick={() => onChange(la + delta, ln)} />
-            <Nudge label="↓" title="Move South" onClick={() => onChange(la - delta, ln)} />
-            <Nudge label="←" title="Move West" onClick={() => onChange(la, ln - delta)} />
-            <Nudge label="→" title="Move East" onClick={() => onChange(la, ln + delta)} />
+            <Nudge label="↑" title="Move North" onClick={() => void nudgePin(la + delta, ln)} />
+            <Nudge label="↓" title="Move South" onClick={() => void nudgePin(la - delta, ln)} />
+            <Nudge label="←" title="Move West" onClick={() => void nudgePin(la, ln - delta)} />
+            <Nudge label="→" title="Move East" onClick={() => void nudgePin(la, ln + delta)} />
             <a
               href={`https://www.google.com/maps?q=${la},${ln}`}
               target="_blank"

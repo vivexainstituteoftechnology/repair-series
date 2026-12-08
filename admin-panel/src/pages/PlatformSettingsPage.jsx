@@ -159,7 +159,7 @@ export function PlatformSettingsPage() {
       return
     }
     if (!isStorageConfigured()) {
-      toast.error('Set VITE_WEBSITE_API_URL so payment QR images can upload to Cloudinary.')
+      toast.error('Set VITE_CLOUDINARY_CLOUD_NAME and VITE_CLOUDINARY_UPLOAD_PRESET so payment QR images can upload to Cloudinary.')
       return
     }
     try {

@@ -36,23 +36,38 @@ export function GuestBrowseProvider({ children }: { children: ReactNode }) {
   const [isGuestBrowse, setIsGuestBrowse] = useState(false);
 
   useEffect(() => {
-    try {
-      setIsGuestBrowse(localStorage.getItem(GUEST_BROWSE_KEY) === "1");
-    } catch {
-      setIsGuestBrowse(false);
-    } finally {
-      setReady(true);
-    }
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        setIsGuestBrowse(localStorage.getItem(GUEST_BROWSE_KEY) === "1");
+      } catch {
+        setIsGuestBrowse(false);
+      } finally {
+        setReady(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
     if (!user) return;
-    setIsGuestBrowse(false);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        setIsGuestBrowse(false);
+      }
+    });
     try {
       localStorage.removeItem(GUEST_BROWSE_KEY);
     } catch {
       /* ignore */
     }
+    return () => {
+      cancelled = true;
+    };
   }, [user]);
 
   const enterGuestBrowse = useCallback(() => {

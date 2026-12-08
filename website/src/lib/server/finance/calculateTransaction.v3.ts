@@ -26,10 +26,14 @@ export function calculateTransactionFinanceV3(input: FinanceInput): FinanceSnaps
   const add = (rupees: number) => toRupees(toPaise(rupees) + visitPaise);
   const visitingCharge = toRupees(visitPaise);
 
+  const basePage1 = { ...base.page1 };
+  delete basePage1.extraItems;
   const page1 = {
-    ...base.page1,
+    ...basePage1,
     itemLabel: "Convenience Fee",
-    extraItems: visitPaise > 0 ? [{ label: "Visiting Charge", amount: visitingCharge }] : undefined,
+    ...(visitPaise > 0
+      ? { extraItems: [{ label: "Visiting Charge", amount: visitingCharge }] }
+      : {}),
     grossAmount: add(base.page1.grossAmount),
     taxableValue: base.page1.taxableValue,
     totalAmount: add(base.page1.totalAmount),

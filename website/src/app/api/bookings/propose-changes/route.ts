@@ -10,6 +10,8 @@ import { assertActivePartnerAccount } from "@/lib/server/partner-auth";
 import { LIFECYCLE } from "@/lib/booking/lifecycle";
 import { financeFromBooking } from "@/lib/server/finance/fromBooking";
 import { sendBookingNotification } from "@/lib/notifications/send";
+import { getActiveVariations } from "@/lib/services/pricing";
+import type { ServiceDoc } from "@/lib/booking/types";
 
 export const runtime = "nodejs";
 
@@ -41,7 +43,7 @@ export async function POST(req: NextRequest) {
     const body = (await req.json().catch(() => ({}))) as {
       bookingId?: string;
       skip?: boolean;
-      replacementService?: { serviceId?: string } | null;
+      replacementService?: { serviceId?: string; variationId?: string } | null;
       proposedAdditionalServices?: CatalogQtyInput[];
       proposedSpareParts?: CatalogQtyInput[];
       notes?: string;
@@ -87,6 +89,7 @@ export async function POST(req: NextRequest) {
     }
 
     const repId = String(body.replacementService?.serviceId || "").trim();
+    const repVariationId = String(body.replacementService?.variationId || "").trim();
     const additionalList = normalizeQtyList(body.proposedAdditionalServices);
     const spareList = normalizeQtyList(body.proposedSpareParts);
 
@@ -109,15 +112,67 @@ export async function POST(req: NextRequest) {
       if (svcData.isActive === false || svcData.active === false) {
         return jsonWithCors(req, { error: "Selected main service is currently inactive." }, { status: 400 });
       }
-      const newPrice = Math.max(0, Number(svcData.price ?? svcData.basePrice ?? 0));
+
+      const activeVars = getActiveVariations({ id: repId, ...(svcData as Partial<ServiceDoc>) });
+      let matchedVar = repVariationId
+        ? activeVars.find((v) => v.id === repVariationId) || null
+        : null;
+
+      if (!matchedVar && repVariationId) {
+        const varDocSnap = await db.doc(`variations/${repVariationId}`).get();
+        if (varDocSnap.exists) {
+          const vd = (varDocSnap.data() || {}) as Record<string, unknown>;
+          const belongToService = !vd.serviceId || String(vd.serviceId).trim() === repId;
+          const vPrice = Number(vd.price ?? vd.amount);
+          if (belongToService && Number.isFinite(vPrice) && vPrice >= 0) {
+            matchedVar = {
+              id: varDocSnap.id,
+              title: String(vd.title ?? vd.name ?? "").trim(),
+              price: vPrice,
+              imageUrl: String(vd.imageUrl ?? vd.image ?? "").trim() || null,
+            };
+          }
+        }
+      }
+
+      const requiresVariation = Boolean(svcData.hasVariations) || activeVars.length > 0;
+      if (requiresVariation && !matchedVar) {
+        return jsonWithCors(
+          req,
+          { error: "Please select a valid service variation before submitting." },
+          { status: 400 },
+        );
+      }
+
+      const baseSvcName = String(svcData.name || svcData.title || "Main Service").trim();
+      const baseSvcImage = String(svcData.imageUrl || svcData.image || svcData.homeImage || "").trim();
+      const newPrice = matchedVar
+        ? Math.max(0, Number(matchedVar.price))
+        : Math.max(0, Number(svcData.price ?? svcData.basePrice ?? svcData.amount ?? 0));
+      const variationTitle = matchedVar ? String(matchedVar.title || matchedVar.name || "").trim() : "";
+      const variationImg = matchedVar ? String(matchedVar.imageUrl || matchedVar.image || "").trim() : "";
+
       replacementService = {
         serviceId: repId,
-        serviceName: String(svcData.name || svcData.title || "Main Service").trim(),
+        serviceName: baseSvcName,
+        ...(matchedVar
+          ? {
+              variationId: matchedVar.id,
+              variationName: variationTitle,
+              variationImage: variationImg || null,
+              title: variationTitle ? `${baseSvcName} - ${variationTitle}` : baseSvcName,
+            }
+          : {
+              variationId: null,
+              variationName: null,
+              variationImage: null,
+              title: baseSvcName,
+            }),
         previousServiceId: String(booking.serviceId || ""),
         previousServiceName: String(booking.serviceName || "Original Service"),
         previousPrice: Number(booking.servicePrice ?? booking.amount ?? 0),
         price: newPrice,
-        imageUrl: String(svcData.imageUrl || svcData.image || ""),
+        imageUrl: variationImg || baseSvcImage,
       };
     }
 

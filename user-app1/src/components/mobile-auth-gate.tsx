@@ -8,6 +8,7 @@ import { SkeletonHeroMarketplace, SkeletonSection } from "@/components/ui/skelet
 const MOBILE_PUBLIC_PATHS = [
   "/auth",
   "/auth/forgot-password",
+  "/about",
   "/privacy-policy",
   "/terms",
   "/refund",

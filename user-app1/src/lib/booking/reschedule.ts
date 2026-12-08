@@ -18,12 +18,19 @@ import { getServiceCategoryId } from "@/lib/booking/slot-availability";
 import { loadService } from "@/lib/services/helpers";
 import { evaluateReschedule, slotStartMsFromBooking } from "@/lib/booking/cancellationPolicy";
 
-function scheduledAtFromLocalSlot(dateKey: string, startHour: number): Date {
+function scheduledAtFromLocalSlot(
+  dateKey: string,
+  startHour: number,
+  startMin?: number,
+): Date {
   const parts = String(dateKey).trim().split("-").map(Number);
   if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
     return new Date(NaN);
   }
   const [y, m, d] = parts;
+  if (startMin != null && Number.isFinite(startMin) && startMin >= 0) {
+    return new Date(y, m - 1, d, Math.floor(startMin / 60), startMin % 60, 0, 0);
+  }
   return new Date(y, m - 1, d, startHour, 0, 0, 0);
 }
 
@@ -39,6 +46,10 @@ export async function rescheduleBooking(
     dateKey: string;
     slotId?: string;
     slotIndex?: number;
+    startMin?: number;
+    endMin?: number;
+    durationMinutes?: number;
+    reservedSlotIndices?: number[];
   },
 ): Promise<void> {
   const liveUser = getAuthClient()?.currentUser;
@@ -87,7 +98,18 @@ export async function rescheduleBooking(
   const userLat = Number(addr.lat);
   const userLng = Number(addr.lng);
 
-  const scheduledAtDate = scheduledAtFromLocalSlot(params.dateKey, slot.startHour);
+  const startMin = params.startMin ?? slot.startMin ?? slot.startHour * 60;
+  const dur =
+    (params.durationMinutes ?? slot.durationMinutes ?? Number(data.durationMinutes)) || 60;
+  const endMin = params.endMin ?? slot.endMin ?? startMin + dur;
+  const reservedSlotIndices =
+    Array.isArray(params.reservedSlotIndices) && params.reservedSlotIndices.length > 0
+      ? params.reservedSlotIndices
+      : slot.touchedSlotIndices?.length
+        ? slot.touchedSlotIndices
+        : [slot.slotIndex];
+
+  const scheduledAtDate = scheduledAtFromLocalSlot(params.dateKey, slot.startHour, startMin);
   if (Number.isNaN(scheduledAtDate.getTime())) {
     throw new Error("Invalid booking date.");
   }
@@ -99,6 +121,7 @@ export async function rescheduleBooking(
     technicianId: data.technicianId,
     scheduledSlotDate: data.scheduledSlotDate,
     scheduledSlotIndex: data.scheduledSlotIndex,
+    reservedSlotIndices: data.reservedSlotIndices,
   };
 
   try {
@@ -118,6 +141,10 @@ export async function rescheduleBooking(
           dateStr: params.dateKey,
           slotIndex: slot.slotIndex,
           slotLabel,
+          reservedSlotIndices,
+          startMin,
+          endMin,
+          durationMinutes: dur,
           categoryId: categoryId || undefined,
           serviceTypeId: serviceTypeId || undefined,
           serviceCategoryId: serviceCategoryId || undefined,
@@ -131,6 +158,10 @@ export async function rescheduleBooking(
           dateStr: params.dateKey,
           slotIndex: slot.slotIndex,
           slotLabel,
+          reservedSlotIndices,
+          startMin,
+          endMin,
+          durationMinutes: dur,
           categoryId,
           serviceTypeId: serviceTypeId || undefined,
           serviceCategoryId: serviceCategoryId || undefined,
@@ -147,6 +178,10 @@ export async function rescheduleBooking(
         dateStr: params.dateKey,
         slotIndex: slot.slotIndex,
         slotLabel,
+        reservedSlotIndices,
+        startMin,
+        endMin,
+        durationMinutes: dur,
         categoryId,
         serviceTypeId: serviceTypeId || undefined,
         serviceCategoryId: serviceCategoryId || undefined,
@@ -174,7 +209,11 @@ export async function rescheduleBooking(
     scheduledAt: Timestamp.fromDate(scheduledAtDate),
     scheduleDateKey: params.dateKey,
     scheduleSlotIndex: Math.max(0, slot.slotIndex - 1),
-    slotStartHour: slot.startHour,
+    slotStartHour: Math.floor(startMin / 60),
+    scheduledStartMin: startMin,
+    scheduledEndMin: endMin,
+    durationMinutes: dur,
+    reservedSlotIndices,
     date: params.dateKey,
     time: slotLabel,
     slot: slotLabel,
@@ -187,5 +226,27 @@ export async function rescheduleBooking(
     await releaseBusySlotForBooking(db, previousSlot);
   } catch {
     /* old slot release is best-effort after new slot is reserved */
+  }
+
+  // Send reschedule notifications to customer & partner (best-effort)
+  try {
+    const token = await liveUser.getIdToken().catch(() => null);
+    if (token) {
+      void fetch("/api/notifications/send", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          eventType: "rescheduled",
+          bookingId,
+          audience: "both",
+          force: true,
+        }),
+      }).catch(() => undefined);
+    }
+  } catch {
+    /* ignore */
   }
 }

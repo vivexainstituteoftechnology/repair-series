@@ -436,7 +436,7 @@ export function HomePageClient() {
         </div>
       ) : null}
 
-      <main className="pb-16 sm:pb-24">
+      <div className="pb-6 sm:pb-12">
         <Container>
           {/* SECTION 1: Urban Company Signature Split Hero Card */}
           {isLoading ? (
@@ -745,7 +745,7 @@ export function HomePageClient() {
             </div>
           </section>
         </Container>
-      </main>
+      </div>
 
       {/* Wall Panels Consultation Modal */}
       <BookConsultationModal

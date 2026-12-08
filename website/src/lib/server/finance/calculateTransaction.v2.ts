@@ -32,7 +32,7 @@ function pageNoGst(
     sgstAmount: 0,
     gstAmount: 0,
     totalAmount: toRupees(net),
-    extraItems,
+    ...(Array.isArray(extraItems) && extraItems.length > 0 ? { extraItems } : {}),
   };
 }
 

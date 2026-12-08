@@ -1,7 +1,14 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { CheckCircle2, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -37,6 +44,13 @@ import { getAuthClient } from "@/lib/firebase/auth";
 type Step = "phone" | "otp";
 
 const RESEND_COOLDOWN_SECONDS = 30;
+const subscribeNoop = () => () => {};
+
+type WebOtpCredentialRequestOptions = CredentialRequestOptions & {
+  otp?: { transport: string[] };
+};
+
+type WebOtpCredential = Credential & { code?: string };
 
 export function SignInForm() {
   const router = useRouter();
@@ -53,25 +67,24 @@ export function SignInForm() {
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
   const [created, setCreated] = useState(false);
-  const [onLocalhost, setOnLocalhost] = useState(false);
-  const [loopbackAuthUrl, setLoopbackAuthUrl] = useState("http://127.0.0.1:3000/auth");
   const [captchaMountKey, setCaptchaMountKey] = useState(0);
+
+  const clientLocSnapshot = useSyncExternalStore(
+    subscribeNoop,
+    () =>
+      `${window.location.hostname}|${window.location.port}|${window.location.pathname}${window.location.search}`,
+    () => "",
+  );
+  const [clientHost, clientPort, clientPathWithQuery] = clientLocSnapshot.split("|");
+  const onLocalhost = clientHost === "localhost";
+  const loopbackAuthUrl = clientLocSnapshot
+    ? `http://127.0.0.1${clientPort ? `:${clientPort}` : ""}${clientPathWithQuery || ""}`
+    : "http://127.0.0.1:3000/auth";
 
   const verificationInFlightRef = useRef(false);
 
   const returnUrl =
     searchParams.get("return") || getAuthReturnUrl() || "/dashboard/bookings";
-
-  // Check localhost environment for helpful Firebase guidance
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const host = window.location.hostname;
-    setOnLocalhost(host === "localhost");
-    const port = window.location.port ? `:${window.location.port}` : "";
-    setLoopbackAuthUrl(
-      `http://127.0.0.1${port}${window.location.pathname}${window.location.search}`,
-    );
-  }, []);
 
   // Cleanup verifier on unmount
   useEffect(() => {
@@ -106,7 +119,7 @@ export function SignInForm() {
     return () => window.clearTimeout(t);
   }, [cooldown]);
 
-  const finishLogin = async () => {
+  const finishLogin = useCallback(async () => {
     if (!db) throw new Error("Firebase is not configured.");
     const resolved = await resolveCustomerIdentity();
     const auth = getAuthClient();
@@ -134,7 +147,7 @@ export function SignInForm() {
 
     clearAuthReturnUrl();
     router.replace(returnUrl);
-  };
+  }, [db, returnUrl, router]);
 
   // Perform OTP confirmation with duplicate prevention
   const executeVerify = useCallback(
@@ -162,7 +175,7 @@ export function SignInForm() {
         setVerifying(false);
       }
     },
-    [finishLogin], // eslint-disable-line react-hooks/exhaustive-deps
+    [finishLogin],
   );
 
   // Automatic WebOTP API Listener (Android Chrome & modern browsers)
@@ -171,12 +184,14 @@ export function SignInForm() {
     if (typeof window === "undefined" || !("OTPCredential" in window)) return undefined;
 
     const ac = new AbortController();
+    const requestOptions: WebOtpCredentialRequestOptions = {
+      otp: { transport: ["sms"] },
+      signal: ac.signal,
+    };
     navigator.credentials
-      .get({
-        otp: { transport: ["sms"] },
-        signal: ac.signal,
-      } as any)
-      .then((content: any) => {
+      .get(requestOptions)
+      .then((cred) => {
+        const content = cred as WebOtpCredential | null;
         if (content && typeof content.code === "string") {
           const detected = content.code.replace(/\D/g, "").slice(0, OTP_LENGTH);
           if (detected.length === OTP_LENGTH) {

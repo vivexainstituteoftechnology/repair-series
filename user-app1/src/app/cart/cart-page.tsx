@@ -12,8 +12,8 @@ import {
   buildLocalCheckoutQuote,
   calculateBookingCharges,
 } from "@/lib/pricing";
-import { getBookPath } from "@/lib/catalog/slug";
 import { SectionPromoBanner } from "@/components/home/promo-banner";
+import { RelatedCartServices } from "@/components/cart/related-cart-services";
 import { useAuth } from "@/hooks/use-auth";
 import { getDb } from "@/lib/firebase/firestore";
 import {
@@ -32,6 +32,7 @@ export default function CartPageClient() {
   const [appliedCoupon, setAppliedCoupon] = useState<CouponResult | null>(null);
   const [promoError, setPromoError] = useState("");
   const [promoLoading, setPromoLoading] = useState(false);
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
 
   const pricingItems = useMemo(
     () =>
@@ -100,7 +101,8 @@ export default function CartPageClient() {
   };
 
   const checkout = () => {
-    if (items.length === 0) return;
+    if (items.length === 0 || checkoutBusy) return;
+    setCheckoutBusy(true);
     if (!user) {
       router.push("/auth?return=/cart/checkout");
       return;
@@ -109,7 +111,7 @@ export default function CartPageClient() {
   };
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 bg-[#FBFBFB] py-4 md:bg-[#F8FAFC] md:py-10 min-h-[75vh]">
+    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 bg-[#FBFBFB] py-4 pb-28 md:pb-10 md:bg-[#F8FAFC] md:py-10 min-h-[75vh]">
       <Container className="max-w-4xl">
         <div className="md:hidden">
           <h1 className="text-2xl font-extrabold text-[#1A1A1A]">
@@ -182,17 +184,11 @@ export default function CartPageClient() {
                       <button
                         type="button"
                         onClick={() => removeItem(item.lineId)}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:underline"
+                        className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:underline"
                       >
                         <Trash2 className="size-3.5" />
                         Remove
                       </button>
-                      <Link
-                        href={getBookPath({ id: item.serviceId, slug: item.slug })}
-                        className="ml-auto text-xs font-bold text-[#C86A37] hover:underline"
-                      >
-                        Direct Slot →
-                      </Link>
                     </div>
                   </div>
                 </div>
@@ -226,6 +222,8 @@ export default function CartPageClient() {
                   Clear cart
                 </button>
               </div>
+
+              <RelatedCartServices />
             </div>
 
             <aside className="h-fit rounded-2xl border border-black/5 bg-white p-6 shadow-xs">
@@ -320,10 +318,12 @@ export default function CartPageClient() {
               </dl>
               <button
                 type="button"
+                disabled={checkoutBusy || items.length === 0}
                 onClick={checkout}
-                className="mt-6 inline-flex h-12 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] text-sm font-bold text-white shadow-sm transition hover:opacity-95 active:scale-[0.98]"
+                className="mt-6 hidden md:inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] text-sm font-bold text-white shadow-sm transition hover:opacity-95 active:scale-[0.98] disabled:opacity-60"
               >
-                Proceed to Checkout
+                {checkoutBusy ? <Loader2 className="size-4 animate-spin" /> : null}
+                <span>{checkoutBusy ? "Proceeding..." : "Proceed to Checkout"}</span>
               </button>
               <p className="mt-3 text-center text-[11px] text-[#64748b]">
                 Multi-service cart books together when one partner covers all categories.
@@ -333,7 +333,7 @@ export default function CartPageClient() {
         )}
       </Container>
 
-      {/* Mobile Sticky Checkout Action Bar */}
+      {/* Mobile Sticky Checkout Action Bar (Single primary CTA on < md) */}
       {items.length > 0 ? (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] shadow-[0_-4px_20px_rgba(0,0,0,0.08)] backdrop-blur-md md:hidden">
           <div className="flex items-center justify-between gap-4">
@@ -345,10 +345,12 @@ export default function CartPageClient() {
             </div>
             <button
               type="button"
+              disabled={checkoutBusy}
               onClick={checkout}
-              className="inline-flex h-12 flex-1 items-center justify-center rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] px-6 text-sm font-bold text-white shadow-sm transition-transform active:scale-95"
+              className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] px-6 text-sm font-bold text-white shadow-sm transition-transform active:scale-95 disabled:opacity-60"
             >
-              Proceed to Checkout
+              {checkoutBusy ? <Loader2 className="size-4 animate-spin" /> : null}
+              <span>{checkoutBusy ? "Proceeding..." : "Proceed to Checkout"}</span>
             </button>
           </div>
         </div>

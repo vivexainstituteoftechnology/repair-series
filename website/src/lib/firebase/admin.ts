@@ -252,9 +252,20 @@ function getAdminApp(): App {
   }
 }
 
+const configuredFirestoreDbs = new WeakSet<Firestore>();
+
 export function getAdminDb(): Firestore {
   try {
-    return getFirestore(getAdminApp());
+    const db = getFirestore(getAdminApp());
+    if (!configuredFirestoreDbs.has(db)) {
+      configuredFirestoreDbs.add(db);
+      try {
+        db.settings({ ignoreUndefinedProperties: true });
+      } catch {
+        // Ignore if Firestore already executed an operation before this call (e.g., HMR).
+      }
+    }
+    return db;
   } catch (err) {
     adminAuthError(
       `Firebase Admin Firestore init failed: ${String((err as Error)?.message || "unknown").slice(0, 120)}`,

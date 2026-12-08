@@ -42,8 +42,9 @@ export function getBookingLatLng(bookingLike: Record<string, unknown> | null | u
   if (lat != null && lng != null) return { lat, lng };
   const addr = bookingLike.address;
   if (addr && typeof addr === "object" && !Array.isArray(addr)) {
-    lat = parseCoord((addr as Record<string, unknown>).lat);
-    lng = parseCoordLng((addr as Record<string, unknown>).lng);
+    const rec = addr as Record<string, unknown>;
+    lat = parseCoord(rec.lat ?? rec.latitude);
+    lng = parseCoordLng(rec.lng ?? rec.longitude);
     if (lat != null && lng != null) return { lat, lng };
   }
   return { lat: null, lng: null };

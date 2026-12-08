@@ -6,7 +6,7 @@ const config: CapacitorConfig = {
   webDir: "out",
   server: {
     androidScheme: "https",
-    cleartext: true,
+    cleartext: process.env.CAPACITOR_ALLOW_CLEARTEXT === "true",
     allowNavigation: [
       "www.repairseries.in",
       "*.repairseries.in",
@@ -40,6 +40,9 @@ const config: CapacitorConfig = {
       resize: "body" as any,
       style: "DARK" as any,
       resizeOnFullScreen: true,
+    },
+    PushNotifications: {
+      presentationOptions: ["badge", "sound", "alert"],
     },
   },
 };

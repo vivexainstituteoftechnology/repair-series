@@ -416,7 +416,17 @@ export function TechnicianVerificationDrawer({
     try {
       setActionLoading(true)
       const categoriesById = Object.fromEntries((categories || []).map((c) => [c.id, c]))
-      const categoryIds = services.map((s) => s.categoryId).filter(Boolean)
+      const categoryIds = [
+        ...new Set(
+          (Array.isArray(services) ? services : []).flatMap((s) =>
+            Array.isArray(s?.categories)
+              ? s.categories.map((c) => String(c?.categoryId || '').trim()).filter(Boolean)
+              : s?.categoryId
+                ? [String(s.categoryId).trim()]
+                : [],
+          ),
+        ),
+      ]
       const payload = {
         partnerId: technician.id,
         decision: 'approve',

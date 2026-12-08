@@ -69,6 +69,18 @@ export function ServiceModalProvider({ children }: { children: React.ReactNode }
 
   const closeServiceModal = useCallback(() => {
     setIsOpen(false);
+    if (typeof window !== "undefined") {
+      try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has("service")) {
+          url.searchParams.delete("service");
+          const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+          window.history.replaceState(null, "", nextUrl || "/");
+        }
+      } catch {
+        /* ignore URL manipulation errors */
+      }
+    }
   }, []);
 
   // Automatically open modal if ?service=... query parameter is present in URL

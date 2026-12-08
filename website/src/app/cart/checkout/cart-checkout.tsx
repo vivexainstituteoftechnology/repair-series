@@ -2,46 +2,79 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Loader2, MapPin, Navigation } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  BookmarkCheck,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  Loader2,
+  MapPin,
+  Navigation,
+  Plus,
+  ShieldCheck,
+  Tag,
+  Wallet,
+  X,
+} from "lucide-react";
 import { Container } from "@/components/container";
 import { MapPinPicker } from "@/components/map-pin-picker";
-import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { useCart } from "@/context/cart-context";
 import {
   EMPTY_ADDRESS_FORM,
+  addressFormToBookingAddress,
   buildFullAddress,
+  formatAddressForDisplay,
   validateAddressForm,
   type AddressForm,
 } from "@/lib/booking/address";
 import { createCustomerBooking } from "@/lib/booking/create-booking";
-import { getAuthClient } from "@/lib/firebase/auth";
-import { requireOnlineForBooking } from "@/lib/network/online-check";
-import { groupCartForCheckout } from "@/lib/cart/checkout-groups";
-import { buildLocalCheckoutQuote, calculateBookingCharges } from "@/lib/pricing";
-import type { CartItem } from "@/lib/cart/storage";
+import { calculateGroupBookingDurationMinutes, parseDurationMinutes } from "@/lib/booking/duration";
+import { bookingDetailHref } from "@/lib/booking/routes";
+import {
+  bookingAddressFromForm,
+  normalizeSavedAddressList,
+  savedAddressToForm,
+  upsertSavedAddress,
+  type SavedAddress,
+} from "@/lib/booking/saved-addresses";
 import {
   formatDateKeyLabel,
   getDateOptions,
   type BookingSlotDef,
 } from "@/lib/booking/slots";
-import { useRealtimeAvailableSlots } from "@/hooks/use-realtime-available-slots";
 import { loadTechnicians } from "@/lib/booking/slot-availability";
 import type { ServiceDoc, TechnicianDoc } from "@/lib/booking/types";
+import { groupCartForCheckout } from "@/lib/cart/checkout-groups";
+import type { CartItem } from "@/lib/cart/storage";
 import {
   calculateDiscount,
   validateCoupon,
   type CouponResult,
 } from "@/lib/coupons/validate";
-import { geocodeAddressString, reverseGeocode } from "@/lib/geocode";
+import { getAuthClient } from "@/lib/firebase/auth";
+import { saveCustomerAddresses } from "@/lib/firebase/customer";
 import { getDb } from "@/lib/firebase/firestore";
+import { reverseGeocode, geocodeAddressString } from "@/lib/geocode";
+import { requestDeviceGpsCoordinates } from "@/lib/location/device-gps";
+import { useRegisterOverlay } from "@/lib/navigation/overlay-stack";
+import { requireOnlineForBooking } from "@/lib/network/online-check";
+import { launchRazorpayCustomerCheckout } from "@/lib/payments/client-checkout";
+import { buildLocalCheckoutQuote, calculateBookingCharges } from "@/lib/pricing";
 import { loadService } from "@/lib/services/helpers";
+import { useRealtimeAvailableSlots } from "@/hooks/use-realtime-available-slots";
 import { SkeletonCheckoutSummary } from "@/components/ui/skeleton";
 import {
   BookingSuccessModal,
   type BookingSuccessData,
 } from "@/components/booking/booking-success-modal";
+
+type GuidedStep = "address" | "slot" | "confirm";
+type AddressMode = "choose" | "current" | "saved" | "add";
 
 export function CartCheckoutClient() {
   const router = useRouter();
@@ -54,25 +87,39 @@ export function CartCheckoutClient() {
     const bookingId = searchParams?.get("bookingId");
     const pay = searchParams?.get("pay");
     if (bookingId) {
-      router.replace(`/dashboard/bookings/${encodeURIComponent(bookingId)}${pay ? `?pay=${encodeURIComponent(pay)}` : ""}`);
+      router.replace(bookingDetailHref(bookingId, pay ? { pay } : undefined));
     }
   }, [searchParams, router]);
 
-  const [step, setStep] = useState<0 | 1 | 2>(0);
-  const [address, setAddress] = useState<AddressForm>({ ...EMPTY_ADDRESS_FORM });
+  const savedAddresses = useMemo(
+    () => normalizeSavedAddressList(customer?.addresses),
+    [customer?.addresses],
+  );
+
+  const [step, setStep] = useState<GuidedStep>("address");
+  const [addressMode, setAddressMode] = useState<AddressMode>("choose");
+  const [selectedSavedId, setSelectedSavedId] = useState<string | null>(null);
+  const [address, setAddress] = useState<AddressForm>({ ...EMPTY_ADDRESS_FORM, type: "Home" });
+  const [savingAddress, setSavingAddress] = useState(false);
   const [locating, setLocating] = useState(false);
   const [dateKey, setDateKey] = useState("");
   const [selectedSlot, setSelectedSlot] = useState<BookingSlotDef | null>(null);
+  const [slotRefreshToken, setSlotRefreshToken] = useState(0);
+
   const [technicians, setTechnicians] = useState<TechnicianDoc[]>([]);
   const [servicesById, setServicesById] = useState<Record<string, ServiceDoc>>({});
   const [promoCode, setPromoCode] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<CouponResult | null>(null);
   const [promoError, setPromoError] = useState("");
   const [promoLoading, setPromoLoading] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+
+  const [submittingMode, setSubmittingMode] = useState<"PAY_NOW" | "PAY_LATER" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [paymentPreference, setPaymentPreference] = useState<"PAY_NOW" | "PAY_LATER">("PAY_LATER");
   const [successData, setSuccessData] = useState<BookingSuccessData | null>(null);
+  const confirmLockRef = useRef(false);
+  const promoRestoredRef = useRef(false);
+
+  const submitting = submittingMode !== null;
 
   const pricingItems = useMemo(
     () =>
@@ -86,13 +133,9 @@ export function CartCheckoutClient() {
       })),
     [items],
   );
-  const charges = useMemo(
-    () => calculateBookingCharges(pricingItems),
-    [pricingItems],
-  );
+  const charges = useMemo(() => calculateBookingCharges(pricingItems), [pricingItems]);
   const discountAmountPreview = useMemo(
-    () =>
-      calculateDiscount(charges.serviceSubtotal + charges.convenienceFee, appliedCoupon),
+    () => calculateDiscount(charges.serviceSubtotal + charges.convenienceFee, appliedCoupon),
     [charges.serviceSubtotal, charges.convenienceFee, appliedCoupon],
   );
   const quote = useMemo(
@@ -107,11 +150,43 @@ export function CartCheckoutClient() {
   );
   const orderSubtotal = charges.serviceSubtotal + charges.convenienceFee;
   const discountAmount = quote?.cart.discount ?? discountAmountPreview;
+  const finalPayable = quote?.cart.customerTotal ?? charges.customerTotal;
 
   const groups = useMemo(
     () => groupCartForCheckout(items, technicians),
     [items, technicians],
   );
+
+  const totalBookingDurationMinutes = useMemo(() => {
+    const firstGroup = groups[0];
+    const sourceItems = firstGroup ? firstGroup.items : items;
+    const enriched = sourceItems.map((item) => ({
+      durationMinutes:
+        item.durationMinutes ??
+        parseDurationMinutes(servicesById[item.serviceId]?.duration, 60),
+      quantity: item.quantity,
+      categoryId: item.categoryId,
+      serviceId: item.serviceId,
+    }));
+    return calculateGroupBookingDurationMinutes(enriched);
+  }, [groups, items, servicesById]);
+
+  const requiredCategoryGroups = useMemo(() => {
+    const seen = new Set<string>();
+    const out: Array<{ categoryId: string; serviceTypeId?: string; serviceCategoryId?: string }> = [];
+    for (const item of items) {
+      const svc = servicesById[item.serviceId];
+      const cat = String(svc?.categoryId ?? svc?.category_id ?? item.categoryId ?? "").trim();
+      const sType = String(svc?.serviceTypeId ?? item.serviceTypeId ?? "").trim();
+      const sCat = String(svc?.serviceCategoryId ?? item.serviceCategoryId ?? "").trim();
+      if (!cat) continue;
+      const key = `${cat}:${sType}:${sCat}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ categoryId: cat, serviceTypeId: sType, serviceCategoryId: sCat });
+    }
+    return out;
+  }, [items, servicesById]);
 
   const primaryService = useMemo(() => {
     const first = items[0];
@@ -122,12 +197,15 @@ export function CartCheckoutClient() {
   const dateOptions = useMemo(() => getDateOptions(), []);
   const effectiveDate = dateKey || dateOptions[0]?.key || "";
 
-  const { availableSlots, loading: slotsLoading } = useRealtimeAvailableSlots({
+  const { allSlots, loading: slotsLoading, emptyReason } = useRealtimeAvailableSlots({
     service: primaryService,
     dateKey: effectiveDate,
     lat: address.lat,
     lng: address.lng,
-    enabled: step >= 1 && Boolean(primaryService),
+    enabled: step === "slot" && (Boolean(primaryService) || requiredCategoryGroups.length > 0),
+    durationMinutes: totalBookingDurationMinutes,
+    requiredGroups: requiredCategoryGroups,
+    refreshToken: slotRefreshToken,
   });
 
   useEffect(() => {
@@ -149,38 +227,147 @@ export function CartCheckoutClient() {
     };
   }, [db, items]);
 
-  const fetchCurrentLocation = async () => {
-    if (!navigator.geolocation) {
-      setError("Geolocation is not supported.");
+  // Restore promo code applied on /cart
+  useEffect(() => {
+    if (promoRestoredRef.current || !db || orderSubtotal <= 0) return;
+    promoRestoredRef.current = true;
+    try {
+      const raw = sessionStorage.getItem("rs_cart_promo");
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { code?: string };
+      const code = String(parsed?.code || "").trim();
+      if (!code) return;
+      void validateCoupon(db, code, orderSubtotal).then((res) => {
+        if (res.valid) {
+          setPromoCode(code);
+          setAppliedCoupon(res);
+        }
+      });
+    } catch {
+      /* optional */
+    }
+  }, [db, orderSubtotal]);
+
+  const handleSheetBack = useCallback(() => {
+    if (successData) {
+      router.replace(bookingDetailHref(successData.bookingId));
       return;
     }
-    setLocating(true);
+    if (submitting) return;
+    if (step === "confirm") {
+      setStep("slot");
+      setError(null);
+      return;
+    }
+    if (step === "slot") {
+      setStep("address");
+      setError(null);
+      return;
+    }
+    if (addressMode !== "choose") {
+      setAddressMode("choose");
+      setError(null);
+      return;
+    }
+    router.back();
+  }, [successData, submitting, step, addressMode, router]);
+
+  useRegisterOverlay(items.length > 0 && !successData, handleSheetBack);
+
+  const handleUseCurrentLocation = async () => {
     setError(null);
+    setLocating(true);
+    setAddressMode("current");
     try {
-      const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          enableHighAccuracy: true,
-          timeout: 15000,
-        });
-      });
-      const lat = pos.coords.latitude;
-      const lng = pos.coords.longitude;
-      const rev = await reverseGeocode(lat, lng);
-      setAddress((f) => ({
-        ...f,
+      const { lat, lng } = await requestDeviceGpsCoordinates();
+      const rev = await reverseGeocode(lat, lng).catch(() => null);
+      setAddress((prev) => ({
+        ...prev,
         lat,
         lng,
-        city: rev?.city || f.city,
-        state: rev?.state || f.state,
-        pincode: rev?.pincode || f.pincode,
-        area: rev?.area || f.area,
-        fullAddress: rev?.fullAddress || f.fullAddress,
+        street: rev?.street || prev.street,
+        area: rev?.area || prev.area,
+        city: rev?.city || prev.city,
+        state: rev?.state || prev.state,
+        pincode: rev?.pincode || prev.pincode,
+        fullAddress:
+          rev?.fullAddress ||
+          `GPS Pin (${lat.toFixed(5)}, ${lng.toFixed(5)})`,
       }));
-    } catch {
-      setError("Could not read location. Allow permission and try again.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not detect your location. Please check location permissions or pick a saved address.",
+      );
     } finally {
       setLocating(false);
     }
+  };
+
+  const handleSelectSavedAddress = (saved: SavedAddress, idx: number) => {
+    const id = String(saved.id || `idx_${idx}`);
+    setSelectedSavedId(id);
+    const converted = savedAddressToForm(saved);
+    const addrType =
+      saved.type === "Office" || saved.type === "Other" ? saved.type : "Home";
+    setAddress({ ...converted, type: addrType });
+    setError(null);
+  };
+
+  const proceedFromAddressToSlot = async (saveNewToAccount = false) => {
+    setError(null);
+    try {
+      await requireOnlineForBooking();
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : "You're currently offline. Connect to internet to proceed.",
+      );
+      return;
+    }
+
+    let next = { ...address };
+    if (next.lat == null || next.lng == null) {
+      const built = buildFullAddress(next);
+      if (built.length >= 6) {
+        const geo = await geocodeAddressString(built).catch(() => null);
+        if (geo) {
+          next = { ...next, lat: geo.lat, lng: geo.lng };
+          setAddress(next);
+        }
+      }
+    }
+
+    const validation = validateAddressForm(next);
+    if (validation) {
+      setError(validation);
+      return;
+    }
+
+    if (saveNewToAccount && db && user) {
+      setSavingAddress(true);
+      try {
+        const savedObj: SavedAddress = {
+          ...bookingAddressFromForm(next),
+          type: next.type || "Home",
+        };
+        const updatedList = upsertSavedAddress(savedAddresses, savedObj);
+        await saveCustomerAddresses(db, user.uid, updatedList);
+        setSelectedSavedId(savedObj.id || null);
+      } catch (saveErr) {
+        setError(saveErr instanceof Error ? saveErr.message : "Could not save address.");
+        setSavingAddress(false);
+        return;
+      } finally {
+        setSavingAddress(false);
+      }
+    }
+
+    setDateKey(dateOptions[0]?.key || "");
+    setSelectedSlot(null);
+    setStep("slot");
   };
 
   const applyPromo = async () => {
@@ -195,6 +382,14 @@ export function CartCheckoutClient() {
         return;
       }
       setAppliedCoupon(result);
+      try {
+        sessionStorage.setItem(
+          "rs_cart_promo",
+          JSON.stringify({ code: result.code, at: Date.now() }),
+        );
+      } catch {
+        /* optional */
+      }
     } catch (e) {
       setAppliedCoupon(null);
       setPromoError(e instanceof Error ? e.message : "Could not apply promo.");
@@ -203,42 +398,20 @@ export function CartCheckoutClient() {
     }
   };
 
-  const goSchedule = async () => {
+  const handleConfirmBooking = async (preference: "PAY_NOW" | "PAY_LATER") => {
+    if (confirmLockRef.current || submitting) return;
     setError(null);
     try {
       await requireOnlineForBooking();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "You're currently offline. Please connect to the internet to confirm your booking.");
+      setError(
+        e instanceof Error
+          ? e.message
+          : "You're currently offline. Please connect to the internet to confirm.",
+      );
       return;
     }
-    let next = { ...address };
-    if (next.lat == null || next.lng == null) {
-      const geo = await geocodeAddressString(buildFullAddress(next));
-      if (!geo) {
-        setError("Set a map pin or use current location.");
-        return;
-      }
-      next = { ...next, lat: geo.lat, lng: geo.lng };
-      setAddress(next);
-    }
-    const validation = validateAddressForm(next);
-    if (validation) {
-      setError(validation);
-      return;
-    }
-    setDateKey(dateOptions[0]?.key || "");
-    setSelectedSlot(null);
-    setStep(1);
-  };
 
-  const onConfirm = async () => {
-    setError(null);
-    try {
-      await requireOnlineForBooking();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "You're currently offline. Please connect to the internet to confirm your booking.");
-      return;
-    }
     const liveUser = getAuthClient()?.currentUser;
     if (!db || !user || !liveUser || liveUser.uid !== user.uid || !selectedSlot || items.length === 0) {
       if (!user || !liveUser) {
@@ -246,8 +419,10 @@ export function CartCheckoutClient() {
       }
       return;
     }
-    setSubmitting(true);
-    setError(null);
+
+    confirmLockRef.current = true;
+    setSubmittingMode(preference);
+
     try {
       const customerName =
         String(customer?.name || user.displayName || "").trim() || "Customer";
@@ -256,15 +431,12 @@ export function CartCheckoutClient() {
         throw new Error("Add a phone number in your profile before booking.");
       }
 
-      const slot = selectedSlot;
-      if (!slot) throw new Error("Select a time slot.");
-
-      const createdIds: string[] = [];
-      const createdResults: any[] = [];
-      let sharedTechId = "";
       const freshQuote = quote;
       if (!freshQuote) throw new Error("Could not confirm the booking amount.");
       const couponLineId = freshQuote.lines[0]?.lineId;
+
+      const createdResults: Awaited<ReturnType<typeof createCustomerBooking>>[] = [];
+      let sharedTechId = "";
 
       for (const group of groups) {
         let groupTech = group.sharedTechnicianPossible ? sharedTechId : "";
@@ -286,9 +458,13 @@ export function CartCheckoutClient() {
               variationId: line.variationId,
               address,
               dateKey: effectiveDate,
-              slotId: slot.id,
-              slotIndex: slot.slotIndex,
-              scheduledSlotLabel: slot.label,
+              slotId: selectedSlot.id,
+              slotIndex: selectedSlot.slotIndex,
+              scheduledSlotLabel: selectedSlot.label,
+              scheduledStartMin: selectedSlot.startMin,
+              scheduledEndMin: selectedSlot.endMin,
+              durationMinutes: totalBookingDurationMinutes,
+              reservedSlotIndices: selectedSlot.touchedSlotIndices,
             },
             promoCode:
               line.lineId === couponLineId && appliedCoupon?.valid
@@ -297,10 +473,9 @@ export function CartCheckoutClient() {
             quoteLine,
             quantity: line.quantity,
             preferredTechnicianId: groupTech || undefined,
-            paymentPreference,
+            paymentPreference: preference,
           });
 
-          createdIds.push(result.bookingId);
           createdResults.push(result);
           if (result.technicianId) {
             groupTech = result.technicianId;
@@ -312,31 +487,107 @@ export function CartCheckoutClient() {
       }
 
       clearCart();
-      if (createdResults.length > 0) {
-        const first = createdResults[0];
-        setSuccessData({
-          bookingId: first.bookingId,
-          bookingCode: first.bookingCode,
-          serviceName:
-            createdResults.length > 1
-              ? `${first.serviceName} + ${createdResults.length - 1} more`
-              : first.serviceName,
-          scheduledDate: first.scheduledDate,
-          scheduledTime: first.scheduledTime,
-          totalAmount: createdResults.reduce(
-            (sum, r) => sum + (Number(r.totalAmount) || 0),
-            0
-          ),
-        });
-      } else if (createdIds.length === 1) {
-        router.replace(`/dashboard/bookings/${createdIds[0]}`);
-      } else {
-        router.replace("/dashboard/bookings");
+      try {
+        sessionStorage.removeItem("rs_cart_promo");
+      } catch {
+        /* optional */
       }
+
+      const first = createdResults[0];
+      if (!first) {
+        router.replace("/dashboard/bookings");
+        return;
+      }
+
+      const totalPaidOrDue = createdResults.reduce(
+        (sum, r) => sum + (Number(r.totalAmount) || 0),
+        0,
+      );
+      const summaryName =
+        createdResults.length > 1
+          ? `${first.serviceName} + ${createdResults.length - 1} more`
+          : first.serviceName;
+
+      if (preference === "PAY_NOW") {
+        try {
+          await launchRazorpayCustomerCheckout({
+            bookingId: first.bookingId,
+            onSuccess: () => {
+              setSuccessData({
+                bookingId: first.bookingId,
+                bookingCode: first.bookingCode,
+                serviceName: summaryName,
+                scheduledDate: first.scheduledDate,
+                scheduledTime: first.scheduledTime,
+                totalAmount: totalPaidOrDue,
+                paymentStatusLabel: "Paid Online",
+              });
+              setSubmittingMode(null);
+            },
+            onError: (payErr) => {
+              setSuccessData({
+                bookingId: first.bookingId,
+                bookingCode: first.bookingCode,
+                serviceName: summaryName,
+                scheduledDate: first.scheduledDate,
+                scheduledTime: first.scheduledTime,
+                totalAmount: totalPaidOrDue,
+                paymentStatusLabel: `Payment Incomplete (${payErr.message}) — Pay from Booking Details`,
+              });
+              setSubmittingMode(null);
+            },
+            onDismiss: () => {
+              setSuccessData({
+                bookingId: first.bookingId,
+                bookingCode: first.bookingCode,
+                serviceName: summaryName,
+                scheduledDate: first.scheduledDate,
+                scheduledTime: first.scheduledTime,
+                totalAmount: totalPaidOrDue,
+                paymentStatusLabel: "Payment Pending — Pay Now from Booking Details",
+              });
+              setSubmittingMode(null);
+            },
+          });
+          return;
+        } catch (launchErr) {
+          setSuccessData({
+            bookingId: first.bookingId,
+            bookingCode: first.bookingCode,
+            serviceName: summaryName,
+            scheduledDate: first.scheduledDate,
+            scheduledTime: first.scheduledTime,
+            totalAmount: totalPaidOrDue,
+            paymentStatusLabel:
+              launchErr instanceof Error
+                ? `Payment Pending (${launchErr.message})`
+                : "Payment Pending",
+          });
+          setSubmittingMode(null);
+          return;
+        }
+      }
+
+      setSuccessData({
+        bookingId: first.bookingId,
+        bookingCode: first.bookingCode,
+        serviceName: summaryName,
+        scheduledDate: first.scheduledDate,
+        scheduledTime: first.scheduledTime,
+        totalAmount: totalPaidOrDue,
+        paymentStatusLabel: "Pay Later (Cash / UPI after service)",
+      });
+      setSubmittingMode(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Checkout failed.");
-    } finally {
-      setSubmitting(false);
+      const msg = e instanceof Error ? e.message : "Checkout failed.";
+      if (/no longer available|already passed/i.test(msg)) {
+        setSelectedSlot(null);
+        setSlotRefreshToken((t) => t + 1);
+        setStep("slot");
+      }
+      setError(msg);
+      confirmLockRef.current = false;
+      setSubmittingMode(null);
     }
   };
 
@@ -351,9 +602,12 @@ export function CartCheckoutClient() {
   if (!user) {
     return (
       <Container className="py-16 text-center">
-        <p className="font-medium">Sign in to checkout.</p>
-        <Link href="/auth" className="mt-4 inline-block font-semibold text-[#C86A37] hover:text-[#A85028] underline">
-          Login
+        <p className="font-medium">Sign in to complete your booking.</p>
+        <Link
+          href="/auth?return=/cart/checkout"
+          className="mt-4 inline-flex h-11 items-center rounded-xl bg-[#C86A37] px-6 text-sm font-bold text-white"
+        >
+          Sign In
         </Link>
       </Container>
     );
@@ -363,344 +617,853 @@ export function CartCheckoutClient() {
     return (
       <Container className="py-16 text-center">
         <p className="font-medium">Your cart is empty.</p>
-        <Link href="/services" className="mt-4 inline-block font-semibold text-[#C86A37] hover:text-[#A85028] underline">
-          Browse services
+        <Link
+          href="/services"
+          className="mt-4 inline-flex h-11 items-center rounded-xl bg-[#C86A37] px-6 text-sm font-bold text-white"
+        >
+          Browse Services
         </Link>
       </Container>
     );
   }
 
+  const bookingAddrPreview = addressFormToBookingAddress(address);
+  const resolvedFullAddress = buildFullAddress(address);
+
   return (
-    <div className="bg-[#F8F6F4] py-6 md:py-10">
-      <Container className="max-w-3xl">
-        <Link
-          href="/cart"
-          className="mb-4 hidden items-center text-sm font-semibold text-[#64748b] md:inline-flex"
-        >
-          <ArrowLeft className="mr-2 size-4" /> Back to cart
-        </Link>
-        <h1 className="text-2xl font-extrabold text-[#0a0f1c]">Checkout</h1>
-        <p className="mt-1 text-sm text-[#64748b]">
-          {groups.length > 1
-            ? `${groups.length} separate bookings (different service categories).`
-            : "All cart items will be booked together when possible."}
-        </p>
+    <div className="min-h-[80vh] bg-[#F8F6F4] pb-10">
+      {/* Guided Modal / Bottom Sheet */}
+      {!successData ? (
+        <div className="fixed inset-0 z-[80] flex items-end justify-center md:items-center md:p-6">
+          <div
+            onClick={handleSheetBack}
+            className="fixed inset-0 bg-black/55 backdrop-blur-xs animate-in fade-in duration-200 motion-reduce:animate-none"
+          />
 
-        {/* Visual App-Like Stepper */}
-        <div className="mt-5 grid grid-cols-3 gap-2">
-          {[
-            { num: 0, label: "Address" },
-            { num: 1, label: "Schedule" },
-            { num: 2, label: "Confirm & Pay" },
-          ].map((s) => {
-            const isCompleted = step > s.num;
-            const isCurrent = step === s.num;
-            return (
-              <button
-                key={s.num}
-                type="button"
-                disabled={step < s.num}
-                onClick={() => {
-                  if (s.num === 0) setStep(0);
-                  if (s.num === 1 && address.street) setStep(1);
-                }}
-                className={`flex h-10 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all active:scale-95 ${
-                  isCurrent
-                    ? "bg-[#C86A37] text-white shadow-xs"
-                    : isCompleted
-                    ? "bg-[#FFF7ED] text-[#C86A37] hover:bg-[#FFEDD5]"
-                    : "bg-gray-100 text-[#94a3b8]"
-                }`}
-              >
-                <span className="flex size-4 items-center justify-center rounded-full text-[10px]">
-                  {isCompleted ? "✓" : s.num + 1}
-                </span>
-                <span className="truncate">{s.label}</span>
-              </button>
-            );
-          })}
-        </div>
+          <div className="relative z-10 flex w-full max-h-[92vh] md:max-w-xl flex-col rounded-t-[28px] md:rounded-[28px] bg-white shadow-2xl overflow-hidden animate-in slide-in-from-bottom duration-300 md:fade-in md:zoom-in-95 motion-reduce:animate-none">
+            {/* Drag handle on mobile */}
+            <div className="pt-2.5 pb-1 flex justify-center md:hidden shrink-0">
+              <div className="w-11 h-1.5 rounded-full bg-slate-300" />
+            </div>
 
-        {error ? (
-          <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            {error}
-          </div>
-        ) : null}
-
-        <div className="mt-6 rounded-2xl border bg-white p-6 shadow-xs">
-          {step === 0 ? (
-            <div className="space-y-4">
-              <h2 className="text-lg font-bold">Service address</h2>
-              <div className="flex flex-wrap gap-2">
+            {/* Sheet Top Bar */}
+            <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 sm:px-6 py-3.5 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <button
                   type="button"
-                  onClick={() => void fetchCurrentLocation()}
-                  disabled={locating}
-                  className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#C86A37]/40 px-4 text-sm font-bold text-[#C86A37] hover:bg-[#FFF7ED] transition"
-                >
-                  {locating ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <Navigation className="size-4" />
-                  )}
-                  Use current location
-                </button>
-              </div>
-              <MapPinPicker
-                lat={address.lat}
-                lng={address.lng}
-                onChange={(lat, lng) => setAddress((a) => ({ ...a, lat, lng }))}
-                onAddressPopulate={(details) => {
-                  setAddress((a) => ({
-                    ...a,
-                    lat: details.lat,
-                    lng: details.lng,
-                    street: details.street || a.street,
-                    area: details.area || a.area,
-                    city: details.city || a.city,
-                    state: details.state || a.state,
-                    pincode: details.pincode || a.pincode,
-                    fullAddress: details.fullAddress || a.fullAddress,
-                  }));
-                }}
-              />
-              <div className="grid gap-3 sm:grid-cols-2">
-                {(
-                  [
-                    ["houseNumber", "House / Flat"],
-                    ["floor", "Floor"],
-                    ["street", "Street"],
-                    ["landmark", "Landmark"],
-                    ["area", "Area"],
-                    ["city", "City"],
-                    ["state", "State"],
-                    ["pincode", "Pincode"],
-                  ] as const
-                ).map(([key, label]) => (
-                  <label key={key} className="block text-xs font-medium text-[#64748b]">
-                    {label}
-                    <input
-                      value={address[key]}
-                      onChange={(e) =>
-                        setAddress((a) => ({ ...a, [key]: e.target.value }))
-                      }
-                      className="mt-1 h-11 w-full rounded-xl border px-3 text-sm focus:outline-[#C86A37]"
-                    />
-                  </label>
-                ))}
-              </div>
-              <Button
-                className="rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] text-white hover:opacity-95"
-                onClick={() => void goSchedule()}
-              >
-                <MapPin className="mr-2 size-4" /> Continue to schedule
-              </Button>
-            </div>
-          ) : null}
-
-          {step === 1 ? (
-            <div className="space-y-4">
-              <h2 className="text-lg font-bold">Date & time</h2>
-              <div className="flex flex-wrap gap-2">
-                {dateOptions.map((d) => (
-                  <button
-                    key={d.key}
-                    type="button"
-                    onClick={() => {
-                      setDateKey(d.key);
-                      setSelectedSlot(null);
-                    }}
-                    className={[
-                      "rounded-xl border px-3.5 py-2 text-xs font-bold transition",
-                      effectiveDate === d.key
-                        ? "border-[#C86A37] bg-[#FFF7ED] text-[#C86A37] shadow-xs"
-                        : "border-gray-200 hover:border-gray-300",
-                    ].join(" ")}
-                  >
-                    {formatDateKeyLabel(d.key)}
-                  </button>
-                ))}
-              </div>
-              {slotsLoading ? (
-                <div className="flex flex-wrap gap-2">
-                  {Array.from({ length: 6 }).map((_, i) => (
-                    <div key={i} className="h-9 w-24 rounded-xl bg-slate-200/80 animate-shimmer" />
-                  ))}
-                </div>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {availableSlots.map((s) => (
-                    <button
-                      key={s.id || String(s.slotIndex)}
-                      type="button"
-                      onClick={() => setSelectedSlot(s)}
-                      className={[
-                        "rounded-xl border px-3.5 py-2 text-xs font-bold transition",
-                        selectedSlot?.slotIndex === s.slotIndex
-                          ? "border-[#C86A37] bg-[#FFF7ED] text-[#C86A37] shadow-xs"
-                          : "border-gray-200 hover:border-gray-300",
-                      ].join(" ")}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                  {!availableSlots.length ? (
-                    <p className="text-sm text-[#64748b]">No slots for this day.</p>
-                  ) : null}
-                </div>
-              )}
-              <div className="flex gap-2">
-                <Button variant="outline" className="rounded-xl" onClick={() => setStep(0)}>
-                  Back
-                </Button>
-                <Button
-                  className="rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] text-white hover:opacity-95"
-                  disabled={!selectedSlot}
-                  onClick={() => setStep(2)}
-                >
-                  Review order
-                </Button>
-              </div>
-            </div>
-          ) : null}
-
-          {step === 2 ? (
-            <div className="space-y-4">
-              <h2 className="text-lg font-bold">Review & promo</h2>
-              <ul className="space-y-2 text-sm">
-                {items.map((item) => (
-                  <li key={item.lineId} className="flex justify-between gap-3">
-                    <span>
-                      {item.name} × {item.quantity}
-                    </span>
-                    <span className="font-semibold">
-                      ₹{(item.price * item.quantity).toLocaleString("en-IN")}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              {groups.length > 1 ? (
-                <p className="rounded-xl bg-orange-50 px-3 py-2 text-xs text-[#9a3412]">
-                  Categories need different partners — we will create {groups.length} bookings.
-                </p>
-              ) : null}
-              <div className="flex gap-2">
-                <input
-                  value={promoCode}
-                  onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                  placeholder="Promo code"
-                  className="h-11 flex-1 rounded-xl border px-3 text-sm uppercase font-semibold focus:outline-[#C86A37]"
-                />
-                <Button
-                  variant="outline"
-                  className="rounded-xl"
-                  disabled={promoLoading}
-                  onClick={() => void applyPromo()}
-                >
-                  {promoLoading ? <Loader2 className="size-4 animate-spin" /> : "Apply"}
-                </Button>
-              </div>
-              {promoError ? <p className="text-xs text-red-600">{promoError}</p> : null}
-              {appliedCoupon?.valid ? (
-                <p className="text-xs text-green-700">{appliedCoupon.message}</p>
-              ) : null}
-              <dl className="space-y-2 border-t pt-3 text-sm">
-                <div className="flex justify-between">
-                  <dt className="text-[#64748b]">Service charge</dt>
-                  <dd>₹{charges.serviceSubtotal.toLocaleString("en-IN")}</dd>
-                </div>
-                {charges.convenienceFee > 0 ? (
-                  <div className="flex justify-between">
-                    <dt className="text-[#64748b]">Convenience fee</dt>
-                    <dd>₹{charges.convenienceFee.toLocaleString("en-IN")}</dd>
-                  </div>
-                ) : null}
-                {charges.visitingCharge > 0 ? (
-                  <div className="flex justify-between">
-                    <dt className="text-[#64748b]">Visiting charge</dt>
-                    <dd>₹{charges.visitingCharge.toLocaleString("en-IN")}</dd>
-                  </div>
-                ) : null}
-                {charges.gstAmount > 0 ? (
-                  <div className="flex justify-between">
-                    <dt className="text-[#64748b]">GST</dt>
-                    <dd>₹{charges.gstAmount.toLocaleString("en-IN")}</dd>
-                  </div>
-                ) : null}
-                {discountAmount > 0 ? (
-                  <div className="flex justify-between text-green-700">
-                    <dt>Discount</dt>
-                    <dd>-₹{discountAmount.toLocaleString("en-IN")}</dd>
-                  </div>
-                ) : null}
-                <div className="flex justify-between text-base font-bold">
-                  <dt>Total</dt>
-                  <dd className="text-[#C86A37]">
-                    ₹{(quote?.cart.customerTotal ?? charges.customerTotal).toLocaleString("en-IN")}
-                  </dd>
-                </div>
-              </dl>
-              <div className="grid gap-2.5 text-sm">
-                <p className="font-semibold text-[#0a0f1c]">Payment preference</p>
-                <label className={`flex items-center gap-3 rounded-2xl border p-3.5 cursor-pointer transition-all active:scale-[0.99] ${
-                  paymentPreference === "PAY_LATER" ? "border-[#C86A37] bg-[#FFF7ED]/50 ring-1 ring-[#C86A37]" : "border-gray-200 bg-white"
-                }`}>
-                  <input
-                    type="radio"
-                    name="cartPaymentPreference"
-                    className="size-4 text-[#C86A37] focus:ring-[#C86A37]"
-                    checked={paymentPreference === "PAY_LATER"}
-                    onChange={() => setPaymentPreference("PAY_LATER")}
-                  />
-                  <div className="flex-1">
-                    <span className="font-bold text-[#0a0f1c]">Pay After Service (Cash / UPI)</span>
-                    <p className="text-xs text-[#64748b]">Pay technician directly after service is completed to satisfaction.</p>
-                  </div>
-                </label>
-                <label className={`flex items-center gap-3 rounded-2xl border p-3.5 cursor-pointer transition-all active:scale-[0.99] ${
-                  paymentPreference === "PAY_NOW" ? "border-[#C86A37] bg-[#FFF7ED]/50 ring-1 ring-[#C86A37]" : "border-gray-200 bg-white"
-                }`}>
-                  <input
-                    type="radio"
-                    name="cartPaymentPreference"
-                    className="size-4 text-[#C86A37] focus:ring-[#C86A37]"
-                    checked={paymentPreference === "PAY_NOW"}
-                    onChange={() => setPaymentPreference("PAY_NOW")}
-                  />
-                  <div className="flex-1">
-                    <span className="font-bold text-[#0a0f1c]">Pay Online Now</span>
-                    <p className="text-xs text-[#64748b]">Pre-pay securely via UPI, Card, or Net Banking.</p>
-                  </div>
-                </label>
-              </div>
-              <div className="flex gap-2">
-                <Button variant="outline" className="rounded-xl" onClick={() => setStep(1)}>
-                  Back
-                </Button>
-                <Button
-                  className="rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] text-white hover:opacity-95"
+                  onClick={handleSheetBack}
                   disabled={submitting}
-                  onClick={() => void onConfirm()}
+                  aria-label="Back"
+                  className="flex size-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-700 hover:bg-slate-50 active:scale-95 transition disabled:opacity-50"
                 >
-                  {submitting ? (
-                    <Loader2 className="mr-2 size-4 animate-spin" />
-                  ) : null}
-                  Confirm {groups.length > 1 ? `${groups.length} bookings` : "booking"}
-                </Button>
+                  <ArrowLeft className="size-4" />
+                </button>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#C86A37]">
+                    {step === "address"
+                      ? "Step 1 of 3"
+                      : step === "slot"
+                        ? "Step 2 of 3"
+                        : "Step 3 of 3"}
+                  </div>
+                  <h1 className="truncate text-base sm:text-lg font-extrabold text-slate-900">
+                    {step === "address"
+                      ? "Choose Delivery Address"
+                      : step === "slot"
+                        ? "Select Date & Time Slot"
+                        : "Confirm Your Booking"}
+                  </h1>
+                </div>
               </div>
+              <Link
+                href="/cart"
+                aria-label="Close checkout"
+                className="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 active:scale-95 transition"
+              >
+                <X className="size-4" />
+              </Link>
             </div>
-          ) : null}
-        </div>
-      </Container>
 
-      {successData && (
+            {/* Step Progress Indicator */}
+            <div className="grid grid-cols-3 gap-1.5 bg-slate-50/70 px-4 sm:px-6 py-2 shrink-0 border-b border-slate-100">
+              {(
+                [
+                  { id: "address", label: "Address" },
+                  { id: "slot", label: "Date & Slot" },
+                  { id: "confirm", label: "Confirm & Pay" },
+                ] as const
+              ).map((item, idx) => {
+                const stepOrder = { address: 0, slot: 1, confirm: 2 };
+                const active = stepOrder[step] === idx;
+                const done = stepOrder[step] > idx;
+                return (
+                  <div
+                    key={item.id}
+                    className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] font-bold ${
+                      active
+                        ? "bg-[#C86A37] text-white"
+                        : done
+                          ? "bg-[#FFF7ED] text-[#C86A37]"
+                          : "text-slate-400"
+                    }`}
+                  >
+                    <span>{done ? "✓" : idx + 1}.</span>
+                    <span className="truncate">{item.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Scrollable Body */}
+            <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-5">
+              {error ? (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs sm:text-sm font-medium text-red-700">
+                  {error}
+                </div>
+              ) : null}
+
+              {/* ============================================= */}
+              {/* STEP A: CHOOSE DELIVERY ADDRESS               */}
+              {/* ============================================= */}
+              {step === "address" ? (
+                <div className="space-y-4">
+                  {/* Option Cards */}
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      disabled={locating}
+                      onClick={() => void handleUseCurrentLocation()}
+                      className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition-all active:scale-[0.98] ${
+                        addressMode === "current"
+                          ? "border-[#C86A37] bg-[#FFF8F4] ring-2 ring-[#C86A37]/20"
+                          : "border-slate-200 bg-white hover:border-[#C86A37]/50"
+                      }`}
+                    >
+                      <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C86A37]">
+                        {locating ? (
+                          <Loader2 className="size-5 animate-spin" />
+                        ) : (
+                          <Navigation className="size-5" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-extrabold text-slate-900">
+                          {locating ? "Detecting GPS..." : "Use Current Location"}
+                        </div>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          Auto-detect doorstep address using Google Maps
+                        </p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setAddressMode("saved");
+                        if (!selectedSavedId && savedAddresses[0]) {
+                          handleSelectSavedAddress(savedAddresses[0], 0);
+                        }
+                      }}
+                      className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition-all active:scale-[0.98] ${
+                        addressMode === "saved" || addressMode === "add"
+                          ? "border-[#C86A37] bg-[#FFF8F4] ring-2 ring-[#C86A37]/20"
+                          : "border-slate-200 bg-white hover:border-[#C86A37]/50"
+                      }`}
+                    >
+                      <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+                        <BookmarkCheck className="size-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-extrabold text-slate-900">
+                          Use Saved Address
+                        </div>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          {savedAddresses.length > 0
+                            ? `${savedAddresses.length} saved address${savedAddresses.length > 1 ? "es" : ""} or add new`
+                            : "Select or add a saved address"}
+                        </p>
+                      </div>
+                    </button>
+                  </div>
+
+                  {/* OPTION 1 VIEW: DETECTED CURRENT LOCATION + CONFIRM/EDIT */}
+                  {addressMode === "current" ? (
+                    <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                      {locating ? (
+                        <div className="flex items-center gap-3 py-4 text-sm font-medium text-slate-600">
+                          <Loader2 className="size-5 animate-spin text-[#C86A37]" />
+                          <span>Fetching GPS coordinates &amp; address details...</span>
+                        </div>
+                      ) : address.lat != null && address.lng != null ? (
+                        <>
+                          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5">
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800">
+                              <CheckCircle2 className="size-4 text-emerald-600" />
+                              <span>Detected Location</span>
+                            </div>
+                            <p className="mt-1 text-sm font-semibold text-slate-900">
+                              {resolvedFullAddress}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {(["Home", "Office", "Other"] as const).map((t) => (
+                              <button
+                                key={t}
+                                type="button"
+                                onClick={() => setAddress((a) => ({ ...a, type: t }))}
+                                className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition ${
+                                  (address.type || "Home") === t
+                                    ? "border-[#C86A37] bg-[#C86A37] text-white"
+                                    : "border-slate-200 bg-white text-slate-600"
+                                }`}
+                              >
+                                {t}
+                              </button>
+                            ))}
+                          </div>
+
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            {(
+                              [
+                                ["houseNumber", "House / Flat No."],
+                                ["floor", "Floor / Block"],
+                                ["street", "Street / Sector"],
+                                ["landmark", "Landmark (optional)"],
+                                ["city", "City"],
+                                ["pincode", "Pincode"],
+                              ] as const
+                            ).map(([key, label]) => (
+                              <label key={key} className="block text-xs font-semibold text-slate-600">
+                                {label}
+                                <input
+                                  value={address[key]}
+                                  onChange={(e) =>
+                                    setAddress((a) => ({ ...a, [key]: e.target.value }))
+                                  }
+                                  className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-[#C86A37] focus:outline-hidden"
+                                />
+                              </label>
+                            ))}
+                          </div>
+
+                          <MapPinPicker
+                            hideDetectButton
+                            lat={address.lat}
+                            lng={address.lng}
+                            onChange={(lat, lng) => setAddress((a) => ({ ...a, lat, lng }))}
+                            onAddressPopulate={(details) => {
+                              setAddress((a) => ({
+                                ...a,
+                                lat: details.lat,
+                                lng: details.lng,
+                                street: details.street || a.street,
+                                area: details.area || a.area,
+                                city: details.city || a.city,
+                                state: details.state || a.state,
+                                pincode: details.pincode || a.pincode,
+                                fullAddress: details.fullAddress || a.fullAddress,
+                              }));
+                            }}
+                          />
+                        </>
+                      ) : (
+                        <p className="text-xs text-slate-600">
+                          Tap &ldquo;Use Current Location&rdquo; above or pick a saved address to continue.
+                        </p>
+                      )}
+                    </div>
+                  ) : null}
+
+                  {/* OPTION 2 VIEW: SAVED ADDRESSES LIST */}
+                  {addressMode === "saved" ? (
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                          Saved Addresses
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setError(null);
+                            setAddress({ ...EMPTY_ADDRESS_FORM, type: "Home" });
+                            setAddressMode("add");
+                          }}
+                          className="inline-flex items-center gap-1 rounded-full bg-[#FFF7ED] border border-[#C86A37]/30 px-3 py-1 text-xs font-bold text-[#C86A37] hover:bg-[#FFEDD5] transition"
+                        >
+                          <Plus className="size-3.5" />
+                          Add New Address
+                        </button>
+                      </div>
+
+                      {savedAddresses.length === 0 ? (
+                        <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center">
+                          <p className="text-sm font-medium text-slate-600">
+                            No saved addresses yet.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAddress({ ...EMPTY_ADDRESS_FORM, type: "Home" });
+                              setAddressMode("add");
+                            }}
+                            className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#C86A37] px-4 py-2 text-xs font-bold text-white"
+                          >
+                            <Plus className="size-3.5" /> Add New Address
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5">
+                          {savedAddresses.map((saved, idx) => {
+                            const id = String(saved.id || `idx_${idx}`);
+                            const selected = selectedSavedId === id;
+                            return (
+                              <button
+                                key={id}
+                                type="button"
+                                onClick={() => handleSelectSavedAddress(saved, idx)}
+                                className={`flex w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition ${
+                                  selected
+                                    ? "border-[#C86A37] bg-[#FFF8F4] ring-1 ring-[#C86A37]"
+                                    : "border-slate-200 bg-white hover:border-[#C86A37]/40"
+                                }`}
+                              >
+                                <MapPin
+                                  className={`mt-0.5 size-4 shrink-0 ${
+                                    selected ? "text-[#C86A37]" : "text-slate-400"
+                                  }`}
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-2">
+                                    <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-700">
+                                      {saved.type || "Home"}
+                                    </span>
+                                    {saved.city ? (
+                                      <span className="text-xs font-semibold text-slate-500">
+                                        {saved.city}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <p className="mt-1 text-sm font-semibold text-slate-900">
+                                    {formatAddressForDisplay(saved)}
+                                  </p>
+                                </div>
+                                <span
+                                  className={`mt-1 flex size-5 shrink-0 items-center justify-center rounded-full border ${
+                                    selected
+                                      ? "border-[#C86A37] bg-[#C86A37] text-white"
+                                      : "border-slate-300"
+                                  }`}
+                                >
+                                  {selected ? <Check className="size-3" strokeWidth={3} /> : null}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  ) : null}
+
+                  {/* ADD NEW ADDRESS SUB-FORM */}
+                  {addressMode === "add" ? (
+                    <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-bold text-slate-900">Add New Address</span>
+                        <button
+                          type="button"
+                          onClick={() => setAddressMode("saved")}
+                          className="text-xs font-bold text-[#C86A37] hover:underline"
+                        >
+                          Back to saved list
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {(["Home", "Office", "Other"] as const).map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => setAddress((a) => ({ ...a, type: t }))}
+                            className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition ${
+                              (address.type || "Home") === t
+                                ? "border-[#C86A37] bg-[#C86A37] text-white"
+                                : "border-slate-200 bg-white text-slate-600"
+                            }`}
+                          >
+                            {t}
+                          </button>
+                        ))}
+                      </div>
+
+                      <MapPinPicker
+                        hideDetectButton
+                        lat={address.lat}
+                        lng={address.lng}
+                        onChange={(lat, lng) => setAddress((a) => ({ ...a, lat, lng }))}
+                        onAddressPopulate={(details) => {
+                          setAddress((a) => ({
+                            ...a,
+                            lat: details.lat,
+                            lng: details.lng,
+                            street: details.street || a.street,
+                            area: details.area || a.area,
+                            city: details.city || a.city,
+                            state: details.state || a.state,
+                            pincode: details.pincode || a.pincode,
+                            fullAddress: details.fullAddress || a.fullAddress,
+                          }));
+                        }}
+                      />
+
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {(
+                          [
+                            ["houseNumber", "House / Flat *"],
+                            ["floor", "Floor"],
+                            ["street", "Street *"],
+                            ["landmark", "Landmark"],
+                            ["area", "Area"],
+                            ["city", "City *"],
+                            ["state", "State"],
+                            ["pincode", "Pincode *"],
+                          ] as const
+                        ).map(([key, label]) => (
+                          <label key={key} className="block text-xs font-semibold text-slate-600">
+                            {label}
+                            <input
+                              value={address[key]}
+                              onChange={(e) =>
+                                setAddress((a) => ({ ...a, [key]: e.target.value }))
+                              }
+                              className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-[#C86A37] focus:outline-hidden"
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {/* ============================================= */}
+              {/* STEP B: SELECT DATE & DURATION-BASED SLOTS    */}
+              {/* ============================================= */}
+              {step === "slot" ? (
+                <div className="space-y-5">
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <MapPin className="size-3.5 shrink-0 text-[#C86A37]" />
+                      <span className="truncate font-semibold text-slate-700">
+                        {resolvedFullAddress}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setStep("address")}
+                      className="shrink-0 font-bold text-[#C86A37] hover:underline"
+                    >
+                      Change
+                    </button>
+                  </div>
+
+                  {/* Top Section: 7-Day Horizontal Date Slider */}
+                  <div>
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase tracking-wide text-slate-500 flex items-center gap-1.5">
+                        <CalendarDays className="size-3.5 text-[#C86A37]" />
+                        Choose Date
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF7ED] px-2.5 py-0.5 text-[11px] font-bold text-[#C86A37]">
+                        <Clock className="size-3" />
+                        {totalBookingDurationMinutes} min slot
+                      </span>
+                    </div>
+
+                    <div className="flex gap-2.5 overflow-x-auto pb-2 scrollbar-none snap-x">
+                      {dateOptions.map((d, idx) => {
+                        const [y, m, day] = d.key.split("-").map(Number);
+                        const dt = new Date(y!, (m || 1) - 1, day || 1);
+                        const dayShort =
+                          idx === 0
+                            ? "Today"
+                            : idx === 1
+                              ? "Tom"
+                              : dt.toLocaleDateString("en-US", { weekday: "short" });
+                        const dayNum = dt.getDate();
+                        const monthShort = dt.toLocaleDateString("en-US", { month: "short" });
+                        const isSelected = effectiveDate === d.key;
+                        return (
+                          <button
+                            key={d.key}
+                            type="button"
+                            onClick={() => {
+                              setDateKey(d.key);
+                              setSelectedSlot(null);
+                              setError(null);
+                            }}
+                            className={`snap-start shrink-0 w-[68px] flex flex-col items-center rounded-2xl border py-2.5 px-2 transition-all active:scale-95 ${
+                              isSelected
+                                ? "border-[#C86A37] bg-[#C86A37] text-white shadow-sm"
+                                : "border-slate-200 bg-white text-slate-800 hover:border-[#C86A37]/40"
+                            }`}
+                          >
+                            <span
+                              className={`text-[10px] font-bold uppercase ${
+                                isSelected ? "text-orange-100" : "text-slate-400"
+                              }`}
+                            >
+                              {dayShort}
+                            </span>
+                            <span className="mt-0.5 text-lg font-black leading-none">
+                              {dayNum}
+                            </span>
+                            <span
+                              className={`mt-0.5 text-[10px] font-semibold ${
+                                isSelected ? "text-orange-100" : "text-slate-500"
+                              }`}
+                            >
+                              {monthShort}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Bottom Section: Available Slots Grid */}
+                  <div>
+                    <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                        Available Time Slots ({formatDateKeyLabel(effectiveDate)})
+                      </span>
+                      <div className="flex items-center gap-3 text-[10px] font-semibold text-slate-500">
+                        <span className="inline-flex items-center gap-1">
+                          <span className="size-2 rounded-full bg-emerald-500" /> Available
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="size-2 rounded-full bg-slate-300" /> Booked / Past
+                        </span>
+                      </div>
+                    </div>
+
+                    {slotsLoading ? (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                        {Array.from({ length: 6 }).map((_, i) => (
+                          <div
+                            key={i}
+                            className="h-12 rounded-xl bg-slate-200/80 animate-shimmer"
+                          />
+                        ))}
+                      </div>
+                    ) : allSlots.length > 0 ? (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                        {allSlots.map((slot) => {
+                          const isAvailable = slot.availability === "available";
+                          const isSelected = selectedSlot?.id === slot.id;
+                          return (
+                            <button
+                              key={slot.id}
+                              type="button"
+                              disabled={!isAvailable}
+                              onClick={() => {
+                                if (!isAvailable) return;
+                                setSelectedSlot(slot);
+                                setError(null);
+                              }}
+                              className={`flex flex-col items-center justify-center rounded-xl border px-3 py-2.5 text-center transition-all ${
+                                isSelected
+                                  ? "border-[#C86A37] bg-[#FFF7ED] text-[#C86A37] ring-2 ring-[#C86A37]/25 shadow-xs"
+                                  : isAvailable
+                                    ? "border-slate-200 bg-white text-slate-900 hover:border-[#C86A37]/50 active:scale-95"
+                                    : "border-slate-100 bg-slate-100/70 text-slate-400 cursor-not-allowed"
+                              }`}
+                            >
+                              <span className="text-xs font-bold tabular-nums">
+                                {slot.label}
+                              </span>
+                              {!isAvailable ? (
+                                <span className="mt-0.5 text-[10px] font-semibold uppercase">
+                                  {slot.availability === "past"
+                                    ? "Passed"
+                                    : slot.availability === "booked"
+                                      ? "Booked"
+                                      : "Unavailable"}
+                                </span>
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-sm text-slate-500">
+                        {emptyReason || "No slots available for this day."}
+                      </p>
+                    )}
+
+                    {emptyReason && allSlots.length > 0 && !slotsLoading ? (
+                      <p className="mt-3 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs font-semibold text-amber-800">
+                        {emptyReason}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+
+              {/* ============================================= */}
+              {/* STEP C: CONFIRM YOUR BOOKING & PAYMENT        */}
+              {/* ============================================= */}
+              {step === "confirm" && selectedSlot ? (
+                <div className="space-y-4">
+                  {/* 1. Service Details */}
+                  <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+                    <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Service Details
+                    </div>
+                    <div className="space-y-3">
+                      {items.map((item) => (
+                        <div key={item.lineId} className="flex items-center gap-3">
+                          <div className="size-12 shrink-0 overflow-hidden rounded-xl bg-slate-100">
+                            {item.imageUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={item.imageUrl}
+                                alt={item.name}
+                                className="size-full object-cover"
+                              />
+                            ) : null}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-sm font-bold text-slate-900">
+                              {item.name}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                              {item.variationTitle ? (
+                                <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-700">
+                                  {item.variationTitle}
+                                </span>
+                              ) : null}
+                              <span>Qty: {item.quantity}</span>
+                            </div>
+                          </div>
+                          <div className="text-sm font-extrabold text-slate-900 tabular-nums">
+                            ₹{(item.price * item.quantity).toLocaleString("en-IN")}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    {groups.length > 1 ? (
+                      <p className="rounded-xl bg-orange-50 px-3 py-2 text-xs text-[#9a3412]">
+                        Categories require specialized partners — {groups.length} separate bookings will be created.
+                      </p>
+                    ) : null}
+                  </div>
+
+                  {/* 2. Address & Schedule */}
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          Service Address
+                        </span>
+                        <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                          {bookingAddrPreview.type}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-xs font-semibold text-slate-800 leading-relaxed">
+                        {resolvedFullAddress}
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Scheduled Visit
+                      </span>
+                      <p className="mt-1.5 text-xs font-bold text-slate-900">
+                        {formatDateKeyLabel(effectiveDate)}
+                      </p>
+                      <p className="mt-0.5 text-xs font-bold text-[#C86A37]">
+                        {selectedSlot.label} ({totalBookingDurationMinutes} mins)
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Promo Code */}
+                  <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
+                    <div className="flex items-center gap-2">
+                      <Tag className="size-4 text-[#C86A37] shrink-0" />
+                      <input
+                        value={promoCode}
+                        onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                        placeholder="Promo / Coupon code"
+                        className="h-9 flex-1 rounded-lg border border-slate-200 px-3 text-xs uppercase font-bold focus:border-[#C86A37] focus:outline-hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={promoLoading || !promoCode.trim()}
+                        onClick={() => void applyPromo()}
+                        className="h-9 rounded-lg bg-slate-900 px-3.5 text-xs font-bold text-white disabled:opacity-50"
+                      >
+                        {promoLoading ? <Loader2 className="size-3.5 animate-spin" /> : "Apply"}
+                      </button>
+                    </div>
+                    {promoError ? (
+                      <p className="mt-1.5 text-xs text-red-600">{promoError}</p>
+                    ) : null}
+                    {appliedCoupon?.valid ? (
+                      <p className="mt-1.5 text-xs font-semibold text-emerald-700">
+                        ✓ {appliedCoupon.code}: {appliedCoupon.message}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  {/* 3. Billing Details */}
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2 text-sm">
+                    <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
+                      Billing Summary
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-600">Service subtotal</span>
+                      <span className="font-semibold text-slate-900">
+                        ₹{charges.serviceSubtotal.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                    {charges.convenienceFee > 0 ? (
+                      <div className="flex justify-between">
+                        <span className="text-slate-600">Platform &amp; convenience fee</span>
+                        <span className="font-semibold text-slate-900">
+                          ₹{charges.convenienceFee.toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                    ) : null}
+                    {charges.visitingCharge > 0 ? (
+                      <div className="flex justify-between">
+                        <span className="text-slate-600">Visiting charge</span>
+                        <span className="font-semibold text-slate-900">
+                          ₹{charges.visitingCharge.toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                    ) : null}
+                    {charges.gstAmount > 0 ? (
+                      <div className="flex justify-between">
+                        <span className="text-slate-600">GST</span>
+                        <span className="font-semibold text-slate-900">
+                          ₹{charges.gstAmount.toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                    ) : null}
+                    {discountAmount > 0 ? (
+                      <div className="flex justify-between text-emerald-700 font-semibold">
+                        <span>Coupon discount</span>
+                        <span>-₹{discountAmount.toLocaleString("en-IN")}</span>
+                      </div>
+                    ) : null}
+                    <div className="flex justify-between border-t border-slate-200 pt-2.5 text-base font-extrabold text-slate-900">
+                      <span>Final Payable</span>
+                      <span className="text-[#C86A37]">
+                        ₹{finalPayable.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            {/* Sticky Bottom Sheet Action Footer */}
+            <div className="border-t border-slate-100 bg-white px-4 sm:px-6 py-3.5 pb-[calc(0.9rem+env(safe-area-inset-bottom,0px))] shrink-0">
+              {step === "address" ? (
+                <button
+                  type="button"
+                  disabled={
+                    locating ||
+                    savingAddress ||
+                    (addressMode === "choose" && address.lat == null)
+                  }
+                  onClick={() => void proceedFromAddressToSlot(addressMode === "add")}
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] text-sm font-bold text-white shadow-sm transition hover:opacity-95 active:scale-[0.98] disabled:opacity-50"
+                >
+                  {savingAddress ? <Loader2 className="size-4 animate-spin" /> : null}
+                  <span>
+                    {addressMode === "add"
+                      ? "Save Address & Select Slot"
+                      : "Continue to Select Slot"}
+                  </span>
+                </button>
+              ) : null}
+
+              {step === "slot" ? (
+                <button
+                  type="button"
+                  disabled={!selectedSlot}
+                  onClick={() => {
+                    setError(null);
+                    setStep("confirm");
+                  }}
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] text-sm font-bold text-white shadow-sm transition hover:opacity-95 active:scale-[0.98] disabled:opacity-50"
+                >
+                  Continue to Confirm Booking
+                </button>
+              ) : null}
+
+              {step === "confirm" ? (
+                <div className="space-y-2">
+                  {/* Primary Button FIRST: Pay Now */}
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleConfirmBooking("PAY_NOW")}
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] text-sm font-bold text-white shadow-md transition hover:opacity-95 active:scale-[0.98] disabled:opacity-60"
+                  >
+                    {submittingMode === "PAY_NOW" ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <CreditCard className="size-4" />
+                    )}
+                    <span>
+                      {submittingMode === "PAY_NOW"
+                        ? "Confirming & Opening Payment..."
+                        : `Pay Now · ₹${finalPayable.toLocaleString("en-IN")}`}
+                    </span>
+                  </button>
+
+                  {/* Secondary Button BELOW: Pay Later */}
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleConfirmBooking("PAY_LATER")}
+                    className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-900 hover:bg-slate-50 active:scale-[0.98] transition disabled:opacity-60"
+                  >
+                    {submittingMode === "PAY_LATER" ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <Wallet className="size-4 text-slate-600" />
+                    )}
+                    <span>
+                      {submittingMode === "PAY_LATER"
+                        ? "Confirming Booking..."
+                        : "Pay Later (Cash / UPI after service)"}
+                    </span>
+                  </button>
+                  <p className="flex items-center justify-center gap-1.5 pt-0.5 text-[11px] text-slate-500">
+                    <ShieldCheck className="size-3.5 text-emerald-600" />
+                    Real-time slot verification · Zero hidden charges
+                  </p>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {successData ? (
         <BookingSuccessModal
           data={successData}
           onClose={() => {
-            router.replace(`/dashboard/bookings/${successData.bookingId}`);
+            router.replace(bookingDetailHref(successData.bookingId));
           }}
         />
-      )}
+      ) : null}
     </div>
   );
 }

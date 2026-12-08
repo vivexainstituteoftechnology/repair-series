@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { apiOptions, jsonWithCors } from "@/lib/server/http";
+import { enforceRateLimit } from "@/lib/server/rateLimit";
 
 export const runtime = "nodejs";
 
@@ -171,6 +172,13 @@ export function OPTIONS(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  const limited = enforceRateLimit(req, {
+    bucket: "maps-geocode",
+    limit: 60,
+    windowMs: 60_000,
+  });
+  if (limited) return limited;
+
   const { searchParams } = new URL(req.url);
   const placeId = String(searchParams.get("placeId") || "").trim() || undefined;
   const address =
@@ -185,6 +193,13 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, {
+    bucket: "maps-geocode",
+    limit: 60,
+    windowMs: 60_000,
+  });
+  if (limited) return limited;
+
   let payload: Record<string, unknown> = {};
   try {
     payload = (await req.json()) as Record<string, unknown>;

@@ -53,5 +53,9 @@
 	<string>RepairSeries needs camera access to upload photos for service requests and verification.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>RepairSeries needs photo library access to upload photos for service requests and verification.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 </dict>
 </plist>

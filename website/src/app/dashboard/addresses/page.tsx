@@ -14,6 +14,7 @@ import { saveCustomerAddresses } from "@/lib/firebase/customer";
 import { geocodeAddressString, reverseGeocode } from "@/lib/geocode";
 import { MapPinPicker } from "@/components/map-pin-picker";
 import { SkeletonAddressCard } from "@/components/ui/skeleton";
+import { requestDeviceGpsCoordinates } from "@/lib/location/device-gps";
 
 type SavedAddress = Record<string, unknown> & {
   id?: string;
@@ -143,21 +144,10 @@ export default function AddressesPage() {
   };
 
   const fetchCurrentLocation = async () => {
-    if (!navigator.geolocation) {
-      setError("Geolocation is not supported on this device.");
-      return;
-    }
     setLocating(true);
     setError(null);
     try {
-      const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          enableHighAccuracy: true,
-          timeout: 15000,
-        });
-      });
-      const lat = pos.coords.latitude;
-      const lng = pos.coords.longitude;
+      const { lat, lng } = await requestDeviceGpsCoordinates();
       const rev = await reverseGeocode(lat, lng);
       setForm((f) => ({
         ...f,
@@ -169,8 +159,12 @@ export default function AddressesPage() {
         area: rev?.area || f.area,
         fullAddress: rev?.fullAddress || f.fullAddress,
       }));
-    } catch {
-      setError("Could not read your location. Allow location permission and try again.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not read your location. Allow location permission and try again.",
+      );
     } finally {
       setLocating(false);
     }
@@ -265,6 +259,7 @@ export default function AddressesPage() {
           </button>
 
           <MapPinPicker
+            hideDetectButton
             lat={form.lat}
             lng={form.lng}
             onChange={(lat, lng) => setForm((f) => ({ ...f, lat, lng }))}

@@ -1,5 +1,7 @@
+const PRODUCTION_WEBSITE_ORIGIN = 'https://www.repairseries.in'
+
 /**
- * Website origin that hosts Vercel APIs. Never append /api here.
+ * Website origin that hosts Vercel/Next.js APIs. Never append /api here.
  */
 export function websiteApiOrigin(raw = import.meta.env.VITE_WEBSITE_API_URL) {
   let origin = String(raw || '').trim()
@@ -9,9 +11,18 @@ export function websiteApiOrigin(raw = import.meta.env.VITE_WEBSITE_API_URL) {
     origin = String(process.env.WEBSITE_URL).trim()
   }
 
-  // When deployed together on Vercel or same domain, browser origin is the website origin
+  // Only reuse browser origin when admin-panel is served on the same domain as website/
   if (!origin && typeof window !== 'undefined' && window.location?.origin) {
-    origin = window.location.origin
+    const hostname = String(window.location.hostname || '').toLowerCase()
+    const isSameWebsiteHost =
+      hostname === 'repairseries.in' || hostname === 'www.repairseries.in'
+    if (isSameWebsiteHost) {
+      origin = window.location.origin
+    }
+  }
+
+  if (!origin) {
+    origin = PRODUCTION_WEBSITE_ORIGIN
   }
 
   return origin.replace(/\/$/, '').replace(/\/api$/i, '')

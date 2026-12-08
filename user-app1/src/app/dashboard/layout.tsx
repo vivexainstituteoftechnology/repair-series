@@ -51,11 +51,22 @@ export default function DashboardLayout({
     );
   }
 
-  // Profile page has its own dedicated desktop and mobile view
-  const isProfilePage = pathname === "/dashboard/profile";
+  const cleanPath = (pathname || "").replace(/\/+$/, "") || "/";
+  const hideDashboardNav =
+    cleanPath === "/dashboard/profile" ||
+    cleanPath === "/dashboard/bookings" ||
+    cleanPath.startsWith("/dashboard/bookings/");
 
-  if (isProfilePage) {
-    return <div className="min-h-[calc(100vh-140px)]">{children}</div>;
+  if (hideDashboardNav) {
+    return (
+      <div className="min-h-[calc(100vh-140px)]">
+        {cleanPath === "/dashboard/profile" ? (
+          children
+        ) : (
+          <Container className="max-w-5xl py-4 md:py-8">{children}</Container>
+        )}
+      </div>
+    );
   }
 
   return (

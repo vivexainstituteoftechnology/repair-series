@@ -114,3 +114,56 @@ export async function finalizeCompletedBooking(
     ...(invoiceNumber ? { invoiceNumber } : {}),
   };
 }
+
+/**
+ * Online pre-payment (Pay Now at checkout or while service is still active) marks payment PAID
+ * without prematurely closing the booking as Completed before work is performed.
+ */
+export async function finalizeBookingIfWorkCompleted(
+  db: Firestore,
+  bookingId: string,
+): Promise<{
+  completed: boolean;
+  invoicePdfUrl?: string;
+  invoiceNumber?: string;
+}> {
+  const id = String(bookingId || "").trim();
+  if (!id) return { completed: false };
+  const snap = await db.doc(`bookings/${id}`).get();
+  if (!snap.exists) return { completed: false };
+  const booking = (snap.data() || {}) as Record<string, unknown>;
+
+  const status = String(booking.status || "").trim();
+  const lifecycle = String(booking.lifecycleStatus || "").trim().toUpperCase();
+  const photo = booking.completionPhoto as { url?: string } | undefined;
+  const photosList = Array.isArray(booking.completionPhotos) ? booking.completionPhotos : [];
+  const hasPhoto =
+    Boolean(String(photo?.url ?? "").trim()) ||
+    photosList.some((p) => Boolean(String((p as { url?: string })?.url ?? "").trim()));
+  const paymentReqStatus = String(
+    (booking.paymentRequest as { status?: string } | undefined)?.status || "",
+  ).trim();
+
+  const workDone =
+    status === "Completed" ||
+    lifecycle === "WORK_COMPLETED" ||
+    lifecycle === "COMPLETED" ||
+    hasPhoto ||
+    Boolean(paymentReqStatus);
+
+  if (!workDone) {
+    await sendBookingNotification({
+      eventType: "payment_received",
+      bookingId: id,
+      customerId: String(booking.customerId || ""),
+      technicianId: String(booking.technicianId || ""),
+      serviceName: String(booking.serviceName || ""),
+      bookingCode: String(booking.bookingCode || ""),
+      audience: "both",
+    }).catch(() => undefined);
+    return { completed: false };
+  }
+
+  const res = await finalizeCompletedBooking(db, id);
+  return { completed: true, ...res };
+}

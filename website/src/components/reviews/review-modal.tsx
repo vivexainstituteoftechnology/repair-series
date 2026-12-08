@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { StarRatingInput } from "./star-rating";
 import { getIdTokenSafe } from "@/lib/firebase/auth";
 import { X, Loader2, CheckCircle2 } from "lucide-react";
@@ -16,8 +16,17 @@ interface ReviewModalProps {
   onSuccess?: (review: { rating: number; comment: string }) => void;
 }
 
-export function ReviewModal({
-  isOpen,
+export function ReviewModal(props: ReviewModalProps) {
+  if (!props.isOpen) return null;
+  return (
+    <ReviewModalContent
+      key={`${props.bookingId}-${props.initialRating ?? 5}-${props.initialComment ?? ""}`}
+      {...props}
+    />
+  );
+}
+
+function ReviewModalContent({
   onClose,
   bookingId,
   serviceName = "Service",
@@ -30,17 +39,6 @@ export function ReviewModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-
-  useEffect(() => {
-    if (isOpen) {
-      setRating(initialRating || 5);
-      setComment(initialComment || "");
-      setError(null);
-      setSuccess(false);
-    }
-  }, [isOpen, initialRating, initialComment]);
-
-  if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -118,10 +118,8 @@ export default function RootLayout({
             <ServiceDetailModal />
             <SiteHeader />
             <MobileAppHeader />
-            <main className="flex-1 pb-24 sm:pb-28">{children}</main>
-            <div className="hidden md:block">
-              <SiteFooter />
-            </div>
+            <main className="flex-1 pb-6 md:pb-10">{children}</main>
+            <SiteFooter />
             <Dock />
           </div>
         </AppProviders>

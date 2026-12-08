@@ -21,6 +21,9 @@ export async function handleAssignPost(req: NextRequest) {
       slotIndex?: number;
       slotLabel?: string;
       reservedSlotIndices?: number[];
+      startMin?: number;
+      endMin?: number;
+      durationMinutes?: number;
       categoryId?: string;
       serviceTypeId?: string;
       serviceCategoryId?: string;
@@ -37,6 +40,9 @@ export async function handleAssignPost(req: NextRequest) {
       slotIndex: body.slotIndex,
       slotLabel: body.slotLabel,
       reservedSlotIndices: body.reservedSlotIndices,
+      startMin: body.startMin,
+      endMin: body.endMin,
+      durationMinutes: body.durationMinutes,
       categoryId: body.categoryId,
       serviceTypeId: body.serviceTypeId,
       serviceCategoryId: body.serviceCategoryId,

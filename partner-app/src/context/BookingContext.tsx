@@ -12,15 +12,16 @@ import {
   query,
   where,
   onSnapshot,
-  doc,
-  updateDoc,
-  serverTimestamp,
 } from "firebase/firestore";
 import { db } from "../services/firebase";
 import { PartnerApi } from "../services/apiClient";
 import { useAuth } from "./AuthContext";
 import { BookingDoc, BookingLifecycleStatus } from "../types/booking";
 import { shouldDedupeJobAlert } from "../services/notificationService";
+import {
+  startActiveTravelTracking,
+  stopActiveTravelTracking,
+} from "../services/locationService";
 
 interface BookingContextType {
   bookings: BookingDoc[];
@@ -41,7 +42,10 @@ interface BookingContextType {
     bookingId: string,
     lifecycleStatus: BookingLifecycleStatus,
   ) => Promise<{ ok: boolean; error?: string }>;
-  sendStartOtp: (bookingId: string) => Promise<{
+  sendStartOtp: (
+    bookingId: string,
+    coords?: { latitude: number; longitude: number },
+  ) => Promise<{
     ok: boolean;
     cooldownSeconds?: number;
     expiresInMinutes?: number;
@@ -50,6 +54,7 @@ interface BookingContextType {
   startJobWithOtp: (
     bookingId: string,
     otp: string,
+    coords?: { latitude: number; longitude: number },
   ) => Promise<{ ok: boolean; error?: string }>;
   collectCashPayment: (
     bookingId: string,
@@ -291,18 +296,19 @@ export const BookingProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!isOperational) {
         return { ok: false, error: "Account not active for booking operations." };
       }
+      if (
+        lifecycleStatus !== "PARTNER_ON_THE_WAY" &&
+        lifecycleStatus !== "PARTNER_ARRIVED"
+      ) {
+        return { ok: false, error: "Unsupported lifecycle transition." };
+      }
       try {
-        const ref = doc(db, "bookings", bookingId);
-        const updates: Record<string, any> = {
-          lifecycleStatus,
-          updatedAt: serverTimestamp(),
-        };
+        await PartnerApi.updateBookingLifecycle(bookingId, lifecycleStatus);
         if (lifecycleStatus === "PARTNER_ON_THE_WAY") {
-          updates.onTheWayAt = serverTimestamp();
+          void startActiveTravelTracking(bookingId);
         } else if (lifecycleStatus === "PARTNER_ARRIVED") {
-          updates.arrivedAt = serverTimestamp();
+          void stopActiveTravelTracking(bookingId);
         }
-        await updateDoc(ref, updates);
         return { ok: true };
       } catch (err: any) {
         console.error("Lifecycle update error:", err);
@@ -312,30 +318,73 @@ export const BookingProvider: React.FC<{ children: React.ReactNode }> = ({
     [isOperational],
   );
 
-  const sendStartOtp = useCallback(async (bookingId: string) => {
-    try {
-      const res = await PartnerApi.sendStartOtp(bookingId);
-      return {
-        ok: true,
-        cooldownSeconds: res.cooldownSeconds,
-        expiresInMinutes: res.expiresInMinutes,
-      };
-    } catch (err: any) {
-      return {
-        ok: false,
-        error: err?.message || "Could not send customer verification OTP.",
-      };
+  useEffect(() => {
+    const enRoute = bookings.find((b) => {
+      const st = String(b.status || "").toLowerCase();
+      const lc = String(b.lifecycleStatus || "").toUpperCase();
+      return (
+        st !== "completed" &&
+        st !== "cancelled" &&
+        st !== "inprogress" &&
+        st !== "started" &&
+        lc === "PARTNER_ON_THE_WAY"
+      );
+    });
+    if (enRoute) {
+      void startActiveTravelTracking(enRoute.id);
+    } else {
+      void stopActiveTravelTracking();
     }
-  }, []);
+    return () => {
+      if (!enRoute) {
+        void stopActiveTravelTracking();
+      }
+    };
+  }, [bookings]);
+
+  const sendStartOtp = useCallback(
+    async (
+      bookingId: string,
+      coords?: { latitude: number; longitude: number },
+    ) => {
+      try {
+        const res = await PartnerApi.sendStartOtp(
+          bookingId,
+          coords?.latitude,
+          coords?.longitude,
+        );
+        return {
+          ok: true,
+          cooldownSeconds: res.cooldownSeconds,
+          expiresInMinutes: res.expiresInMinutes,
+        };
+      } catch (err: any) {
+        return {
+          ok: false,
+          error: err?.message || "Could not send customer verification OTP.",
+        };
+      }
+    },
+    [],
+  );
 
   const startJobWithOtp = useCallback(
-    async (bookingId: string, otp: string): Promise<{ ok: boolean; error?: string }> => {
+    async (
+      bookingId: string,
+      otp: string,
+      coords?: { latitude: number; longitude: number },
+    ): Promise<{ ok: boolean; error?: string }> => {
       const cleanOtp = otp.replace(/\D/g, "").slice(0, 4);
       if (cleanOtp.length !== 4) {
         return { ok: false, error: "Enter the 4-digit customer OTP." };
       }
       try {
-        await PartnerApi.startJob({ bookingId, otp: cleanOtp });
+        await PartnerApi.startJob({
+          bookingId,
+          otp: cleanOtp,
+          partnerLat: coords?.latitude,
+          partnerLng: coords?.longitude,
+        });
         return { ok: true };
       } catch (err: any) {
         return {

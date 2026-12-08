@@ -243,6 +243,35 @@ describe("service category matching", () => {
     assert.equal(acOnly.debug.eligibleCount, 0);
     assert.equal(acOnly.slots.length, 0);
   });
+
+  it("matches partner approved with nested services blocks even without flat categoryId", () => {
+    const partners = [
+      tech("nested-svc-tech", customer, {
+        categoryId: "",
+        categoryIds: [],
+        services: [
+          {
+            serviceTypeId: "appliance-repair",
+            categories: [
+              { categoryId: "ac", serviceCategoryIds: ["split-ac"] },
+            ],
+          },
+        ],
+      }),
+    ];
+    const res = computeVisibleSlots({
+      categoryId: "ac",
+      userLat: customer.lat,
+      userLng: customer.lng,
+      dateKey: future,
+      radiusKm: 0,
+      allTechnicians: partners,
+      busyByTech: {},
+    });
+    assert.equal(res.debug.categoryMatchCount, 1);
+    assert.equal(res.debug.eligibleCount, 1);
+    assert.ok(res.slots.length > 0);
+  });
 });
 
 describe("admin credential failures are not availability errors", () => {

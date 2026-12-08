@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -6,29 +6,30 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
-  Alert,
+  Platform,
+  StatusBar as RNStatusBar,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAuth } from "../../context/AuthContext";
 import { useBookings } from "../../context/BookingContext";
-import { useWallet } from "../../context/WalletContext";
+import { useLanguage } from "../../context/LanguageContext";
+import { getLanguageMeta } from "../../i18n";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
-import { AvailabilityToggle } from "../../components/dashboard/AvailabilityToggle";
+import { TopBarActions } from "../../components/common/TopBarActions";
 import { IncomingRequestBanner } from "../../components/dashboard/IncomingRequestBanner";
 import { BookingCard } from "../../components/booking/BookingCard";
+import { navigateToRoute } from "../../navigation/navigationRef";
+import {
+  BusySlotRecord,
+  formatDateKey,
+  subscribePartnerBusySlots,
+} from "../../services/calendarService";
+import { computePartnerTargetReport } from "../../services/partnerMetrics";
 
-function getGreeting(): string {
-  const hr = new Date().getHours();
-  if (hr < 12) return "Good morning";
-  if (hr < 17) return "Good afternoon";
-  return "Good evening";
-}
-
-function getFormattedToday(): string {
+function getFormattedToday(localeTag: string): string {
   try {
-    return new Date().toLocaleDateString("en-IN", {
+    return new Date().toLocaleDateString(localeTag, {
       weekday: "short",
       day: "numeric",
       month: "short",
@@ -40,9 +41,13 @@ function getFormattedToday(): string {
 }
 
 export const DashboardScreen = ({ navigation }: any) => {
-  const { partnerDoc, isOnline, verificationStatus, toggleOnlineStatus, refreshPartnerDoc } =
+  const insets = useSafeAreaInsets();
+  const { partnerDoc, verificationStatus, refreshPartnerDoc } =
     useAuth();
+  const { language, t } = useLanguage();
+  const localeTag = getLanguageMeta(language).localeTag;
   const {
+    bookings,
     activeJobs,
     upcomingJobs,
     pausedJobs,
@@ -52,86 +57,84 @@ export const DashboardScreen = ({ navigation }: any) => {
     declineBooking,
     refreshBookings,
   } = useBookings();
-  const {
-    wallet,
-    todayEarnings,
-    thisMonthEarnings,
-    refreshWallet,
-  } = useWallet();
 
   const [refreshing, setRefreshing] = useState(false);
-  const [dutyLoading, setDutyLoading] = useState(false);
-  const [cachedSummary, setCachedSummary] = useState<{
-    todayEarnings?: number;
-    thisMonthEarnings?: number;
-    walletBalance?: number;
-  } | null>(null);
+  const [busySlotsByDate, setBusySlotsByDate] = useState<
+    Record<string, Record<number, BusySlotRecord>>
+  >({});
 
   useEffect(() => {
     if (!partnerDoc?.id) return;
-    AsyncStorage.getItem(`rs_partner_dashboard_cache_v1_${partnerDoc.id}`)
-      .then((raw) => {
-        if (raw) setCachedSummary(JSON.parse(raw));
-      })
-      .catch(() => {});
+    return subscribePartnerBusySlots(partnerDoc.id, setBusySlotsByDate);
   }, [partnerDoc?.id]);
 
-  useEffect(() => {
-    if (!partnerDoc?.id || !wallet) return;
-    const payload = {
-      todayEarnings,
-      thisMonthEarnings,
-      walletBalance: wallet.balanceRupees,
-    };
-    AsyncStorage.setItem(
-      `rs_partner_dashboard_cache_v1_${partnerDoc.id}`,
-      JSON.stringify(payload),
-    ).catch(() => {});
-  }, [partnerDoc?.id, todayEarnings, thisMonthEarnings, wallet]);
+  const targetReport = useMemo(
+    () =>
+      computePartnerTargetReport({
+        partnerDoc,
+        bookings,
+        busySlotsByDate,
+      }),
+    [partnerDoc, bookings, busySlotsByDate],
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([refreshPartnerDoc(), refreshBookings(), refreshWallet()]);
+    await Promise.all([refreshPartnerDoc(), refreshBookings()]);
     setRefreshing(false);
   };
 
-  const handleToggleDuty = async () => {
-    setDutyLoading(true);
-    const res = await toggleOnlineStatus();
-    setDutyLoading(false);
-    if (!res.ok && res.error) {
-      Alert.alert("Duty Status", res.error);
-    }
-  };
+  const todayKey = formatDateKey(new Date());
+  const todayBusySlots = busySlotsByDate[todayKey] || {};
+  const todayBlockedCount = Object.values(todayBusySlots).filter((s) => !s.bookingId).length;
+  const availableSlotsToday = Math.max(0, 10 - Object.keys(todayBusySlots).length);
 
   const currentJob = activeJobs[0] || pausedJobs[0] || upcomingJobs[0];
-  const displayToday = wallet ? todayEarnings : (cachedSummary?.todayEarnings ?? 0);
-  const displayMonth = wallet ? thisMonthEarnings : (cachedSummary?.thisMonthEarnings ?? 0);
-  const walletBalance = wallet
-    ? wallet.balanceRupees
-    : (cachedSummary?.walletBalance ?? 0);
-  const pendingDues = wallet?.todayCashDueRupees || 0;
   const completedCount = Math.max(
     completedJobs.length,
     Number(partnerDoc?.completedBookings || 0),
   );
-  const unreadAlertsCount = incomingRequests.length + pausedJobs.length + (pendingDues > 0 ? 1 : 0);
+  const hasRatings =
+    Number(partnerDoc?.ratingCount || 0) > 0 && Number(partnerDoc?.rating || 0) > 0;
+  const ratingText = hasRatings ? Number(partnerDoc?.rating).toFixed(1) : t("home.new");
+
+  const hr = new Date().getHours();
+  const greetingText =
+    hr < 12
+      ? t("home.goodMorning")
+      : hr < 17
+        ? t("home.goodAfternoon")
+        : t("home.goodEvening");
+
+  const localizedRankName =
+    targetReport.currentRank === "Gold"
+      ? t("target.goldRank")
+      : targetReport.currentRank === "Silver"
+        ? t("target.silverRank")
+        : targetReport.currentRank === "Bronze"
+          ? t("target.bronzeRank")
+          : t("target.starterRank");
+
+  const topInset = Math.max(
+    insets.top,
+    Platform.OS === "android" ? RNStatusBar.currentHeight || 0 : 0,
+  );
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
-      {/* Compact Header Bar */}
-      <View style={styles.topBar}>
+    <View style={styles.container}>
+      {/* Top Status Bar Header */}
+      <View style={[styles.topBar, { paddingTop: topInset + SPACING.xs }]}>
         <View style={{ flex: 1, paddingRight: SPACING.sm }}>
-          <Text style={styles.dateText}>{getFormattedToday()}</Text>
+          <Text style={styles.dateText}>{getFormattedToday(localeTag)}</Text>
           <Text style={styles.greeting} numberOfLines={1}>
-            {getGreeting()}, {(partnerDoc?.name || "Partner").split(" ")[0]}
+            {greetingText}, {(partnerDoc?.name || t("home.partner")).split(" ")[0]}
           </Text>
           <View style={styles.statusRow}>
             <View style={styles.kycPill}>
               <Ionicons name="shield-checkmark" size={11} color={COLORS.successDark} />
               <Text style={styles.kycPillText}>
                 {verificationStatus === "active" || verificationStatus === "approved"
-                  ? "KYC Verified"
+                  ? t("home.kycVerified")
                   : verificationStatus.toUpperCase()}
               </Text>
             </View>
@@ -143,23 +146,7 @@ export const DashboardScreen = ({ navigation }: any) => {
           </View>
         </View>
 
-        <View style={styles.rightControls}>
-          <AvailabilityToggle compact />
-          <TouchableOpacity
-            onPress={() => navigation.navigate("Alerts")}
-            style={styles.iconBtn}
-            accessibilityLabel="Notifications"
-          >
-            <Ionicons name="notifications-outline" size={20} color={COLORS.text} />
-            {unreadAlertsCount > 0 ? (
-              <View style={styles.notifBadge}>
-                <Text style={styles.notifBadgeText}>
-                  {unreadAlertsCount > 9 ? "9+" : unreadAlertsCount}
-                </Text>
-              </View>
-            ) : null}
-          </TouchableOpacity>
-        </View>
+        <TopBarActions showCalendar showAlerts />
       </View>
 
       <ScrollView
@@ -188,88 +175,102 @@ export const DashboardScreen = ({ navigation }: any) => {
           </View>
         ) : null}
 
-        {/* Earnings Overview Card */}
-        <View style={styles.earningsCard}>
-          <View style={styles.earningsTopRow}>
+        {/* Partner Status, Rank & Schedule Overview Hero Card (Wallet-Free Home) */}
+        <View style={styles.heroCard}>
+          <View style={styles.heroTopRow}>
             <View>
-              <Text style={styles.earningsCaption}>WALLET BALANCE</Text>
-              <Text style={styles.walletHeroValue}>₹{Math.round(walletBalance)}</Text>
+              <Text style={styles.heroCaption}>{t("home.performance")}</Text>
+              <View style={styles.rankRow}>
+                <MaterialCommunityIcons
+                  name="medal-outline"
+                  size={22}
+                  color={
+                    targetReport.currentRank === "Gold"
+                      ? "#FACC15"
+                      : targetReport.currentRank === "Silver"
+                        ? "#E2E8F0"
+                        : "#FDBA74"
+                  }
+                />
+                <Text style={styles.rankTitle}>
+                  {t("target.partnerRankTitle", { rank: localizedRankName })}
+                </Text>
+              </View>
+              <Text style={styles.heroSub}>
+                {t("home.cycle", { label: targetReport.cycleLabel })}
+              </Text>
             </View>
             <TouchableOpacity
-              onPress={() => navigation.navigate("Earnings")}
-              style={styles.walletPillBtn}
+              onPress={() => navigateToRoute("Target", undefined, navigation)}
+              style={styles.heroPillBtn}
+              activeOpacity={0.8}
             >
-              <Text style={styles.walletPillBtnText}>Open Wallet</Text>
+              <Text style={styles.heroPillBtnText}>{t("home.viewTargets")}</Text>
               <Ionicons name="arrow-forward" size={13} color="#FFFFFF" />
             </TouchableOpacity>
           </View>
 
-          <View style={styles.earningsGrid}>
-            <View style={styles.earningMetric}>
-              <Text style={styles.metricLabel}>Today</Text>
-              <Text style={styles.metricVal}>₹{Math.round(displayToday)}</Text>
-            </View>
-            <View style={styles.metricDivider} />
-            <View style={styles.earningMetric}>
-              <Text style={styles.metricLabel}>This Month</Text>
-              <Text style={styles.metricVal}>₹{Math.round(displayMonth)}</Text>
-            </View>
-            <View style={styles.metricDivider} />
-            <View style={styles.earningMetric}>
-              <Text style={styles.metricLabel}>Completed</Text>
+          <View style={styles.heroGrid}>
+            <View style={styles.heroMetric}>
+              <Text style={styles.metricLabel}>{t("home.completed")}</Text>
               <Text style={styles.metricVal}>{completedCount}</Text>
             </View>
             <View style={styles.metricDivider} />
-            <View style={styles.earningMetric}>
-              <Text style={styles.metricLabel}>Pending Dues</Text>
-              <Text
-                style={[
-                  styles.metricVal,
-                  pendingDues > 0 && { color: "#FCA5A5" },
-                ]}
-              >
-                ₹{Math.round(pendingDues)}
+            <View style={styles.heroMetric}>
+              <Text style={styles.metricLabel}>{t("home.rating")}</Text>
+              <Text style={styles.metricVal}>{ratingText}</Text>
+            </View>
+            <View style={styles.metricDivider} />
+            <View style={styles.heroMetric}>
+              <Text style={styles.metricLabel}>{t("home.openSlots")}</Text>
+              <Text style={styles.metricVal}>{availableSlotsToday}/10</Text>
+            </View>
+            <View style={styles.metricDivider} />
+            <View style={styles.heroMetric}>
+              <Text style={styles.metricLabel}>{t("home.activeNext")}</Text>
+              <Text style={styles.metricVal}>
+                {activeJobs.length + upcomingJobs.length}
               </Text>
             </View>
           </View>
         </View>
 
         {/* Booking Counts Strip */}
-        <Text style={styles.sectionTitle}>Booking Overview</Text>
+        <Text style={styles.sectionTitle}>{t("home.bookingOverview")}</Text>
         <View style={styles.countsGrid}>
           {[
             {
-              label: "New",
+              label: t("home.new"),
               count: incomingRequests.length,
-              tab: "Requests",
+              tab: "AaneWala",
               color: COLORS.warningDark,
               bg: COLORS.warningLight,
             },
             {
-              label: "Upcoming",
+              label: t("home.upcoming"),
               count: upcomingJobs.length,
-              tab: "Upcoming",
+              tab: "AaneWala",
               color: COLORS.primaryDark,
               bg: COLORS.primaryLight,
             },
             {
-              label: "Active",
+              label: t("home.active"),
               count: activeJobs.length,
-              tab: "Active",
+              tab: "BaakiHai",
               color: COLORS.info,
               bg: COLORS.infoLight,
             },
             {
-              label: "Paused",
+              label: t("home.paused"),
               count: pausedJobs.length,
-              tab: "Paused",
+              tab: "FollowUp",
               color: "#7C3AED",
               bg: "#F5F3FF",
             },
             {
-              label: "Done",
+              label: t("home.done"),
               count: completedJobs.length,
-              tab: "History",
+              tab: "PuraHua",
               color: COLORS.successDark,
               bg: COLORS.successLight,
             },
@@ -293,28 +294,28 @@ export const DashboardScreen = ({ navigation }: any) => {
         </View>
 
         {/* Quick Actions */}
-        <Text style={styles.sectionTitle}>Quick Actions</Text>
+        <Text style={styles.sectionTitle}>{t("home.quickActions")}</Text>
         <View style={styles.quickRow}>
           {[
             {
-              label: "My Jobs",
+              label: t("tabs.jobs"),
               icon: "briefcase-outline",
-              onPress: () => navigation.navigate("Jobs"),
+              onPress: () => navigateToRoute("Jobs", undefined, navigation),
             },
             {
-              label: "Wallet",
-              icon: "wallet-outline",
-              onPress: () => navigation.navigate("Earnings"),
+              label: t("home.calendar"),
+              icon: "calendar-outline",
+              onPress: () => navigateToRoute("Calendar", undefined, navigation),
             },
             {
-              label: "Settle Dues",
-              icon: "cash-outline",
-              onPress: () => navigation.navigate("CashSettlement"),
+              label: t("home.myHub"),
+              icon: "map-outline",
+              onPress: () => navigateToRoute("MyHub", undefined, navigation),
             },
             {
-              label: "Support",
+              label: t("home.support"),
               icon: "headset-outline",
-              onPress: () => navigation.navigate("PartnerSupport"),
+              onPress: () => navigateToRoute("PartnerSupport", undefined, navigation),
             },
           ].map((qa) => (
             <TouchableOpacity
@@ -337,13 +338,13 @@ export const DashboardScreen = ({ navigation }: any) => {
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>
             {activeJobs.length > 0
-              ? "In Progress Now"
+              ? t("home.inProgressNow")
               : pausedJobs.length > 0
-                ? "Paused Job Awaiting Resume"
-                : "Next Upcoming Job"}
+                ? t("home.pausedAwaiting")
+                : t("home.nextUpcoming")}
           </Text>
           <TouchableOpacity onPress={() => navigation.navigate("Jobs")}>
-            <Text style={styles.sectionLink}>View All</Text>
+            <Text style={styles.sectionLink}>{t("home.viewAll")}</Text>
           </TouchableOpacity>
         </View>
 
@@ -357,18 +358,16 @@ export const DashboardScreen = ({ navigation }: any) => {
         ) : (
           <View style={styles.emptyJobCard}>
             <Ionicons name="checkmark-done-circle-outline" size={32} color={COLORS.primarySoft} />
-            <Text style={styles.emptyJobTitle}>
-              {isOnline ? "You're Online & Ready" : "You're Currently Offline"}
-            </Text>
+            <Text style={styles.emptyJobTitle}>{t("home.noActiveBooking")}</Text>
             <Text style={styles.emptyJobText}>
-              {isOnline
-                ? "Stay nearby your service area to receive matched customer jobs."
-                : "Switch duty status Online above when ready to accept repairs."}
+              {todayBlockedCount > 0
+                ? t("home.blockedHoursToday", { count: todayBlockedCount })
+                : t("home.upcomingAppearHere")}
             </Text>
           </View>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 };
 
@@ -382,7 +381,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
+    paddingBottom: SPACING.sm,
     backgroundColor: COLORS.card,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
@@ -426,42 +425,11 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     fontWeight: "600",
   },
-  rightControls: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  iconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.backgroundSecondary,
-    alignItems: "center",
-    justifyContent: "center",
-    position: "relative",
-  },
-  notifBadge: {
-    position: "absolute",
-    top: 3,
-    right: 3,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: COLORS.danger,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 3,
-  },
-  notifBadgeText: {
-    color: "#FFFFFF",
-    fontSize: 9,
-    fontWeight: "800",
-  },
   scrollContent: {
     padding: SPACING.md,
     paddingBottom: SPACING.xxxl,
   },
-  earningsCard: {
+  heroCard: {
     backgroundColor: COLORS.primaryDark,
     borderRadius: RADIUS.xl,
     padding: SPACING.md,
@@ -472,26 +440,38 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 5,
   },
-  earningsTopRow: {
+  heroTopRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: SPACING.md,
   },
-  earningsCaption: {
+  heroCaption: {
     ...TYPOGRAPHY.small,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1,
     color: COLORS.primaryLight,
   },
-  walletHeroValue: {
-    ...TYPOGRAPHY.h1,
-    fontSize: 28,
+  rankRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 3,
+  },
+  rankTitle: {
+    ...TYPOGRAPHY.h2,
+    fontSize: 21,
     color: "#FFFFFF",
+    fontWeight: "800",
+  },
+  heroSub: {
+    ...TYPOGRAPHY.small,
+    fontSize: 11,
+    color: COLORS.primaryLight,
     marginTop: 2,
   },
-  walletPillBtn: {
+  heroPillBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
@@ -502,27 +482,27 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.primarySoft,
   },
-  walletPillBtnText: {
+  heroPillBtnText: {
     ...TYPOGRAPHY.small,
     fontWeight: "700",
     color: "#FFFFFF",
   },
-  earningsGrid: {
+  heroGrid: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.1)",
+    backgroundColor: "rgba(255,255,255,0.12)",
     borderRadius: RADIUS.lg,
     paddingVertical: SPACING.sm,
     paddingHorizontal: SPACING.xs,
   },
-  earningMetric: {
+  heroMetric: {
     flex: 1,
     alignItems: "center",
   },
   metricDivider: {
     width: 1,
     height: 24,
-    backgroundColor: "rgba(255,255,255,0.18)",
+    backgroundColor: "rgba(255,255,255,0.2)",
   },
   metricLabel: {
     ...TYPOGRAPHY.small,

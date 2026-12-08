@@ -1,0 +1,93 @@
+name: Repair Series Monorepo CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  website:
+    name: Website (Lint, Test, Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  user-app:
+    name: User App (Typecheck & Static Export)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: user-app1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: user-app1/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run build
+
+  partner-app:
+    name: Partner App (Typecheck & Expo Config)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: partner-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: partner-app/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx expo config --type public
+
+  admin-panel:
+    name: Admin Panel (Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin-panel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: admin-panel/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  chat-platform:
+    name: Chat Platform (Typecheck & Lint)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: chat-platform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: chat-platform/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint

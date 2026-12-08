@@ -34,10 +34,18 @@ export function slotStartMsFromBooking(
     return (at as { seconds: number }).seconds * 1000;
   }
   const dateKey = String(booking.scheduledSlotDate || booking.scheduleDateKey || booking.date || "");
-  const hour = Number(booking.slotStartHour);
+  const startMin = Number(booking.scheduledStartMin);
   const parts = dateKey.split("-").map(Number);
-  if (parts.length === 3 && parts.every((n) => Number.isFinite(n)) && Number.isFinite(hour)) {
-    return new Date(parts[0], parts[1] - 1, parts[2], hour, 0, 0, 0).getTime();
+  if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
+    if (Number.isFinite(startMin) && startMin >= 0) {
+      const h = Math.floor(startMin / 60);
+      const m = startMin % 60;
+      return new Date(parts[0], parts[1] - 1, parts[2], h, m, 0, 0).getTime();
+    }
+    const hour = Number(booking.slotStartHour);
+    if (Number.isFinite(hour)) {
+      return new Date(parts[0], parts[1] - 1, parts[2], hour, 0, 0, 0).getTime();
+    }
   }
   return Number.NaN;
 }

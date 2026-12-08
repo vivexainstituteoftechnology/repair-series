@@ -3,12 +3,25 @@
  * Availability comes ONLY from `technicians/{id}/busySlots` (status: busy), not bookings.
  */
 
-import type { BookingSlotDef } from "@/lib/booking/slots";
-import { CUSTOMER_BOOKING_SLOTS } from "@/lib/booking/slots";
-import { BOOKING_SLOT_START_HOUR_BY_INDEX } from "@/lib/booking/technician-slots";
+import type { BookingSlotDef, DynamicSlotOption } from "@/lib/booking/slots";
+import {
+  generateDurationSlots,
+  isTimeWindowPastForDate,
+} from "@/lib/booking/slots";
+import {
+  BOOKING_SLOT_START_HOUR_BY_INDEX,
+  getSlotIndicesForTimeWindow,
+} from "@/lib/booking/technician-slots";
 import { technicianMatchesPartnerServices } from "@/lib/booking/partnerServices";
 import type { TechnicianDoc } from "@/lib/booking/types";
 import { getTechnicianLatLng, haversineDistanceKm } from "@/lib/geo";
+
+export type BookedWindowEntry = {
+  bookingId?: string;
+  startMin?: number;
+  endMin?: number;
+  durationMinutes?: number;
+};
 
 export type BusySlotEntry = {
   id?: string;
@@ -16,6 +29,7 @@ export type BusySlotEntry = {
   slotIndex?: number;
   status?: string;
   bookingId?: string;
+  bookedWindows?: BookedWindowEntry[];
 };
 
 /** `yyyy-MM-dd` in local timezone — matches User App `formatLocalDateKey`. */
@@ -75,7 +89,7 @@ function categoryIdsFromUnknown(value: unknown): string[] {
   return ids;
 }
 
-/** Matches User App `techMatchesCategory`. */
+/** Matches User App `techMatchesCategory` and structured `services` blocks. */
 export function techMatchesCategory(
   data: Record<string, unknown>,
   categoryId: string,
@@ -90,6 +104,14 @@ export function techMatchesCategory(
   if (fromIds.some((x) => x === c)) return true;
   const fromCats = categoryIdsFromUnknown(data.categories);
   if (fromCats.some((x) => x === c)) return true;
+  if (Array.isArray(data.services)) {
+    for (const block of data.services) {
+      if (!block || typeof block !== "object") continue;
+      const b = block as Record<string, unknown>;
+      if (String(b.categoryId ?? "").trim() === c) return true;
+      if (categoryIdsFromUnknown(b.categories).some((x) => x === c)) return true;
+    }
+  }
   return false;
 }
 
@@ -128,6 +150,8 @@ function isBlockedAccountLifecycle(status: string): boolean {
   return (
     status === "rejected" ||
     status === "pending" ||
+    status === "under_review" ||
+    status === "incomplete" ||
     status === "inactive" ||
     status === "suspended"
   );
@@ -241,29 +265,110 @@ export type SlotVisibilityDebug = {
   visibleCount: number;
 };
 
-/**
- * Matches User App `getVisibleSlotsForDate` slot list (busySlots only).
- */
-export function computeVisibleSlots(params: {
+export function doesBusyEntryBlockWindow(
+  entry: BusySlotEntry | null | undefined,
+  reqStartMin?: number,
+  reqEndMin?: number,
+  ignoreBookingId?: string | null,
+): boolean {
+  if (!entry || !isSlotBusyEntry(entry)) return false;
+  const ignoreId = String(ignoreBookingId ?? "").trim();
+  const windows = Array.isArray(entry.bookedWindows) ? entry.bookedWindows : [];
+  if (
+    windows.length > 0 &&
+    reqStartMin != null &&
+    reqEndMin != null &&
+    Number.isFinite(reqStartMin) &&
+    Number.isFinite(reqEndMin)
+  ) {
+    return windows.some((w) => {
+      if (!w) return false;
+      const wBid = String(w.bookingId ?? "").trim();
+      if (ignoreId && wBid === ignoreId) return false;
+      const ws = Number(w.startMin);
+      const we = Number(w.endMin);
+      if (!Number.isFinite(ws) || !Number.isFinite(we)) return true;
+      return ws < reqEndMin && reqStartMin < we;
+    });
+  }
+  const existingBid = String(entry.bookingId ?? "").trim();
+  if (ignoreId && existingBid === ignoreId) return false;
+  return true;
+}
+
+export type RequiredCategoryGroup = {
   categoryId: string;
   serviceTypeId?: string;
+  serviceCategoryId?: string;
+};
+
+export type SlotStatusItem = DynamicSlotOption & {
+  availability: "available" | "booked" | "past" | "unavailable";
+};
+
+function partnerFreeForWindow(
+  busyDocs: BusySlotEntry[],
+  dateKey: string,
+  touchedIndices: number[],
+  startMin: number,
+  endMin: number,
+  ignoreBookingId?: string | null,
+): boolean {
+  for (const idx of touchedIndices) {
+    const row = busyEntryForSlot(busyDocs, dateKey, idx);
+    if (doesBusyEntryBlockWindow(row, startMin, endMin, ignoreBookingId)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function computeDurationSlotsAvailability(params: {
+  categoryId: string;
+  serviceTypeId?: string;
+  serviceCategoryId?: string;
+  requiredGroups?: RequiredCategoryGroup[];
+  durationMinutes?: number;
   userLat: number;
   userLng: number;
   dateKey: string;
   radiusKm: number;
   allTechnicians: TechnicianDoc[];
   busyByTech: Record<string, BusySlotEntry[]>;
-}): { slots: BookingSlotDef[]; debug: SlotVisibilityDebug } {
-  const { categoryId, serviceTypeId, userLat, userLng, dateKey, radiusKm, allTechnicians, busyByTech } =
-    params;
-
-  const categoryMatch = fetchTechniciansMatchingCategory(
-    allTechnicians,
+}): { slots: DynamicSlotOption[]; allSlots: SlotStatusItem[]; debug: SlotVisibilityDebug } {
+  const {
     categoryId,
-    serviceTypeId ?? "",
-  );
-  const eligible = rankPartnersByDistance(categoryMatch, userLat, userLng);
-  const ids = eligible.map((t) => t.id);
+    serviceTypeId,
+    serviceCategoryId,
+    requiredGroups,
+    durationMinutes = 60,
+    userLat,
+    userLng,
+    dateKey,
+    radiusKm,
+    allTechnicians,
+    busyByTech,
+  } = params;
+
+  const groups: RequiredCategoryGroup[] =
+    Array.isArray(requiredGroups) && requiredGroups.length > 0
+      ? requiredGroups.filter((g) => String(g.categoryId || "").trim())
+      : categoryId
+        ? [{ categoryId, serviceTypeId, serviceCategoryId }]
+        : [];
+
+  const groupTechPools = groups.map((g) => {
+    const catMatch = fetchTechniciansMatchingCategory(
+      allTechnicians,
+      g.categoryId,
+      g.serviceTypeId ?? "",
+      g.serviceCategoryId ?? "",
+    );
+    return rankPartnersByDistance(catMatch, userLat, userLng);
+  });
+
+  const primaryIds = groupTechPools[0]?.map((t) => t.id) ?? [];
+  const generated = generateDurationSlots(durationMinutes);
 
   const debug: SlotVisibilityDebug = {
     dateKey,
@@ -271,38 +376,96 @@ export function computeVisibleSlots(params: {
     radiusKm,
     userLat,
     userLng,
-    categoryMatchCount: categoryMatch.length,
-    eligibleCount: ids.length,
+    categoryMatchCount: groupTechPools[0]?.length ?? 0,
+    eligibleCount: primaryIds.length,
     pastFiltered: 0,
     fullyBusy: 0,
     visibleCount: 0,
   };
 
-  if (!dateKey || ids.length === 0) {
-    return { slots: [], debug };
+  const hasAllEligible =
+    Boolean(dateKey) && groupTechPools.length > 0 && groupTechPools.every((pool) => pool.length > 0);
+
+  if (!hasAllEligible) {
+    const allSlots: SlotStatusItem[] = generated.map((def) => {
+      const past = Boolean(dateKey) && isTimeWindowPastForDate(dateKey, def.startMin);
+      if (past) debug.pastFiltered += 1;
+      return {
+        ...def,
+        availability: past ? "past" : "unavailable",
+      };
+    });
+    return { slots: [], allSlots, debug };
   }
 
-  const visible = CUSTOMER_BOOKING_SLOTS.filter((def) => {
-    if (isSlotPastForDate(dateKey, def.slotIndex)) {
-      debug.pastFiltered += 1;
-      return false;
-    }
-    const idx = def.slotIndex;
-    for (const tid of ids) {
-      const row = busyEntryForSlot(busyByTech[tid] ?? [], dateKey, idx);
-      if (!isSlotBusyEntry(row)) return true;
-    }
-    debug.fullyBusy += 1;
-    return false;
-  });
+  const slots: DynamicSlotOption[] = [];
+  const allSlots: SlotStatusItem[] = [];
 
-  debug.visibleCount = visible.length;
-  return { slots: visible, debug };
+  for (const def of generated) {
+    if (isTimeWindowPastForDate(dateKey, def.startMin)) {
+      debug.pastFiltered += 1;
+      allSlots.push({ ...def, availability: "past" });
+      continue;
+    }
+
+    const touched = def.touchedSlotIndices.length
+      ? def.touchedSlotIndices
+      : getSlotIndicesForTimeWindow(def.startMin, def.endMin);
+
+    const allGroupsCovered = groupTechPools.every((pool) =>
+      pool.some((t) =>
+        partnerFreeForWindow(
+          busyByTech[t.id] ?? [],
+          dateKey,
+          touched,
+          def.startMin,
+          def.endMin,
+        ),
+      ),
+    );
+
+    if (allGroupsCovered) {
+      slots.push({ ...def, availability: "available" });
+      allSlots.push({ ...def, availability: "available" });
+    } else {
+      debug.fullyBusy += 1;
+      allSlots.push({ ...def, availability: "booked" });
+    }
+  }
+
+  debug.visibleCount = slots.length;
+  return { slots, allSlots, debug };
+}
+
+/**
+ * Matches User App `getVisibleSlotsForDate` slot list (busySlots + optional duration window).
+ */
+export function computeVisibleSlots(params: {
+  categoryId: string;
+  serviceTypeId?: string;
+  serviceCategoryId?: string;
+  durationMinutes?: number;
+  requiredGroups?: RequiredCategoryGroup[];
+  userLat: number;
+  userLng: number;
+  dateKey: string;
+  radiusKm: number;
+  allTechnicians: TechnicianDoc[];
+  busyByTech: Record<string, BusySlotEntry[]>;
+}): { slots: BookingSlotDef[]; debug: SlotVisibilityDebug } {
+  const { slots, debug } = computeDurationSlotsAvailability(params);
+  return { slots, debug };
 }
 
 export function isSlotStillAvailable(params: {
   categoryId: string;
   serviceTypeId?: string;
+  serviceCategoryId?: string;
+  durationMinutes?: number;
+  startMin?: number;
+  endMin?: number;
+  touchedSlotIndices?: number[];
+  ignoreBookingId?: string | null;
   userLat: number;
   userLng: number;
   dateStr: string;
@@ -312,27 +475,62 @@ export function isSlotStillAvailable(params: {
   busyByTech: Record<string, BusySlotEntry[]>;
 }): boolean {
   const idx = Number(params.slotIndex);
-  if (isPastDateKey(params.dateStr) || isSlotPastForDate(params.dateStr, idx)) {
+  const startHour = BOOKING_SLOT_START_HOUR_BY_INDEX[idx];
+  const reqStartMin =
+    params.startMin != null && Number.isFinite(params.startMin)
+      ? params.startMin
+      : startHour != null
+        ? startHour * 60
+        : NaN;
+  const dur = Number(params.durationMinutes) > 0 ? Number(params.durationMinutes) : 60;
+  const reqEndMin =
+    params.endMin != null && Number.isFinite(params.endMin)
+      ? params.endMin
+      : Number.isFinite(reqStartMin)
+        ? reqStartMin + dur
+        : NaN;
+
+  if (
+    isPastDateKey(params.dateStr) ||
+    (Number.isFinite(reqStartMin)
+      ? isTimeWindowPastForDate(params.dateStr, reqStartMin)
+      : isSlotPastForDate(params.dateStr, idx))
+  ) {
     return false;
   }
+
   const eligible = rankPartnersByDistance(
     fetchTechniciansMatchingCategory(
       params.allTechnicians,
       params.categoryId,
       params.serviceTypeId ?? "",
+      params.serviceCategoryId ?? "",
     ),
     params.userLat,
     params.userLng,
   );
   if (!eligible.length) return false;
 
+  const touched =
+    Array.isArray(params.touchedSlotIndices) && params.touchedSlotIndices.length > 0
+      ? params.touchedSlotIndices
+      : Number.isFinite(reqStartMin) && Number.isFinite(reqEndMin)
+        ? getSlotIndicesForTimeWindow(reqStartMin, reqEndMin)
+        : [idx];
+
   for (const tech of eligible) {
-    const row = busyEntryForSlot(
-      params.busyByTech[tech.id] ?? [],
-      params.dateStr,
-      idx,
-    );
-    if (!isSlotBusyEntry(row)) return true;
+    if (
+      partnerFreeForWindow(
+        params.busyByTech[tech.id] ?? [],
+        params.dateStr,
+        touched,
+        reqStartMin,
+        reqEndMin,
+        params.ignoreBookingId,
+      )
+    ) {
+      return true;
+    }
   }
   return false;
 }

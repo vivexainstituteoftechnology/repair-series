@@ -1,9 +1,7 @@
 import React, { useState } from "react";
-import {
-  NavigationContainer,
-  createNavigationContainerRef,
-} from "@react-navigation/native";
+import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { navigationRef } from "./navigationRef";
 import { useAuth } from "../context/AuthContext";
 import {
   PartnerBootSkeleton,
@@ -16,17 +14,17 @@ import { MainTabNavigator } from "./MainTabNavigator";
 import { JobDetailScreen } from "../screens/jobs/JobDetailScreen";
 import { RequestPayoutScreen } from "../screens/earnings/RequestPayoutScreen";
 import { CashSettlementScreen } from "../screens/earnings/CashSettlementScreen";
+import { BankTransfersScreen } from "../screens/earnings/BankTransfersScreen";
+import { BankTransferDetailScreen } from "../screens/earnings/BankTransferDetailScreen";
+import { AlertsScreen } from "../screens/alerts/AlertsScreen";
+import { CalendarScreen } from "../screens/calendar/CalendarScreen";
+import { TargetMetricDetailScreen } from "../screens/target/TargetMetricDetailScreen";
 import { PartnerSupportScreen } from "../screens/profile/PartnerSupportScreen";
+import { AppSettingsScreen } from "../screens/profile/AppSettingsScreen";
+import { MyHubScreen } from "../screens/profile/MyHubScreen";
 import { PartnerChatScreen } from "../screens/chat/PartnerChatScreen";
 
 const Stack = createNativeStackNavigator();
-export const navigationRef = createNavigationContainerRef<any>();
-
-export function navigateFromNotification(screen: string, params?: Record<string, any>) {
-  if (navigationRef.isReady()) {
-    navigationRef.navigate(screen, params);
-  }
-}
 
 export const RootNavigator = () => {
   const { user, partnerDoc, isLoading, isOperational } = useAuth();
@@ -42,7 +40,7 @@ export const RootNavigator = () => {
 
   return (
     <NavigationContainer ref={navigationRef}>
-      <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Navigator key="partner-root-stack-v3" screenOptions={{ headerShown: false }}>
         {!user || !partnerDoc ? (
           <>
             <Stack.Screen name="Login" component={LoginScreen} />
@@ -77,6 +75,41 @@ export const RootNavigator = () => {
               name="CashSettlement"
               component={CashSettlementScreen}
               options={{ animation: "slide_from_bottom" }}
+            />
+            <Stack.Screen
+              name="BankTransfers"
+              component={BankTransfersScreen}
+              options={{ animation: "slide_from_right" }}
+            />
+            <Stack.Screen
+              name="BankTransferDetail"
+              component={BankTransferDetailScreen}
+              options={{ animation: "slide_from_right" }}
+            />
+            <Stack.Screen
+              name="Alerts"
+              component={AlertsScreen}
+              options={{ animation: "slide_from_right" }}
+            />
+            <Stack.Screen
+              name="Calendar"
+              component={CalendarScreen}
+              options={{ animation: "slide_from_right" }}
+            />
+            <Stack.Screen
+              name="TargetMetricDetail"
+              component={TargetMetricDetailScreen}
+              options={{ animation: "slide_from_right" }}
+            />
+            <Stack.Screen
+              name="MyHub"
+              component={MyHubScreen}
+              options={{ animation: "slide_from_right" }}
+            />
+            <Stack.Screen
+              name="AppSettings"
+              component={AppSettingsScreen}
+              options={{ animation: "slide_from_right" }}
             />
             <Stack.Screen
               name="PartnerSupport"

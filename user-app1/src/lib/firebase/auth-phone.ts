@@ -16,6 +16,7 @@ import { getAuthClient } from "@/lib/firebase/auth";
 import { getDb } from "@/lib/firebase/firestore";
 import { nativeSafeFetch } from "@/lib/capacitor-api";
 import { clearPrivateSessionCache } from "@/lib/cache/session-cleanup";
+import { removeCurrentDevicePushToken } from "@/lib/notifications/push-client";
 import { logPhoneOtpFailure, toPhoneAuthUserError } from "@/lib/auth/phone-errors";
 import { parseIndiaMobile } from "@/lib/auth/phone";
 
@@ -279,6 +280,8 @@ export async function confirmCustomerOtp(code: string) {
 
 export async function signOutCustomer() {
   const auth = getAuthClient();
+  const uid = auth?.currentUser?.uid;
+  await removeCurrentDevicePushToken(uid);
   clearPrivateSessionCache();
   if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
     await FirebaseAuthentication.signOut().catch(() => undefined);

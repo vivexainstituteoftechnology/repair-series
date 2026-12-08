@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useBookings } from "../../context/BookingContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { Header } from "../../components/common/Header";
 import { EmptyState } from "../../components/common/EmptyState";
@@ -24,6 +25,7 @@ interface AlertItem {
 
 export const AlertsScreen = ({ navigation }: any) => {
   const { newRequests, completedJobs } = useBookings();
+  const { t } = useLanguage();
   const [filter, setFilter] = useState<"all" | "booking" | "payment">("all");
 
   // Derive active alert items from bookings
@@ -50,7 +52,7 @@ export const AlertsScreen = ({ navigation }: any) => {
       id: "welcome_notice",
       type: "system" as const,
       title: "Repair Series Partner Network",
-      message: "Keep your availability switch Online on the dashboard to receive highest-priority job allocations.",
+      message: "Keep your Calendar slots updated to receive highest-priority job allocations.",
       timestamp: "Today",
       read: true,
     },
@@ -69,7 +71,12 @@ export const AlertsScreen = ({ navigation }: any) => {
 
   return (
     <View style={styles.container}>
-      <Header title="Notification Alerts" subtitle="Job Updates & Broadcasts" />
+      <Header
+        title={t("alerts.title")}
+        subtitle={t("alerts.subtitle")}
+        showBack
+        onBack={() => navigation.goBack()}
+      />
 
       {/* Filter Chips */}
       <View style={styles.filterRow}>

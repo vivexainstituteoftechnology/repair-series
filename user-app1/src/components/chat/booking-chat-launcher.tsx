@@ -6,6 +6,7 @@ import { Network } from "@capacitor/network";
 import { Loader2, MessageCircle, ShieldCheck, WifiOff, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
+import { useRegisterOverlay } from "@/lib/navigation/overlay-stack";
 import { nativeSafeFetch } from "@/lib/capacitor-api";
 
 type ChatLauncherProps = {
@@ -28,6 +29,8 @@ export function BookingChatLauncher({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [iframeUrl, setIframeUrl] = useState<string | null>(null);
+
+  useRegisterOverlay(open, () => setOpen(false));
 
   const openChat = async () => {
     if (disabled) return;

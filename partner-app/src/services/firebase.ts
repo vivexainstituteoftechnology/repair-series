@@ -1,21 +1,30 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
-import { getAuth, initializeAuth } from "firebase/auth";
-// @ts-ignore
-import { getReactNativePersistence } from "@firebase/auth/dist/rn/index.js";
+import * as firebaseAuth from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Platform } from "react-native";
 import { FIREBASE_CONFIG } from "../config/env";
 
 const app = !getApps().length ? initializeApp(FIREBASE_CONFIG) : getApp();
 
-let authInstance;
+const getRnPersistence = (
+  firebaseAuth as unknown as {
+    getReactNativePersistence?: (storage: typeof AsyncStorage) => firebaseAuth.Persistence;
+  }
+).getReactNativePersistence;
+
+let authInstance: firebaseAuth.Auth;
 try {
-  // Use AsyncStorage persistence for React Native session persistence across app restarts
-  authInstance = initializeAuth(app, {
-    persistence: getReactNativePersistence(AsyncStorage),
-  });
+  // Use AsyncStorage persistence for native React Native sessions without deep non-exported imports
+  if (Platform.OS !== "web" && typeof getRnPersistence === "function") {
+    authInstance = firebaseAuth.initializeAuth(app, {
+      persistence: getRnPersistence(AsyncStorage),
+    });
+  } else {
+    authInstance = firebaseAuth.getAuth(app);
+  }
 } catch {
-  authInstance = getAuth(app);
+  authInstance = firebaseAuth.getAuth(app);
 }
 
 export const firebaseApp = app;

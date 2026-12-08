@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
+import { clientMessageForAdminFailure, logSafeFirebaseAdminFailure } from "@/lib/firebase/adminErrors";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
-import { callerOwnsBooking, requireApiCaller } from "@/lib/server/auth";
+import { adminCredentialFailure, callerOwnsBooking, requireApiCaller } from "@/lib/server/auth";
 import { LIFECYCLE } from "@/lib/booking/lifecycle";
 import { financeFromBooking } from "@/lib/server/finance/fromBooking";
 import { sendBookingNotification } from "@/lib/notifications/send";
@@ -11,6 +12,26 @@ export const runtime = "nodejs";
 
 export function OPTIONS(req: NextRequest) {
   return apiOptions(req);
+}
+
+/** Strips undefined keys from plain objects/arrays before writing to Firestore. */
+function stripUndefinedPlain<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefinedPlain(item)) as unknown as T;
+  }
+  if (value && typeof value === "object") {
+    const proto = Object.getPrototypeOf(value);
+    if (proto === Object.prototype || proto === null) {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+        if (v !== undefined) {
+          out[k] = stripUndefinedPlain(v);
+        }
+      }
+      return out as T;
+    }
+  }
+  return value;
 }
 
 export async function POST(req: NextRequest) {
@@ -79,12 +100,12 @@ export async function POST(req: NextRequest) {
       const nowIso = new Date().toISOString();
       if (decision === "rejected") {
         tx.update(bookingRef, {
-          extrasApprovalRequest: {
+          extrasApprovalRequest: stripUndefinedPlain({
             ...ear,
             status: "rejected",
             resolvedAt: nowIso,
             ...(body.rejectionReason ? { rejectionReason: String(body.rejectionReason).trim() } : {}),
-          },
+          }),
           lifecycleStatus: LIFECYCLE.WORK_IN_PROGRESS,
           changeRequestHistory: FieldValue.arrayUnion({
             id: `chg_${Date.now()}`,
@@ -109,11 +130,21 @@ export async function POST(req: NextRequest) {
       const prevAdditional = Array.isArray(booking.additionalServices) ? booking.additionalServices : [];
       const prevSpare = Array.isArray(booking.spareParts) ? booking.spareParts : [];
 
-      const nextAddOns = [...prevAddOns, ...markApproved(ear.proposedAddOnServices)];
-      const nextAdditional = [...prevAdditional, ...markApproved(ear.proposedAdditionalServices)];
-      const nextSpare = [...prevSpare, ...markApproved(ear.proposedSpareParts)];
+      const nextAddOns = stripUndefinedPlain([...prevAddOns, ...markApproved(ear.proposedAddOnServices)]);
+      const nextAdditional = stripUndefinedPlain([
+        ...prevAdditional,
+        ...markApproved(ear.proposedAdditionalServices),
+      ]);
+      const nextSpare = stripUndefinedPlain([...prevSpare, ...markApproved(ear.proposedSpareParts)]);
 
-      const rep = ear.replacementService as Record<string, unknown> | undefined;
+      const rawRep = ear.replacementService;
+      const rep =
+        rawRep &&
+        typeof rawRep === "object" &&
+        (Boolean((rawRep as Record<string, unknown>).serviceId) ||
+          Boolean((rawRep as Record<string, unknown>).serviceName))
+          ? (rawRep as Record<string, unknown>)
+          : undefined;
       const nextServicePrice = rep && Number(rep.price) > 0
         ? Number(rep.price)
         : Number(booking.servicePrice ?? booking.amount ?? 0);
@@ -125,10 +156,16 @@ export async function POST(req: NextRequest) {
           booking.originalBookingAmount ?? booking.servicePrice ?? booking.amount ?? 0,
         ...(rep
           ? {
-              serviceId: rep.serviceId || booking.serviceId,
-              serviceName: rep.serviceName || booking.serviceName,
+              serviceId: rep.serviceId || booking.serviceId || "",
+              serviceName: rep.serviceName || booking.serviceName || "Service",
               servicePrice: nextServicePrice,
               amount: nextServicePrice,
+              variationId: rep.variationId || null,
+              variationName: rep.variationName || null,
+              serviceVariationId: rep.variationId || null,
+              serviceVariationTitle: rep.variationName || null,
+              variationImage: rep.variationImage || null,
+              serviceVariationImage: rep.variationImage || null,
               ...(rep.imageUrl ? { serviceImage: rep.imageUrl } : {}),
             }
           : { servicePrice: nextServicePrice }),
@@ -137,21 +174,26 @@ export async function POST(req: NextRequest) {
         spareParts: nextSpare,
       };
 
-      const finance = financeFromBooking({
-        booking: mergedBooking,
-        settingsGeneral,
-        settingsInvoice,
-      });
+      const finance = stripUndefinedPlain(
+        financeFromBooking({
+          booking: mergedBooking,
+          settingsGeneral,
+          settingsInvoice,
+        }),
+      );
 
-      const existingPayment = (booking.payment as Record<string, unknown> | undefined) || {};
+      const existingPayment =
+        booking.payment && typeof booking.payment === "object"
+          ? (booking.payment as Record<string, unknown>)
+          : {};
       const paymentUpdate =
         String(existingPayment.status || "").toUpperCase() !== "PAID"
-          ? {
+          ? stripUndefinedPlain({
               payment: {
                 ...existingPayment,
                 amount: finance.finalAmount,
               },
-            }
+            })
           : {};
 
       tx.update(bookingRef, {
@@ -159,10 +201,28 @@ export async function POST(req: NextRequest) {
           booking.originalBookingAmount ?? booking.servicePrice ?? booking.amount ?? 0,
         ...(rep
           ? {
-              serviceId: rep.serviceId || booking.serviceId,
-              serviceName: rep.serviceName || booking.serviceName,
+              serviceId: rep.serviceId || booking.serviceId || "",
+              serviceName: rep.serviceName || booking.serviceName || "Service",
               servicePrice: nextServicePrice,
               amount: nextServicePrice,
+              variationId: rep.variationId || null,
+              variationName: rep.variationName || null,
+              serviceVariationId: rep.variationId || null,
+              serviceVariationTitle: rep.variationName || null,
+              variationImage: rep.variationImage || null,
+              serviceVariationImage: rep.variationImage || null,
+              selectedVariations: rep.variationId
+                ? [
+                    {
+                      variationId: rep.variationId,
+                      id: rep.variationId,
+                      title: rep.variationName || "",
+                      name: rep.variationName || "",
+                      price: nextServicePrice,
+                      imageUrl: rep.variationImage || rep.imageUrl || null,
+                    },
+                  ]
+                : [],
               ...(rep.imageUrl ? { serviceImage: rep.imageUrl } : {}),
             }
           : {}),
@@ -194,11 +254,11 @@ export async function POST(req: NextRequest) {
         quotedFinalAmount: finance.finalAmount,
         financeSnapshot: finance,
         ...paymentUpdate,
-        extrasApprovalRequest: {
+        extrasApprovalRequest: stripUndefinedPlain({
           ...ear,
           status: "approved",
           resolvedAt: nowIso,
-        },
+        }),
         changeRequestHistory: FieldValue.arrayUnion({
           id: `chg_${Date.now()}`,
           decision: "approved",
@@ -226,10 +286,20 @@ export async function POST(req: NextRequest) {
 
     return jsonWithCors(req, { ok: true, decision, alreadyResolved });
   } catch (err: unknown) {
-    const status = Number((err as { status?: number })?.status) || 500;
+    const serverCreds = adminCredentialFailure(err);
+    const status = serverCreds ? 503 : Number((err as { status?: number })?.status) || 500;
+    if (serverCreds) {
+      logSafeFirebaseAdminFailure(err, "api/bookings/respond-changes");
+    } else if (status >= 500) {
+      console.error("[api/bookings/respond-changes]", err);
+    }
     return jsonWithCors(
       req,
-      { error: publicErrorMessage(err, "Failed to update change request") },
+      {
+        error: serverCreds
+          ? clientMessageForAdminFailure(err)
+          : publicErrorMessage(err, "Failed to update change request"),
+      },
       { status },
     );
   }

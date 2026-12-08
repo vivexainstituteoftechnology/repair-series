@@ -43,7 +43,15 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    setLocation(loadStoredUserLocation());
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        setLocation(loadStoredUserLocation());
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const refreshFromGps = useCallback(async () => {

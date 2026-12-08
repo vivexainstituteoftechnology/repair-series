@@ -8,7 +8,12 @@ import {
   isSlotPastForDate,
   rankPartnersByDistance,
 } from "@/lib/booking/slot-allocation";
-import { buildSlotDocId, slotLabelFromIndex } from "@/lib/booking/technician-slots";
+import {
+  buildSlotDocId,
+  getSlotIndicesForTimeWindow,
+  slotLabelFromIndex,
+} from "@/lib/booking/technician-slots";
+import { isTimeWindowPastForDate } from "@/lib/booking/slots";
 import { getBookingLatLng } from "@/lib/geo";
 import type { TechnicianDoc } from "@/lib/booking/types";
 import {
@@ -17,7 +22,11 @@ import {
   shouldUseMultiCategoryEngine,
 } from "@/lib/server/assignment/multiCategoryAssignment";
 import { normalizeBookingItems } from "@/lib/server/assignment/bookingItems";
-import { busySlotBlocksPartner } from "@/lib/server/assignment/busySlots";
+import {
+  buildBusySlotPayload,
+  doesBusySlotBlockWindow,
+  releaseBookingFromBusySlotRow,
+} from "@/lib/server/assignment/busySlots";
 import { logAssignment, logAssignmentFailure } from "@/lib/server/assignment/assignmentLog";
 import { sendBookingNotification } from "@/lib/notifications/send";
 import { partnerAutoAcceptedLifecycleFields } from "@/lib/booking/lifecycle";
@@ -34,6 +43,9 @@ export type AssignPartnerInput = {
   slotIndex?: number;
   slotLabel?: string;
   reservedSlotIndices?: number[];
+  startMin?: number;
+  endMin?: number;
+  durationMinutes?: number;
   categoryId?: string;
   serviceTypeId?: string;
   serviceCategoryId?: string;
@@ -64,15 +76,6 @@ async function notifyPartnerAssigned(bookingId: string, booking: Record<string, 
   try {
     await sendBookingNotification({
       eventType: "assigned",
-      bookingId,
-      customerId: String(booking.customerId || ""),
-      technicianId: techId,
-      serviceName: String(booking.serviceName || ""),
-      bookingCode: String(booking.bookingCode || ""),
-      audience: "both",
-    });
-    await sendBookingNotification({
-      eventType: "accepted",
       bookingId,
       customerId: String(booking.customerId || ""),
       technicianId: techId,
@@ -131,8 +134,14 @@ async function releaseSlotsForBooking(
     const ref = db.doc(`technicians/${technicianId}/busySlots/${buildSlotDocId(dateKey, index)}`);
     const snap = await ref.get();
     if (!snap.exists) continue;
-    if (String(snap.data()?.bookingId ?? "") === bookingId) {
+    const outcome = releaseBookingFromBusySlotRow(
+      snap.data() as Record<string, unknown>,
+      bookingId,
+    );
+    if (outcome.action === "delete") {
       await ref.delete();
+    } else if (outcome.action === "update" && outcome.patch) {
+      await ref.update(outcome.patch);
     }
   }
 }
@@ -161,10 +170,30 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
   const slotLabel =
     String(input.slotLabel || booking.scheduledSlotLabel || "").trim() ||
     (slotIndex ? slotLabelFromIndex(slotIndex) : "");
+  const durationMinutes = Number(
+    input.durationMinutes ?? booking.durationMinutes ?? 60,
+  );
+  const startMinRaw = input.startMin ?? booking.scheduledStartMin;
+  const endMinRaw = input.endMin ?? booking.scheduledEndMin;
+  const startMin =
+    startMinRaw != null && Number.isFinite(Number(startMinRaw))
+      ? Number(startMinRaw)
+      : undefined;
+  const endMin =
+    endMinRaw != null && Number.isFinite(Number(endMinRaw))
+      ? Number(endMinRaw)
+      : startMin != null
+        ? startMin + (Number.isFinite(durationMinutes) && durationMinutes > 0 ? durationMinutes : 60)
+        : undefined;
+  const windowIndices =
+    startMin != null && endMin != null
+      ? getSlotIndicesForTimeWindow(startMin, endMin)
+      : [];
   const reserved = slotIds(
     dateKey,
     slotIndex,
     input.reservedSlotIndices ||
+      (windowIndices.length ? windowIndices : undefined) ||
       (Array.isArray(booking.reservedSlotIndices)
         ? (booking.reservedSlotIndices as number[])
         : undefined),
@@ -205,7 +234,11 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
   }
 
   if (!dateKey || !reserved.length) fail("Missing schedule slot", 400, "INVALID_REQUEST");
-  if (isPastDateKey(dateKey) || reserved.some((index) => isSlotPastForDate(dateKey, index))) {
+  const isSlotPastCheck =
+    startMin != null
+      ? isTimeWindowPastForDate(dateKey, startMin)
+      : reserved.some((index) => isSlotPastForDate(dateKey, index));
+  if (isPastDateKey(dateKey) || isSlotPastCheck) {
     fail("This time slot has already passed.", 409, "PAST_SLOT");
   }
 
@@ -222,6 +255,9 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
       slotLabel,
       slotIndex: reserved[0]!,
       reserved,
+      startMin,
+      endMin,
+      durationMinutes,
     });
   }
 
@@ -305,6 +341,9 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
           dateKey,
           slotLabel,
           reserved,
+          startMin,
+          endMin,
+          durationMinutes,
         });
         if (!committed?.primaryTechnicianId) {
           throw Object.assign(new Error("ALL_TECHS_BUSY"), { code: "ALL_TECHS_BUSY", status: 409 });
@@ -385,21 +424,34 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
       const busySnaps = await Promise.all(busyRefs.map((ref) => tx.get(ref)));
       if (
         busySnaps.some((snap) =>
-          busySlotBlocksPartner(snap.data() as Record<string, unknown>, bookingId),
+          doesBusySlotBlockWindow(
+            snap.data() as Record<string, unknown>,
+            bookingId,
+            startMin,
+            endMin,
+          ),
         )
       ) {
         continue;
       }
       for (const [i, ref] of busyRefs.entries()) {
-        tx.set(ref, {
-          date: dateKey,
-          slot: reserved[i] === reserved[0] ? slotLabel : slotLabelFromIndex(reserved[i]!),
-          slotIndex: reserved[i],
-          status: "busy",
-          reason: "booking",
-          bookingId,
-          createdAt: FieldValue.serverTimestamp(),
-        });
+        const existingRow = busySnaps[i]?.exists
+          ? (busySnaps[i]!.data() as Record<string, unknown>)
+          : undefined;
+        tx.set(
+          ref,
+          buildBusySlotPayload({
+            dateKey,
+            slotIndex: reserved[i]!,
+            slotLabel: reserved[i] === reserved[0] ? slotLabel : slotLabelFromIndex(reserved[i]!),
+            bookingId,
+            existingRow,
+            startMin,
+            endMin,
+            durationMinutes,
+            createdAt: FieldValue.serverTimestamp(),
+          }),
+        );
       }
       const phone = technicianPhone(tech as unknown as Record<string, unknown>);
       const lineItems = normalizeBookingItems(booking);
@@ -499,8 +551,23 @@ async function lockSpecificTechnician(params: {
   slotLabel: string;
   slotIndex: number;
   reserved: number[];
+  startMin?: number;
+  endMin?: number;
+  durationMinutes?: number;
 }): Promise<AssignPartnerResult> {
-  const { db, bookingId, booking, technicianId, dateKey, slotLabel, slotIndex, reserved } = params;
+  const {
+    db,
+    bookingId,
+    booking,
+    technicianId,
+    dateKey,
+    slotLabel,
+    slotIndex,
+    reserved,
+    startMin,
+    endMin,
+    durationMinutes,
+  } = params;
   const prevTech = String(booking.technicianId || "").trim();
   if (prevTech && prevTech !== technicianId) {
     await releaseSlotsForBooking(db, prevTech, bookingId, dateKey, reserved);
@@ -523,20 +590,28 @@ async function lockSpecificTechnician(params: {
     for (const snap of busySnaps) {
       if (!snap.exists) continue;
       const row = snap.data() as Record<string, unknown>;
-      if (busySlotBlocksPartner(row, bookingId)) {
+      if (doesBusySlotBlockWindow(row, bookingId, startMin, endMin)) {
         fail("ALL_TECHS_BUSY", 409, "ALL_TECHS_BUSY");
       }
     }
     for (const [i, ref] of busyRefs.entries()) {
-      tx.set(ref, {
-        date: dateKey,
-        slot: reserved[i] === slotIndex ? slotLabel : slotLabelFromIndex(reserved[i]!),
-        slotIndex: reserved[i],
-        status: "busy",
-        reason: "booking",
-        bookingId,
-        createdAt: FieldValue.serverTimestamp(),
-      });
+      const existingRow = busySnaps[i]?.exists
+        ? (busySnaps[i]!.data() as Record<string, unknown>)
+        : undefined;
+      tx.set(
+        ref,
+        buildBusySlotPayload({
+          dateKey,
+          slotIndex: reserved[i]!,
+          slotLabel: reserved[i] === slotIndex ? slotLabel : slotLabelFromIndex(reserved[i]!),
+          bookingId,
+          existingRow,
+          startMin,
+          endMin,
+          durationMinutes,
+          createdAt: FieldValue.serverTimestamp(),
+        }),
+      );
     }
     const phone = technicianPhone(tech);
     tx.update(bookingRef, {

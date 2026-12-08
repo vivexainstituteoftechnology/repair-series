@@ -21,12 +21,15 @@ import { calculateBookingCharges, buildLocalCheckoutQuote } from "@/lib/pricing"
 import { calculateDiscount, validateCoupon, type CouponResult } from "@/lib/coupons/validate";
 import { getDb } from "@/lib/firebase/firestore";
 import { useAuth } from "@/hooks/use-auth";
+import { useRegisterOverlay } from "@/lib/navigation/overlay-stack";
 
 export function CartDrawer() {
   const router = useRouter();
   const { user } = useAuth();
   const { items, itemCount, isCartOpen, closeCart, updateQuantity, removeItem } = useCart();
   const db = useMemo(() => getDb(), []);
+
+  useRegisterOverlay(isCartOpen, closeCart);
 
   const [promoCode, setPromoCode] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<CouponResult | null>(null);
@@ -334,7 +337,7 @@ export function CartDrawer() {
 
         {/* Footer Checkout Bar */}
         {items.length > 0 && (
-          <div className="border-t border-slate-100 bg-white p-4 shadow-[0_-4px_16px_rgba(0,0,0,0.04)]">
+          <div className="border-t border-slate-100 bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] shadow-[0_-4px_16px_rgba(0,0,0,0.04)]">
             <div className="flex items-center justify-between mb-3">
               <div>
                 <span className="text-[11px] font-medium text-slate-500">Total</span>

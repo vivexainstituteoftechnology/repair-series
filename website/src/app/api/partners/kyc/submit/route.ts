@@ -84,6 +84,14 @@ export async function POST(req: NextRequest) {
         email: String(body.personal?.email || existingData.email || "").trim(),
         dob: String(body.personal?.dob || "").trim(),
         gender: body.personal?.gender || "Prefer not to say",
+        preferredLanguage: String(
+          body.personal?.preferredLanguage ||
+            (body as Record<string, unknown>).preferredLanguage ||
+            existingData.preferredLanguage ||
+            "en",
+        )
+          .trim()
+          .toLowerCase(),
         profileImageUrl: body.personal?.profileImageUrl || (existingData.profileImage as string) || "",
       },
       address: {
@@ -150,6 +158,7 @@ export async function POST(req: NextRequest) {
       areaAddress: kycPayload.address.fullAddress || `${kycPayload.address.houseNumber}, ${kycPayload.address.street}`,
       latitude: kycPayload.address.latitude,
       longitude: kycPayload.address.longitude,
+      preferredLanguage: kycPayload.personal.preferredLanguage,
       serviceRadius: existingData.serviceRadius || 15,
       categoryId: kycPayload.professional.categoryId,
       categoryIds: kycPayload.professional.categoryIds,

@@ -13,11 +13,11 @@ export function MobileGlobalHeader() {
   const lastScrollY = useRef(0);
 
   const isHomePage = pathname === "/" || pathname.startsWith("/service-areas");
-
-  // Hide on dedicated Wall Panels studio screens (Requirement 2)
-  if (pathname.startsWith("/wall-panel")) return null;
+  const isWallPanelRoute = pathname.startsWith("/wall-panel");
 
   useEffect(() => {
+    if (isWallPanelRoute) return;
+
     let ticking = false;
     const threshold = 8;
 
@@ -50,7 +50,10 @@ export function MobileGlobalHeader() {
     return () => {
       window.removeEventListener("scroll", handleScroll);
     };
-  }, []);
+  }, [isWallPanelRoute]);
+
+  // Hide on dedicated Wall Panels studio screens (Requirement 2)
+  if (isWallPanelRoute) return null;
 
   // When on homepage, starts transparent at scroll top; on other pages or when scrolled, uses solid theme background #C45508
   const showSolidBackground = isScrolled || !isHomePage;

@@ -5,6 +5,7 @@ import { StarRatingInput } from "./star-rating";
 import { getIdTokenSafe } from "@/lib/firebase/auth";
 import { X, Loader2, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useRegisterOverlay } from "@/lib/navigation/overlay-stack";
 
 interface ReviewModalProps {
   isOpen: boolean;
@@ -30,6 +31,10 @@ export function ReviewModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+
+  useRegisterOverlay(isOpen, () => {
+    if (!busy) onClose();
+  });
 
   useEffect(() => {
     if (isOpen) {

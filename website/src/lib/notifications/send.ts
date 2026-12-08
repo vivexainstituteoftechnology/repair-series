@@ -2,8 +2,9 @@ import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import {
   customerBody,
-  techBody,
+  techBodyLocalized,
   techEventFrom,
+  techTitleLocalized,
   isNewBookingEvent,
 } from "@/lib/notifications/copy";
 import {
@@ -271,13 +272,14 @@ export async function sendBookingNotification(input: NotifyInput) {
 
   if (notifyTech && technicianId) {
     const tSnap = await db.collection("technicians").doc(technicianId).get();
-    const tokens = collectTokensFromDoc(
-      tSnap.exists ? (tSnap.data() as Record<string, unknown>) : {},
-    );
+    const techData = tSnap.exists ? (tSnap.data() as Record<string, unknown>) : {};
+    const tokens = collectTokensFromDoc(techData);
+    const partnerLang = techData.preferredLanguage || "en";
     const techEvent = techEventFrom(input.eventType);
     const isNewBooking = isNewBookingEvent(techEvent) || isNewBookingEvent(input.eventType);
-    const title = input.techTitle || (isNewBooking ? "New Booking" : "Repair Series");
-    const body = input.techBody || techBody(techEvent, serviceName, bookingCode);
+    const title = input.techTitle || techTitleLocalized(partnerLang, isNewBooking);
+    const body =
+      input.techBody || techBodyLocalized(partnerLang, techEvent, serviceName, bookingCode);
     const customerName = customerNameFromBooking(booking);
     const location = locationFromBooking(booking);
     const bookingTime = bookingTimeFromBooking(booking);

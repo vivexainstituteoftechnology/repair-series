@@ -2,7 +2,7 @@
 
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { getAuthClient } from "@/lib/firebase/auth";
 import {
   type CustomerDoc,
@@ -10,15 +10,21 @@ import {
 } from "@/lib/firebase/customer";
 import { getDb } from "@/lib/firebase/firestore";
 
+const subscribeNoop = () => () => {};
+
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null);
   const [customer, setCustomer] = useState<CustomerDoc | null>(null);
   const [loading, setLoading] = useState(true);
+  const hasAuthClient = useSyncExternalStore(
+    subscribeNoop,
+    () => Boolean(getAuthClient()),
+    () => true,
+  );
 
   useEffect(() => {
     const auth = getAuthClient();
     if (!auth) {
-      setLoading(false);
       return;
     }
 
@@ -66,7 +72,7 @@ export function useAuth() {
   return {
     user,
     customer,
-    loading,
+    loading: hasAuthClient && loading,
     isBlocked: isCustomerBlocked(customer),
   };
 }

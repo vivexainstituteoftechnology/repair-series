@@ -49,7 +49,10 @@ export default function WallPanelProductDetailPage() {
   const [products, setProducts] = useState<WallPanelProduct[]>(DEFAULT_WALL_PANEL_PRODUCTS);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [isHeaderSticky, setIsHeaderSticky] = useState(false);
-  const [selectedComponentIds, setSelectedComponentIds] = useState<Set<string>>(new Set(["comp-base"]));
+  const [customComponentSelection, setCustomComponentSelection] = useState<{
+    productId: string;
+    ids: Set<string>;
+  } | null>(null);
   const [isConsultationModalOpen, setIsConsultationModalOpen] = useState(false);
   const [shareToast, setShareToast] = useState<string | null>(null);
 
@@ -70,17 +73,18 @@ export default function WallPanelProductDetailPage() {
     return products.find((p) => p.id === productId) || products[0];
   }, [products, productId]);
 
-  // Default select base wall component on product load
-  useEffect(() => {
-    if (product?.components?.length) {
-      const defaultIds = product.components
-        .filter((c) => c.isDefault)
-        .map((c) => c.id);
-      setSelectedComponentIds(
-        new Set(defaultIds.length ? defaultIds : [product.components[0].id])
-      );
-    }
+  const defaultComponentIds = useMemo(() => {
+    if (!product?.components?.length) return new Set<string>(["comp-base"]);
+    const defaultIds = product.components
+      .filter((c) => c.isDefault)
+      .map((c) => c.id);
+    return new Set(defaultIds.length ? defaultIds : [product.components[0].id]);
   }, [product]);
+
+  const selectedComponentIds =
+    customComponentSelection?.productId === product?.id
+      ? customComponentSelection.ids
+      : defaultComponentIds;
 
   // Track scroll position to transition header between transparent and solid sticky
   useEffect(() => {
@@ -102,15 +106,17 @@ export default function WallPanelProductDetailPage() {
 
   // Toggle optional components
   const toggleComponent = (comp: WallPanelComponent) => {
-    if (comp.isDefault) return; // Base wall design is mandatory
-    setSelectedComponentIds((prev) => {
-      const next = new Set(prev);
+    if (comp.isDefault || !product) return; // Base wall design is mandatory
+    setCustomComponentSelection((prev) => {
+      const baseSet =
+        prev && prev.productId === product.id ? prev.ids : defaultComponentIds;
+      const next = new Set(baseSet);
       if (next.has(comp.id)) {
         next.delete(comp.id);
       } else {
         next.add(comp.id);
       }
-      return next;
+      return { productId: product.id, ids: next };
     });
   };
 

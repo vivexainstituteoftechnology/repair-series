@@ -363,7 +363,7 @@ export function LocationHomeClient({
         </div>
       ) : null}
 
-      <main className="pb-16 sm:pb-24">
+      <div className="pb-6 sm:pb-12">
         <Container>
           {/* SECTION 0: Location Header & Context (Cleanly Integrated into Homepage Visual System) */}
           <div className="pt-4 sm:pt-6 pb-2">
@@ -515,7 +515,7 @@ export function LocationHomeClient({
                           price: appliance.startingPrice,
                           duration: appliance.avgDuration,
                           image: appliance.image,
-                        } as any);
+                        } as ServiceDoc);
                       }
                     }}
                     className="w-full rounded-xl bg-[#C45508] py-3 text-center text-xs font-black text-white shadow-md hover:bg-[#A84504] transition active:scale-95 cursor-pointer"
@@ -852,7 +852,7 @@ export function LocationHomeClient({
             </div>
           </section>
         </Container>
-      </main>
+      </div>
 
       {/* Wall Panels Consultation Modal */}
       <BookConsultationModal

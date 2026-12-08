@@ -73,6 +73,24 @@ export interface CompanySettlementInfo {
   ifscCode?: string;
 }
 
+export interface MonthlyEarningBar {
+  monthKey: string;
+  label: string;
+  amountRupees: number;
+  jobsCount: number;
+}
+
+export interface JobEarningEntry {
+  bookingId: string;
+  bookingCode: string;
+  serviceName: string;
+  customerName: string;
+  completedAtMs: number;
+  customerTotalRupees: number;
+  partnerEarningRupees: number;
+  paymentMethod: string;
+}
+
 export interface WalletData {
   balancePaise: number;
   balanceRupees: number;
@@ -82,6 +100,8 @@ export interface WalletData {
   ledger: WalletLedgerEntry[];
   todaySettlement: TodaySettlement | null;
   payoutRequests: PayoutRequest[];
+  monthlySeries?: MonthlyEarningBar[];
+  jobEarnings?: JobEarningEntry[];
   summary: EarningsSummary;
   companySettlementInfo: CompanySettlementInfo | null;
   hasMore?: boolean;

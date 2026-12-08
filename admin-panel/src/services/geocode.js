@@ -1,3 +1,5 @@
+import { websiteApiOrigin } from './websiteOrigin'
+
 /**
  * Geocode a postal address to WGS84 lat/lng using Google Maps Geocoding only.
  * - Uses VITE_GOOGLE_GEOCODING_API_KEY when set for direct browser geocoding.
@@ -11,7 +13,7 @@ function cacheKey(text) {
 }
 
 function getWebsiteApiOrigin() {
-  return (import.meta.env.VITE_WEBSITE_API_URL || 'https://www.repairseries.in').replace(/\/$/, '')
+  return websiteApiOrigin()
 }
 
 async function geocodeGoogleDirect(address, apiKey) {

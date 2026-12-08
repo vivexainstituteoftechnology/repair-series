@@ -14,6 +14,8 @@ import {
   WalletLedgerEntry,
   TodaySettlement,
   PayoutRequest,
+  MonthlyEarningBar,
+  JobEarningEntry,
   EarningsSummary,
 } from "../types/wallet";
 
@@ -115,6 +117,12 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({
             payoutRequests: (Array.isArray(res.payoutRequests)
               ? res.payoutRequests
               : []) as PayoutRequest[],
+            monthlySeries: (Array.isArray(res.monthlySeries)
+              ? res.monthlySeries
+              : undefined) as MonthlyEarningBar[] | undefined,
+            jobEarnings: (Array.isArray(res.jobEarnings)
+              ? res.jobEarnings
+              : undefined) as JobEarningEntry[] | undefined,
             summary: { ...EMPTY_SUMMARY, ...(res.summary || {}) },
             companySettlementInfo: res.companySettlementInfo || null,
             hasMore: Boolean(res.hasMore),

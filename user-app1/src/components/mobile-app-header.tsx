@@ -70,12 +70,7 @@ export function MobileAppHeader() {
   const isCheckoutScreen = pathname.startsWith("/cart/checkout");
 
   const handleBack = () => {
-    if (
-      typeof window !== "undefined" &&
-      window.history.length > 1 &&
-      document.referrer &&
-      document.referrer.includes(window.location.host)
-    ) {
+    if (typeof window !== "undefined" && window.history.length > 1) {
       router.back();
     } else {
       router.push(getFallbackBackRoute(pathname));

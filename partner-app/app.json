@@ -12,6 +12,11 @@
       "resizeMode": "contain",
       "backgroundColor": "#C45508"
     },
+    "androidStatusBar": {
+      "barStyle": "dark-content",
+      "backgroundColor": "#FFFFFF",
+      "translucent": false
+    },
     "scheme": "repairseriespartner",
     "ios": {
       "supportsTablet": true,

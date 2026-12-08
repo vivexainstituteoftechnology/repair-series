@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { apiOptions, jsonWithCors } from "@/lib/server/http";
+import { enforceRateLimit } from "@/lib/server/rateLimit";
 import { haversineDistanceKm } from "@/lib/geo";
 
 export const runtime = "nodejs";
@@ -16,6 +17,13 @@ export function OPTIONS(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  const limited = enforceRateLimit(req, {
+    bucket: "maps-distance",
+    limit: 60,
+    windowMs: 60_000,
+  });
+  if (limited) return limited;
+
   try {
     const { searchParams } = new URL(req.url);
     const originLat = Number(searchParams.get("originLat"));

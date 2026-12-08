@@ -10,6 +10,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { BookingDoc } from "../../types/booking";
+import { useLanguage } from "../../context/LanguageContext";
 import { Button } from "../common/Button";
 import {
   startIncomingJobVibration,
@@ -33,6 +34,7 @@ export const IncomingJobAlertModal: React.FC<IncomingJobAlertModalProps> = ({
   onViewDetails,
   onDismiss,
 }) => {
+  const { t } = useLanguage();
   const [submitting, setSubmitting] = useState<"accept" | "decline" | null>(null);
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
@@ -67,9 +69,13 @@ export const IncomingJobAlertModal: React.FC<IncomingJobAlertModalProps> = ({
 
   if (!booking) return null;
 
-  const estimatedEarning =
-    Number(booking.partnerPayout ?? booking.technicianPayout) ||
-    Math.round(Number(booking.servicePrice ?? booking.amount ?? booking.customerTotal ?? 0) * 0.75);
+  const bookingAmount = Number(
+    booking.quotedFinalAmount ??
+      booking.customerTotal ??
+      booking.servicePrice ??
+      booking.amount ??
+      0,
+  );
 
   const handleAccept = async () => {
     setSubmitting("accept");
@@ -107,17 +113,17 @@ export const IncomingJobAlertModal: React.FC<IncomingJobAlertModalProps> = ({
                 <Ionicons name="notifications" size={32} color="#FFFFFF" />
               </View>
             </Animated.View>
-            <Text style={styles.alertTag}>INCOMING JOB ALERT</Text>
+            <Text style={styles.alertTag}>{t("status.newRequest")}</Text>
             <Text style={styles.bookingCode}>
               #{booking.bookingCode || booking.id.slice(0, 8).toUpperCase()}
             </Text>
           </View>
 
-          {/* Service & Estimated Payout Summary */}
+          {/* Service & Booking Amount Summary */}
           <View style={styles.body}>
             <View style={styles.earningPill}>
-              <Text style={styles.earningLabel}>Estimated Partner Earning</Text>
-              <Text style={styles.earningValue}>₹{estimatedEarning}</Text>
+              <Text style={styles.earningLabel}>{t("jobDetail.bookingAmount")}</Text>
+              <Text style={styles.earningValue}>₹{bookingAmount}</Text>
             </View>
 
             <Text style={styles.serviceName} numberOfLines={2}>
@@ -137,14 +143,14 @@ export const IncomingJobAlertModal: React.FC<IncomingJobAlertModalProps> = ({
               <View style={styles.metaRow}>
                 <Ionicons name="calendar" size={16} color={COLORS.primary} />
                 <Text style={styles.metaText}>
-                  {booking.scheduledDate || "Today"} · {booking.scheduledTime || "Immediate Slot"}
+                  {booking.scheduledDate || t("common.today")} · {booking.scheduledTime || ""}
                 </Text>
               </View>
             </View>
 
             <View style={styles.actions}>
               <Button
-                title="Accept Job"
+                title={t("jobDetail.acceptJob")}
                 variant="primary"
                 size="lg"
                 loading={submitting === "accept"}
@@ -155,7 +161,7 @@ export const IncomingJobAlertModal: React.FC<IncomingJobAlertModalProps> = ({
 
               <View style={styles.secondaryRow}>
                 <Button
-                  title="Open Booking"
+                  title={t("common.view")}
                   variant="outline"
                   size="md"
                   disabled={submitting !== null}
@@ -167,7 +173,7 @@ export const IncomingJobAlertModal: React.FC<IncomingJobAlertModalProps> = ({
                   style={{ flex: 1 }}
                 />
                 <Button
-                  title="Decline"
+                  title={t("jobDetail.decline")}
                   variant="danger"
                   size="md"
                   loading={submitting === "decline"}

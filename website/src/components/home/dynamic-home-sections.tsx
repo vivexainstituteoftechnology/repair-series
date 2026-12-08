@@ -225,7 +225,6 @@ function HomeBannerBlock({
   const router = useRouter();
   const scrollerRef = useRef<HTMLDivElement>(null);
   const rows = resolveSectionBannerSlides(section, banners, selectedServiceTypeId);
-  if (!rows.length) return null;
   const layout = normalizeClientLayout(section.layout);
   const rawHeight = Number(section.settings?.height);
   const defaultHeight =
@@ -250,7 +249,10 @@ function HomeBannerBlock({
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const activeIndexRef = useRef(0);
-  activeIndexRef.current = activeIndex;
+
+  useEffect(() => {
+    activeIndexRef.current = activeIndex;
+  }, [activeIndex]);
 
   const scrollToSlide = useCallback((targetIndex: number) => {
     const container = scrollerRef.current;
@@ -268,7 +270,7 @@ function HomeBannerBlock({
   // Passive scroll listener to keep activeIndex synced with user touch / swipe gestures
   useEffect(() => {
     const container = scrollerRef.current;
-    if (!container) return;
+    if (!container || list.length === 0) return;
 
     let rafId: number | undefined;
     const onScroll = () => {
@@ -304,6 +306,8 @@ function HomeBannerBlock({
 
     return () => window.clearInterval(id);
   }, [autoplay, duration, list.length, isPaused, scrollToSlide]);
+
+  if (!rows.length) return null;
 
   return (
     <div

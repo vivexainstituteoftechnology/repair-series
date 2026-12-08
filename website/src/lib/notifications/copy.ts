@@ -41,6 +41,8 @@ export const TECH_COPY: Record<string, (s: string, code: string) => string> = {
     `Nayi booking: ${s}${code ? ` (${code})` : ""}. Open app to accept & navigate.`,
   booking_cancelled: (s) => `Booking cancelled: ${s}`,
   cancelled: (s) => `Booking cancelled: ${s}`,
+  rescheduled: (s, code) =>
+    `Booking rescheduled: ${s}${code ? ` (${code})` : ""}. Check updated slot in app.`,
   add_on_approved: (s) => `Customer approved changes for ${s}`,
   add_on_rejected: (s) => `Customer declined requested changes for ${s}`,
   job_pause_requested: (s) => `Pause approval sent to customer for ${s}`,
@@ -68,6 +70,69 @@ export function techBody(
   const s = (serviceName || "Service").trim() || "Service";
   const fn = TECH_COPY[eventType] || TECH_COPY[techEventFrom(eventType)];
   return fn ? fn(s, bookingCode) : `Booking update: ${s}`;
+}
+
+const LOCALIZED_TECH_NEW_TITLE: Record<string, string> = {
+  en: "New Booking",
+  hi: "नई बुकिंग",
+  hinglish: "Nayi Booking",
+  mr: "नवीन बुकिंग",
+  te: "కొత్త బుకింగ్",
+  gu: "નવું બુકિંગ",
+  bn: "নতুন বুকিং",
+  ta: "புதிய முன்பதிவு",
+  kn: "ಹೊಸ ಬುಕಿಂಗ್",
+  ml: "പുതിയ ബുക്കിംഗ്",
+  pa: "ਨਵੀਂ ਬੁਕਿੰਗ",
+};
+
+const LOCALIZED_TECH_UPDATE_TITLE: Record<string, string> = {
+  en: "Repair Series Update",
+  hi: "Repair Series अपडेट",
+  hinglish: "Repair Series Update",
+  mr: "Repair Series अपडेट",
+  te: "Repair Series అప్‌డేట్",
+  gu: "Repair Series અપડેટ",
+  bn: "Repair Series আপডেট",
+  ta: "Repair Series புதுப்பிப்பு",
+  kn: "Repair Series ನವೀಕರಣ",
+  ml: "Repair Series അപ്‌ഡേറ്റ്",
+  pa: "Repair Series ਅੱਪਡੇਟ",
+};
+
+const LOCALIZED_TECH_NEW_BODY: Record<string, (s: string, code: string) => string> = {
+  en: (s, c) => `New booking: ${s}${c ? ` (${c})` : ""}. Open app to accept & navigate.`,
+  hi: (s, c) => `नई बुकिंग: ${s}${c ? ` (${c})` : ""}। स्वीकार करने के लिए ऐप खोलें।`,
+  hinglish: (s, c) => `Nayi booking: ${s}${c ? ` (${c})` : ""}. Open app to accept & navigate.`,
+  mr: (s, c) => `नवीन बुकिंग: ${s}${c ? ` (${c})` : ""}. स्वीकारण्यासाठी ॲप उघडा.`,
+  te: (s, c) => `కొత్త బుకింగ్: ${s}${c ? ` (${c})` : ""}. అంగీకరించడానికి యాప్ తెరవండి.`,
+  gu: (s, c) => `નવું બુકિંગ: ${s}${c ? ` (${c})` : ""}. સ્વીકારવા માટે એપ ખોલો.`,
+  bn: (s, c) => `নতুন বুকিং: ${s}${c ? ` (${c})` : ""}। গ্রহণ করতে অ্যাপ খুলুন।`,
+  ta: (s, c) => `புதிய முன்பதிவு: ${s}${c ? ` (${c})` : ""}. ஏற்க செயலியைத் திறக்கவும்.`,
+  kn: (s, c) => `ಹೊಸ ಬುಕಿಂಗ್: ${s}${c ? ` (${c})` : ""}. ಸ್ವೀಕರಿಸಲು ಆ್ಯಪ್ ತೆರೆಯಿರಿ.`,
+  ml: (s, c) => `പുതിയ ബുക്കിംഗ്: ${s}${c ? ` (${c})` : ""}. സ്വീകരിക്കാൻ ആപ്പ് തുറക്കുക.`,
+  pa: (s, c) => `ਨਵੀਂ ਬੁਕਿੰਗ: ${s}${c ? ` (${c})` : ""}। ਸਵੀਕਾਰ ਕਰਨ ਲਈ ਐਪ ਖੋਲ੍ਹੋ।`,
+};
+
+export function techTitleLocalized(langRaw: unknown, isNewBooking: boolean): string {
+  const lang = String(langRaw || "en").trim().toLowerCase();
+  if (isNewBooking) return LOCALIZED_TECH_NEW_TITLE[lang] || LOCALIZED_TECH_NEW_TITLE.en;
+  return LOCALIZED_TECH_UPDATE_TITLE[lang] || LOCALIZED_TECH_UPDATE_TITLE.en;
+}
+
+export function techBodyLocalized(
+  langRaw: unknown,
+  eventType: string,
+  serviceName: string,
+  bookingCode: string,
+): string {
+  const lang = String(langRaw || "en").trim().toLowerCase();
+  const s = (serviceName || "Service").trim() || "Service";
+  if (eventType === "booking_assigned" || eventType === "new_booking" || eventType === "created" || eventType === "assigned") {
+    const fn = LOCALIZED_TECH_NEW_BODY[lang] || LOCALIZED_TECH_NEW_BODY.en;
+    return fn(s, bookingCode);
+  }
+  return techBody(eventType, s, bookingCode);
 }
 
 export function techEventFrom(eventType: string): string {

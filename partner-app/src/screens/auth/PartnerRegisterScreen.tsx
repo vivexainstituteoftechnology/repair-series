@@ -22,6 +22,8 @@ import { DocumentUploader } from "../../components/common/DocumentUploader";
 import { useAuth } from "../../context/AuthContext";
 import { db } from "../../services/firebase";
 import { PartnerApi } from "../../services/apiClient";
+import { useLanguage } from "../../context/LanguageContext";
+import { LANGUAGE_OPTIONS, SupportedLanguage } from "../../i18n/types";
 
 const KYC_DRAFT_KEY = "rs_partner_kyc_draft_v2";
 
@@ -55,6 +57,7 @@ const EXPERIENCE_OPTIONS = ["1-2 Years", "3-5 Years", "5-10 Years", "10+ Years"]
 
 export const PartnerRegisterScreen = ({ route, navigation }: any) => {
   const { user, partnerDoc, refreshPartnerDoc, registerFirebaseAccount } = useAuth();
+  const { language, setLanguage, t } = useLanguage();
   const initialPhone = route?.params?.initialPhone || partnerDoc?.phone || "";
   const initialStepParam = Number(route?.params?.initialStep || partnerDoc?.kyc?.step || 1);
 
@@ -84,6 +87,8 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
     email: kycPersonal?.email || partnerDoc?.email || user?.email || "",
     dob: kycPersonal?.dob || partnerDoc?.dob || "",
     gender: kycPersonal?.gender || partnerDoc?.gender || "Male",
+    preferredLanguage:
+      (partnerDoc?.preferredLanguage as SupportedLanguage | undefined) || language || "en",
     profileImageUrl:
       kycPersonal?.profileImageUrl || partnerDoc?.profileImage || partnerDoc?.avatar || "",
   });
@@ -374,6 +379,7 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
     try {
       const payload = {
         partnerId: partnerDoc?.id || user?.uid,
+        preferredLanguage: personal.preferredLanguage || language,
         personal,
         address: {
           ...address,
@@ -481,6 +487,45 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
             <Text style={styles.stepSubtitle}>
               Please provide your legal name and contact information matching your government ID.
             </Text>
+
+            <View style={styles.field}>
+              <Text style={styles.label}>{t("register.selectLanguageTitle")}</Text>
+              <Text style={[styles.stepSubtitle, { marginBottom: 8 }]}>
+                {t("register.selectLanguageHint")}
+              </Text>
+              <View style={styles.chipsRow}>
+                {LANGUAGE_OPTIONS.map((langOpt) => {
+                  const selected =
+                    (personal.preferredLanguage || language) === langOpt.code;
+                  return (
+                    <TouchableOpacity
+                      key={langOpt.code}
+                      activeOpacity={0.78}
+                      onPress={() => {
+                        setPersonal((prev) => ({
+                          ...prev,
+                          preferredLanguage: langOpt.code,
+                        }));
+                        void setLanguage(langOpt.code, { syncProfile: Boolean(user) });
+                      }}
+                      style={[styles.chip, selected && styles.chipActive]}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          selected && styles.chipTextActive,
+                        ]}
+                      >
+                        {langOpt.nativeName}
+                        {langOpt.englishName !== langOpt.nativeName
+                          ? ` (${langOpt.englishName})`
+                          : ""}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
 
             <View style={styles.field}>
               <Text style={styles.label}>Full Legal Name *</Text>

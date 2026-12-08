@@ -85,12 +85,12 @@ export async function GET(req: NextRequest) {
     const ledgerDocs = ledgerSnap.docs.slice(0, limit);
     const hasMore = ledgerSnap.docs.length > limit;
     const ledger = ledgerDocs
-      .map((d) => ({
+      .map((d): { id: string; amountRupees: number; createdAt?: unknown; [key: string]: unknown } => ({
         id: d.id,
         ...d.data(),
         amountRupees: Math.round(Number(d.data()?.amountPaise || 0)) / 100,
       }))
-      .sort((a: any, b: any) => toDateMillis(b.createdAt) - toDateMillis(a.createdAt));
+      .sort((a, b) => toDateMillis(b.createdAt) - toDateMillis(a.createdAt));
 
     let totalCashDuePaise = 0;
     pendingSettlementsSnap?.forEach((d) => {
@@ -131,6 +131,30 @@ export async function GET(req: NextRequest) {
     let onlinePaidCount = 0;
     let completedJobsCount = 0;
 
+    // Initialize trailing 6-month buckets in IST for earnings bar graph
+    const monthBuckets = new Map<
+      string,
+      { monthKey: string; label: string; amountRupees: number; jobsCount: number }
+    >();
+    const baseNow = new Date();
+    for (let offset = 5; offset >= 0; offset -= 1) {
+      const d = new Date(Date.UTC(baseNow.getUTCFullYear(), baseNow.getUTCMonth() - offset, 15));
+      const key = istDateKey(d).slice(0, 7);
+      const label = d.toLocaleDateString("en-US", { month: "short", timeZone: "Asia/Kolkata" });
+      monthBuckets.set(key, { monthKey: key, label, amountRupees: 0, jobsCount: 0 });
+    }
+
+    const jobEarnings: Array<{
+      bookingId: string;
+      bookingCode: string;
+      serviceName: string;
+      customerName: string;
+      completedAtMs: number;
+      customerTotalRupees: number;
+      partnerEarningRupees: number;
+      paymentMethod: string;
+    }> = [];
+
     completedBookingsSnap?.forEach((d) => {
       const b = (d.data() || {}) as Record<string, unknown>;
       completedJobsCount += 1;
@@ -160,14 +184,43 @@ export async function GET(req: NextRequest) {
       const completedMs =
         toDateMillis(b.completedAt) ||
         toDateMillis(b.economicsSnapshotAt) ||
-        toDateMillis(b.updatedAt);
+        toDateMillis(b.updatedAt) ||
+        toDateMillis(b.createdAt);
       if (completedMs > 0) {
         const key = istDateKey(new Date(completedMs));
         if (key === today) todayEarningsRupees += earn;
         if (completedMs >= weekAgoMs) thisWeekEarningsRupees += earn;
         if (key.startsWith(monthPrefix)) thisMonthEarningsRupees += earn;
+        const mKey = key.slice(0, 7);
+        const bucket = monthBuckets.get(mKey);
+        if (bucket) {
+          bucket.amountRupees = Math.round((bucket.amountRupees + earn) * 100) / 100;
+          bucket.jobsCount += 1;
+        }
       }
+
+      const customerBill = Number(
+        (b.payment as { amount?: number } | undefined)?.amount ??
+          b.quotedFinalAmount ??
+          b.customerTotal ??
+          b.finalBookingAmount ??
+          b.amount ??
+          0,
+      );
+      jobEarnings.push({
+        bookingId: d.id,
+        bookingCode: String(b.bookingCode || d.id.slice(-6).toUpperCase()),
+        serviceName: String(b.serviceName || "Service"),
+        customerName: String(b.customerName || "Customer"),
+        completedAtMs: completedMs,
+        customerTotalRupees: Math.round(customerBill * 100) / 100,
+        partnerEarningRupees: Math.round(earn * 100) / 100,
+        paymentMethod: payMethod.includes("CASH") ? "CASH" : "ONLINE",
+      });
     });
+
+    jobEarnings.sort((a, b) => b.completedAtMs - a.completedAtMs);
+    const monthlySeries = Array.from(monthBuckets.values());
 
     const withdrawablePaise = Math.max(0, balancePaise - openPayoutPaise);
     const companySettlementInfo = {
@@ -194,6 +247,8 @@ export async function GET(req: NextRequest) {
       todaySettlement,
       totalCashDuePaise,
       payoutRequests,
+      monthlySeries,
+      jobEarnings: jobEarnings.slice(0, 80),
       summary: {
         todayEarningsRupees: Math.round(todayEarningsRupees * 100) / 100,
         thisWeekEarningsRupees: Math.round(thisWeekEarningsRupees * 100) / 100,

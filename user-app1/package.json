@@ -3,11 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
     "start": "next start",
     "cap:sync": "cap sync",
-    "cap:build": "next build && cap sync",
+    "cap:build": "npm run build && cap sync",
     "cap:android": "cap open android",
     "cap:ios": "cap open ios"
   },
@@ -24,6 +24,7 @@
     "@capacitor/keyboard": "^7.0.0",
     "@capacitor/network": "^7.0.0",
     "@capacitor/preferences": "^7.0.0",
+    "@capacitor/push-notifications": "^7.0.7",
     "@capacitor/splash-screen": "^7.0.0",
     "@capacitor/status-bar": "^7.0.0",
     "@hookform/resolvers": "^5.4.0",

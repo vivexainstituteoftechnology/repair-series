@@ -8,6 +8,10 @@ import {
 } from "./status";
 import type { BookingDoc } from "./types";
 
+type MockTimestamp = NonNullable<BookingDoc["createdAt"]>;
+const ts = (iso: string): MockTimestamp =>
+  ({ toDate: () => new Date(iso) }) as unknown as MockTimestamp;
+
 describe("Instant Booking & 6-Stage Lifecycle", () => {
   it("initial booking produces Booking Confirmed (done) and Finding Partner (active)", () => {
     const booking: BookingDoc = {
@@ -16,7 +20,7 @@ describe("Instant Booking & 6-Stage Lifecycle", () => {
       status: "New",
       lifecycleStatus: "FINDING_PARTNER",
       assignmentStatus: "SEARCHING",
-      createdAt: { toDate: () => new Date("2026-11-26T10:00:00Z") } as any,
+      createdAt: ts("2026-11-26T10:00:00Z"),
     };
 
     const timeline = getBookingTimeline(booking);
@@ -46,8 +50,8 @@ describe("Instant Booking & 6-Stage Lifecycle", () => {
       status: "Assigned",
       technicianId: "tech_delhi_007",
       technicianName: "Vikram Sharma",
-      assignedAt: { toDate: () => new Date("2026-11-26T10:02:00Z") } as any,
-      createdAt: { toDate: () => new Date("2026-11-26T10:00:00Z") } as any,
+      assignedAt: ts("2026-11-26T10:02:00Z"),
+      createdAt: ts("2026-11-26T10:00:00Z"),
     };
 
     const timeline = getBookingTimeline(booking);
@@ -67,16 +71,16 @@ describe("Instant Booking & 6-Stage Lifecycle", () => {
   });
 
   it("technician on the way transitions to On The Way (active)", () => {
-    const booking: BookingDoc = {
+    const booking = {
       id: "bk_instant_003",
       bookingCode: "RS-TEST-003",
       status: "PARTNER_ON_THE_WAY",
       technicianId: "tech_delhi_007",
       technicianName: "Vikram Sharma",
-      onTheWayAt: { toDate: () => new Date("2026-11-26T10:15:00Z") } as any,
-      assignedAt: { toDate: () => new Date("2026-11-26T10:02:00Z") } as any,
-      createdAt: { toDate: () => new Date("2026-11-26T10:00:00Z") } as any,
-    } as any;
+      onTheWayAt: ts("2026-11-26T10:15:00Z"),
+      assignedAt: ts("2026-11-26T10:02:00Z"),
+      createdAt: ts("2026-11-26T10:00:00Z"),
+    } as BookingDoc;
 
     const timeline = getBookingTimeline(booking);
     const assigned = timeline.find((s) => s.key === "partner_assigned");
@@ -99,8 +103,8 @@ describe("Instant Booking & 6-Stage Lifecycle", () => {
       technicianId: "tech_delhi_007",
       technicianName: "Vikram Sharma",
       arrivalVerified: true,
-      serviceStartedAt: { toDate: () => new Date("2026-11-26T10:30:00Z") } as any,
-      createdAt: { toDate: () => new Date("2026-11-26T10:00:00Z") } as any,
+      serviceStartedAt: ts("2026-11-26T10:30:00Z"),
+      createdAt: ts("2026-11-26T10:00:00Z"),
     };
 
     const timeline = getBookingTimeline(booking);
@@ -124,9 +128,9 @@ describe("Instant Booking & 6-Stage Lifecycle", () => {
       technicianId: "tech_delhi_007",
       technicianName: "Vikram Sharma",
       arrivalVerified: true,
-      serviceStartedAt: { toDate: () => new Date("2026-11-26T10:30:00Z") } as any,
-      completedAt: { toDate: () => new Date("2026-11-26T11:45:00Z") } as any,
-      createdAt: { toDate: () => new Date("2026-11-26T10:00:00Z") } as any,
+      serviceStartedAt: ts("2026-11-26T10:30:00Z"),
+      completedAt: ts("2026-11-26T11:45:00Z"),
+      createdAt: ts("2026-11-26T10:00:00Z"),
     };
 
     const timeline = getBookingTimeline(booking);
@@ -140,7 +144,7 @@ describe("Instant Booking & 6-Stage Lifecycle", () => {
       id: "bk_instant_006",
       bookingCode: "RS-TEST-006",
       status: "Cancelled",
-      createdAt: { toDate: () => new Date("2026-11-26T10:00:00Z") } as any,
+      createdAt: ts("2026-11-26T10:00:00Z"),
     };
 
     const timeline = getBookingTimeline(booking);

@@ -44,6 +44,27 @@ export interface PartnerDoc {
   latitude?: number | string | null;
   longitude?: number | string | null;
   serviceRadius?: number | string;
+  preferredLanguage?: string;
+  hubs?: Array<{
+    id?: string;
+    name: string;
+    city?: string;
+    latitude?: number | null;
+    longitude?: number | null;
+    radiusKm?: number;
+    categoryIds?: string[];
+    polygon?: Array<{ lat: number; lng: number }>;
+  }>;
+  assignedHubs?: Array<{
+    id?: string;
+    name: string;
+    city?: string;
+    latitude?: number | null;
+    longitude?: number | null;
+    radiusKm?: number;
+    categoryIds?: string[];
+    polygon?: Array<{ lat: number; lng: number }>;
+  }>;
   rating?: number;
   ratingCount?: number;
   completedBookings?: number;

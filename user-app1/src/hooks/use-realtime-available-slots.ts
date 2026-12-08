@@ -4,8 +4,11 @@ import { collection, onSnapshot } from "firebase/firestore";
 import { useEffect, useMemo, useState } from "react";
 import type { BookingSlotDef } from "@/lib/booking/slots";
 import {
-  computeVisibleSlots,
+  computeDurationSlotsAvailability,
+  techMatchesCategory,
   type BusySlotEntry,
+  type RequiredCategoryGroup,
+  type SlotStatusItem,
   type SlotVisibilityDebug,
 } from "@/lib/booking/slot-allocation";
 import { getServiceCategoryId, loadTechnicians } from "@/lib/booking/slot-availability";
@@ -33,19 +36,47 @@ export function useRealtimeAvailableSlots(params: {
   lat: number | null;
   lng: number | null;
   enabled: boolean;
+  durationMinutes?: number;
+  requiredGroups?: RequiredCategoryGroup[];
+  refreshToken?: number;
 }) {
-  const { service, dateKey, lat, lng, enabled } = params;
+  const {
+    service,
+    dateKey,
+    lat,
+    lng,
+    enabled,
+    durationMinutes = 60,
+    requiredGroups,
+    refreshToken = 0,
+  } = params;
   const db = useMemo(() => getDb(), []);
 
-  const [availableSlots, setAvailableSlots] = useState<BookingSlotDef[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [emptyReason, setEmptyReason] = useState<string | null>(null);
+  const groupsKey = useMemo(
+    () =>
+      requiredGroups && requiredGroups.length > 0
+        ? requiredGroups
+            .map((g) => `${g.categoryId}:${g.serviceTypeId || ""}:${g.serviceCategoryId || ""}`)
+            .sort()
+            .join("|")
+        : "",
+    [requiredGroups],
+  );
+
+  const requestKey =
+    enabled && db && (service || groupsKey) && dateKey?.trim()
+      ? `${service?.id || "multi"}:${groupsKey}:${durationMinutes}:${dateKey.trim()}:${lat ?? ""}:${lng ?? ""}:${refreshToken}`
+      : "";
+
+  const [slotState, setSlotState] = useState<{
+    key: string;
+    slots: BookingSlotDef[];
+    allSlots: SlotStatusItem[];
+    emptyReason: string | null;
+  } | null>(null);
 
   useEffect(() => {
-    if (!enabled || !db || !service || !dateKey?.trim()) {
-      setAvailableSlots([]);
-      setLoading(false);
-      setEmptyReason(null);
+    if (!requestKey || !db || (!service && !groupsKey)) {
       return;
     }
 
@@ -53,15 +84,19 @@ export function useRealtimeAvailableSlots(params: {
     const unsubs: Array<() => void> = [];
 
     let allTechnicians: Awaited<ReturnType<typeof loadTechnicians>> = [];
-    let busyByTech: Record<string, BusySlotEntry[]> = {};
-    const categoryId = getServiceCategoryId(service);
-    const serviceTypeId = String(service.serviceTypeId || "").trim();
+    const busyByTech: Record<string, BusySlotEntry[]> = {};
+    const categoryId = service ? getServiceCategoryId(service) : requiredGroups?.[0]?.categoryId || "";
+    const serviceTypeId = service ? String(service.serviceTypeId || "").trim() : "";
+    const serviceCategoryId = service ? String(service.serviceCategoryId || "").trim() : "";
 
     const recompute = () => {
       if (cancelled) return;
-      const { slots, debug } = computeVisibleSlots({
+      const { slots, allSlots, debug } = computeDurationSlotsAvailability({
         categoryId,
         serviceTypeId,
+        serviceCategoryId,
+        requiredGroups,
+        durationMinutes,
         userLat: Number(lat),
         userLng: Number(lng),
         dateKey: dateKey.trim(),
@@ -70,50 +105,70 @@ export function useRealtimeAvailableSlots(params: {
         busyByTech,
       });
       logSlotDebug(debug);
-      setAvailableSlots(slots);
-      setLoading(false);
+      let nextReason: string | null = null;
       if (slots.length === 0) {
-        if (!categoryId) {
-          setEmptyReason("Service category is missing.");
-        } else if (debug.pastFiltered >= 10) {
-          setEmptyReason("All slots for today have passed. Please pick another date.");
+        if (!categoryId && !groupsKey) {
+          nextReason = "Service category is missing.";
+        } else if (allSlots.length > 0 && debug.pastFiltered >= allSlots.length) {
+          nextReason = "All slots for today have passed. Please pick another date.";
         } else {
-          setEmptyReason("No partner is currently available for this slot.");
+          nextReason = "No partner is currently available for this duration/date. Try another date.";
         }
-      } else {
-        setEmptyReason(null);
       }
+      setSlotState({
+        key: requestKey,
+        slots,
+        allSlots,
+        emptyReason: nextReason,
+      });
     };
-
-    setLoading(true);
 
     (async () => {
       try {
         allTechnicians = await loadTechnicians(db);
         if (cancelled) return;
 
-        if (!categoryId) {
-          setAvailableSlots([]);
-          setEmptyReason("Service category is missing.");
-          setLoading(false);
+        const targetCatIds = [
+          ...new Set([
+            ...(categoryId ? [categoryId] : []),
+            ...(requiredGroups || []).map((g) => g.categoryId).filter(Boolean),
+          ]),
+        ];
+
+        if (targetCatIds.length === 0) {
+          setSlotState({
+            key: requestKey,
+            slots: [],
+            allSlots: [],
+            emptyReason: "Service category is missing.",
+          });
           return;
         }
 
-        const categoryTechs = allTechnicians.filter((t) => {
-          const c = categoryId;
-          const data = t as Record<string, unknown>;
-          const single = String(data.categoryId ?? "").trim();
-          if (single && single === c) return true;
-          const primary = String(data.primaryCategoryId ?? "").trim();
-          if (primary && primary === c) return true;
-          const arr = Array.isArray(data.categoryIds) ? data.categoryIds : [];
-          return arr.some((x) => String(x).trim() === c);
-        });
+        const categoryTechs = allTechnicians.filter((t) =>
+          targetCatIds.some((cid) => techMatchesCategory(t as Record<string, unknown>, cid)),
+        );
 
         if (categoryTechs.length === 0) {
-          setAvailableSlots([]);
-          setEmptyReason("No partner is currently available for this slot.");
-          setLoading(false);
+          const { allSlots } = computeDurationSlotsAvailability({
+            categoryId,
+            serviceTypeId,
+            serviceCategoryId,
+            requiredGroups,
+            durationMinutes,
+            userLat: Number(lat),
+            userLng: Number(lng),
+            dateKey: dateKey.trim(),
+            radiusKm: 0,
+            allTechnicians: [],
+            busyByTech: {},
+          });
+          setSlotState({
+            key: requestKey,
+            slots: [],
+            allSlots,
+            emptyReason: "No partner is currently available for this slot.",
+          });
           return;
         }
 
@@ -139,9 +194,12 @@ export function useRealtimeAvailableSlots(params: {
       } catch (e) {
         if (!cancelled) {
           if (DEV) console.error("[slots] load error", e);
-          setAvailableSlots([]);
-          setEmptyReason("Could not load time slots. Please try again.");
-          setLoading(false);
+          setSlotState({
+            key: requestKey,
+            slots: [],
+            allSlots: [],
+            emptyReason: "Could not load time slots. Please try again.",
+          });
         }
       }
     })();
@@ -150,7 +208,13 @@ export function useRealtimeAvailableSlots(params: {
       cancelled = true;
       unsubs.forEach((u) => u());
     };
-  }, [db, service, dateKey, lat, lng, enabled]);
+  }, [db, service, dateKey, lat, lng, durationMinutes, groupsKey, requiredGroups, requestKey]);
 
-  return { availableSlots, loading, emptyReason };
+  const activeState = requestKey && slotState?.key === requestKey ? slotState : null;
+  const availableSlots = activeState ? activeState.slots : [];
+  const allSlots = activeState ? activeState.allSlots : [];
+  const loading = Boolean(requestKey && !activeState);
+  const emptyReason = activeState ? activeState.emptyReason : null;
+
+  return { availableSlots, allSlots, loading, emptyReason };
 }

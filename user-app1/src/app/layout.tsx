@@ -119,12 +119,10 @@ export default function RootLayout({
             <ServiceDetailModal />
             <SiteHeader />
             <MobileAppHeader />
-            <main className="flex-1 pb-24 sm:pb-28">
+            <main className="flex-1 pb-6 md:pb-10">
               <MobileAuthGate>{children}</MobileAuthGate>
             </main>
-            <div className="hidden md:block">
-              <SiteFooter />
-            </div>
+            <SiteFooter />
             <Dock />
           </div>
         </AppProviders>

@@ -1,4 +1,5 @@
 import * as Notifications from "expo-notifications";
+import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Platform, Vibration } from "react-native";
 import { doc, updateDoc, arrayUnion, serverTimestamp } from "firebase/firestore";
 import { db } from "./firebase";
@@ -18,6 +19,7 @@ Notifications.setNotificationHandler({
 
 const recentlyAlertedKeys = new Map<string, number>();
 const DEDUPE_WINDOW_MS = 45_000;
+let channelSetupPromise: Promise<void> | null = null;
 
 export function shouldDedupeJobAlert(bookingId: string, eventType = "booking_assigned"): boolean {
   const key = `${bookingId}:${eventType}`;
@@ -30,40 +32,73 @@ export function shouldDedupeJobAlert(bookingId: string, eventType = "booking_ass
   return false;
 }
 
+async function safeSetChannel(
+  channelId: string,
+  primaryConfig: Notifications.NotificationChannelInput,
+  fallbackConfig?: Notifications.NotificationChannelInput,
+): Promise<void> {
+  try {
+    await Notifications.setNotificationChannelAsync(channelId, primaryConfig);
+    return;
+  } catch {
+    /* retry with minimal options */
+  }
+  if (fallbackConfig) {
+    try {
+      await Notifications.setNotificationChannelAsync(channelId, fallbackConfig);
+      return;
+    } catch (err) {
+      console.warn(`Notification channel setup skipped for ${channelId}:`, err);
+    }
+  }
+}
+
 export async function configureNotificationChannels(): Promise<void> {
   if (Platform.OS !== "android") return;
+  if (channelSetupPromise) return channelSetupPromise;
 
-  await Notifications.setNotificationChannelAsync(NEW_BOOKING_CHANNEL_ID, {
-    name: "Urgent Job Requests",
-    description: "Loud high-priority alerts for incoming customer bookings",
-    importance: Notifications.AndroidImportance.MAX,
-    vibrationPattern: [0, 500, 250, 500, 250, 700],
-    lightColor: "#C45508",
-    sound: "booking_alert.wav",
-    enableVibrate: true,
-    enableLights: true,
-    bypassDnd: true,
-    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-  }).catch(async () => {
-    await Notifications.setNotificationChannelAsync(NEW_BOOKING_CHANNEL_ID, {
-      name: "Urgent Job Requests",
-      importance: Notifications.AndroidImportance.MAX,
-      vibrationPattern: [0, 500, 250, 500, 250, 700],
-      lightColor: "#C45508",
-      sound: "default",
-      enableVibrate: true,
-      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-    });
+  channelSetupPromise = (async () => {
+    await safeSetChannel(
+      NEW_BOOKING_CHANNEL_ID,
+      {
+        name: "Urgent Job Requests",
+        description: "Loud high-priority alerts for incoming customer bookings",
+        importance: Notifications.AndroidImportance.MAX,
+        vibrationPattern: [0, 500, 250, 500, 250, 700],
+        lightColor: "#C45508",
+        sound: "booking_alert.wav",
+        enableVibrate: true,
+        enableLights: true,
+        bypassDnd: true,
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      },
+      {
+        name: "Urgent Job Requests",
+        importance: Notifications.AndroidImportance.MAX,
+        enableVibrate: true,
+      },
+    );
+
+    await safeSetChannel(
+      UPDATES_CHANNEL_ID,
+      {
+        name: "Job & Payout Updates",
+        importance: Notifications.AndroidImportance.HIGH,
+        vibrationPattern: [0, 250, 200, 250],
+        lightColor: "#C45508",
+        sound: "default",
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      },
+      {
+        name: "Job & Payout Updates",
+        importance: Notifications.AndroidImportance.HIGH,
+      },
+    );
+  })().finally(() => {
+    channelSetupPromise = null;
   });
 
-  await Notifications.setNotificationChannelAsync(UPDATES_CHANNEL_ID, {
-    name: "Job & Payout Updates",
-    importance: Notifications.AndroidImportance.HIGH,
-    vibrationPattern: [0, 250, 200, 250],
-    lightColor: "#C45508",
-    sound: "default",
-    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-  });
+  return channelSetupPromise;
 }
 
 export async function registerForPushNotificationsAsync(
@@ -71,9 +106,9 @@ export async function registerForPushNotificationsAsync(
 ): Promise<string | null> {
   let token: string | null = null;
 
-  await configureNotificationChannels();
-
   try {
+    await configureNotificationChannels();
+
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
     if (existingStatus !== "granted") {
@@ -90,6 +125,14 @@ export async function registerForPushNotificationsAsync(
 
     if (finalStatus !== "granted") {
       console.warn("Notification permission not granted for partner app.");
+      return null;
+    }
+
+    const isAndroidExpoGo =
+      Platform.OS === "android" &&
+      Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+    if (isAndroidExpoGo) {
+      // Remote push tokens are unsupported in Android Expo Go since SDK 53; use dev/prod build for remote FCM/Expo push
       return null;
     }
 

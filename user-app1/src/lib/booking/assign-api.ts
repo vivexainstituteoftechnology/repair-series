@@ -8,6 +8,9 @@ export type AssignPartnerRequest = {
   slotIndex?: number;
   slotLabel?: string;
   reservedSlotIndices?: number[];
+  startMin?: number;
+  endMin?: number;
+  durationMinutes?: number;
   categoryId?: string;
   serviceTypeId?: string;
   serviceCategoryId?: string;
@@ -21,6 +24,10 @@ export async function assignNearestPartnerForBooking(params: {
   dateStr: string;
   slotIndex: number;
   slotLabel: string;
+  reservedSlotIndices?: number[];
+  startMin?: number;
+  endMin?: number;
+  durationMinutes?: number;
   categoryId: string;
   serviceTypeId?: string;
   serviceCategoryId?: string;
@@ -33,6 +40,10 @@ export async function assignNearestPartnerForBooking(params: {
     dateStr: params.dateStr,
     slotIndex: params.slotIndex,
     slotLabel: params.slotLabel,
+    reservedSlotIndices: params.reservedSlotIndices,
+    startMin: params.startMin,
+    endMin: params.endMin,
+    durationMinutes: params.durationMinutes,
     categoryId: params.categoryId,
     serviceTypeId: params.serviceTypeId,
     serviceCategoryId: params.serviceCategoryId,
@@ -47,6 +58,10 @@ export async function assignSpecificPartnerForBooking(params: {
   dateStr: string;
   slotIndex: number;
   slotLabel: string;
+  reservedSlotIndices?: number[];
+  startMin?: number;
+  endMin?: number;
+  durationMinutes?: number;
   categoryId?: string;
   serviceTypeId?: string;
   serviceCategoryId?: string;
@@ -58,6 +73,10 @@ export async function assignSpecificPartnerForBooking(params: {
     dateStr: params.dateStr,
     slotIndex: params.slotIndex,
     slotLabel: params.slotLabel,
+    reservedSlotIndices: params.reservedSlotIndices,
+    startMin: params.startMin,
+    endMin: params.endMin,
+    durationMinutes: params.durationMinutes,
     categoryId: params.categoryId,
     serviceTypeId: params.serviceTypeId,
     serviceCategoryId: params.serviceCategoryId,

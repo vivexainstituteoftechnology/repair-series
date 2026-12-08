@@ -1,6 +1,7 @@
 import {
   addDoc,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -18,12 +19,17 @@ import {
 } from "@/lib/booking/allocation";
 import {
   assignNearestPartnerForBooking,
+  assignSpecificPartnerForBooking,
   triggerBackgroundAssignmentQueue,
 } from "@/lib/booking/assign-api";
 import { buildFullAddress, addressFormToBookingAddress } from "@/lib/booking/address";
 import { generateBookingCode } from "@/lib/booking/booking-code";
+import { parseDurationMinutes } from "@/lib/booking/duration";
 import { resolveBookingSlot, isSlotPast, isPastDateKey } from "@/lib/booking/slots";
-import { slotLabelFromIndex } from "@/lib/booking/technician-slots";
+import {
+  getSlotIndicesForTimeWindow,
+  slotLabelFromIndex,
+} from "@/lib/booking/technician-slots";
 import { getServiceCategoryId } from "@/lib/booking/slot-availability";
 import type { BookingDraft, ServiceDoc } from "@/lib/booking/types";
 import {
@@ -49,6 +55,7 @@ import { SLOT_NO_LONGER_AVAILABLE } from "@/lib/booking/messages";
 import { bookingPaymentFields, type PaymentPreference } from "@/lib/booking/paymentFields";
 import { findingPartnerPatch, LIFECYCLE } from "@/lib/booking/lifecycle";
 import {
+  getServiceImage,
   getServiceName,
   getActiveVariations,
   normalizeVariation,
@@ -58,13 +65,17 @@ import {
   normalizeRevisitPolicy,
 } from "@/lib/booking/revisit";
 
-function scheduledAtFromLocalSlot(dateKey: string, startHour: number): Date {
+function scheduledAtFromLocalSlot(
+  dateKey: string,
+  startHour: number,
+  startMinute = 0,
+): Date {
   const parts = String(dateKey).trim().split("-").map(Number);
   if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
     return new Date(NaN);
   }
   const [y, m, d] = parts;
-  return new Date(y, m - 1, d, startHour, 0, 0, 0);
+  return new Date(y, m - 1, d, startHour, startMinute, 0, 0);
 }
 
 const BOOKING_STATUS = { NEW: "New", ASSIGNED: "Assigned" } as const;
@@ -170,6 +181,25 @@ export async function createCustomerBooking(
     throw new Error("This time slot has already passed. Please choose a future slot.");
   }
 
+  const durationMinutes =
+    draft.durationMinutes != null && Number(draft.durationMinutes) > 0
+      ? Number(draft.durationMinutes)
+      : slot.durationMinutes ?? parseDurationMinutes(service.duration, 60);
+  const startMin =
+    draft.scheduledStartMin != null && Number.isFinite(Number(draft.scheduledStartMin))
+      ? Number(draft.scheduledStartMin)
+      : slot.startMin ?? slot.startHour * 60 + (slot.startMinute ?? 0);
+  const endMin =
+    draft.scheduledEndMin != null && Number.isFinite(Number(draft.scheduledEndMin))
+      ? Number(draft.scheduledEndMin)
+      : slot.endMin ?? startMin + durationMinutes;
+  const reservedSlotIndices =
+    Array.isArray(draft.reservedSlotIndices) && draft.reservedSlotIndices.length > 0
+      ? draft.reservedSlotIndices
+      : Array.isArray(slot.touchedSlotIndices) && slot.touchedSlotIndices.length > 0
+        ? slot.touchedSlotIndices
+        : getSlotIndicesForTimeWindow(startMin, endMin);
+
   const bookingAddress = addressFormToBookingAddress(draft.address);
   const userLat = Number(bookingAddress.lat);
   const userLng = Number(bookingAddress.lng);
@@ -185,6 +215,10 @@ export async function createCustomerBooking(
     userLng,
     dateStr: draft.dateKey,
     slotIndex: slot.slotIndex,
+    durationMinutes,
+    startMin,
+    endMin,
+    touchedSlotIndices: reservedSlotIndices,
   });
   if (!stillFree) {
     throw new Error(
@@ -192,7 +226,11 @@ export async function createCustomerBooking(
     );
   }
 
-  const scheduledAtDate = scheduledAtFromLocalSlot(draft.dateKey, slot.startHour);
+  const scheduledAtDate = scheduledAtFromLocalSlot(
+    draft.dateKey,
+    Math.floor(startMin / 60),
+    startMin % 60,
+  );
   if (Number.isNaN(scheduledAtDate.getTime())) {
     throw new Error("Invalid booking date.");
   }
@@ -267,15 +305,15 @@ export async function createCustomerBooking(
     ? ""
     : String(params.promoCode || "").trim().toUpperCase();
   const fullAddress = buildFullAddress(draft.address);
-  const durationMinutes = 60;
   const categoryName = await resolveCategoryName(
     db,
     categoryId,
     (service as { categoryName?: string }).categoryName,
   );
   const slotLabel =
-    String(draft.scheduledSlotLabel ?? "").trim() || slotLabelFromIndex(slot.slotIndex);
+    String(draft.scheduledSlotLabel ?? "").trim() || slot.label || slotLabelFromIndex(slot.slotIndex);
   const bookingCode = generateBookingCode(8);
+  const serviceImg = getServiceImage(service) || "";
 
   const payload: Record<string, unknown> = {
     customerId,
@@ -285,6 +323,7 @@ export async function createCustomerBooking(
     ...(customerEmail?.trim() ? { customerEmail: customerEmail.trim() } : {}),
     serviceId: service.id,
     serviceName: getServiceName(service),
+    ...(serviceImg ? { serviceImage: serviceImg } : {}),
     categoryId,
     categoryName,
     serviceTypeId,
@@ -299,6 +338,9 @@ export async function createCustomerBooking(
     },
     scheduledAt: Timestamp.fromDate(scheduledAtDate),
     durationMinutes,
+    scheduledStartMin: startMin,
+    scheduledEndMin: endMin,
+    reservedSlotIndices,
     amount: revisitFrom ? 0 : servicePrice,
     visitingCharge: priced ? Number(priced.customer.visitingCharge) || 0 : 0,
     servicePrice: revisitFrom ? 0 : servicePrice,
@@ -378,7 +420,7 @@ export async function createCustomerBooking(
   const ref = await addDoc(collection(db, "bookings"), payload);
   const bookingId = ref.id;
 
-  // 1. Immediately persist assignment task into database-backed queue for reliable background execution
+  // 1. Immediately persist assignment task into database-backed queue
   try {
     await setDoc(doc(db, "partnerAssignmentQueue", bookingId), {
       bookingId,
@@ -388,6 +430,10 @@ export async function createCustomerBooking(
       dateStr: draft.dateKey,
       slotIndex: slot.slotIndex,
       slotLabel,
+      reservedSlotIndices,
+      startMin,
+      endMin,
+      durationMinutes,
       categoryId,
       serviceTypeId: serviceTypeId || null,
       serviceCategoryId: serviceCategoryId || categoryId,
@@ -401,8 +447,63 @@ export async function createCustomerBooking(
     /* queue table write failure falls back to on-demand synthesis in process-queue */
   }
 
-  // 2. Trigger asynchronous background assignment without blocking client response
-  triggerBackgroundAssignmentQueue(bookingId);
+  // 2. Atomic server slot validation & transactional partner lock before confirming
+  let assignedTechId: string | null = null;
+  let finalStatus: string = BOOKING_STATUS.NEW;
+  try {
+    const preferred = revisitTechnicianId || String(params.preferredTechnicianId || "").trim();
+    const assignResult = preferred
+      ? await assignSpecificPartnerForBooking({
+          bookingId,
+          technicianId: preferred,
+          dateStr: draft.dateKey,
+          slotIndex: slot.slotIndex,
+          slotLabel,
+          reservedSlotIndices,
+          startMin,
+          endMin,
+          durationMinutes,
+          categoryId,
+          serviceTypeId: serviceTypeId || undefined,
+          serviceCategoryId: serviceCategoryId || undefined,
+        })
+      : await assignNearestPartnerForBooking({
+          bookingId,
+          dateStr: draft.dateKey,
+          slotIndex: slot.slotIndex,
+          slotLabel,
+          reservedSlotIndices,
+          startMin,
+          endMin,
+          durationMinutes,
+          categoryId,
+          serviceTypeId: serviceTypeId || undefined,
+          serviceCategoryId: serviceCategoryId || undefined,
+          userLat,
+          userLng,
+        });
+    assignedTechId = assignResult.technicianId ?? null;
+    finalStatus = assignResult.status || BOOKING_STATUS.ASSIGNED;
+  } catch (assignErr) {
+    const code = String((assignErr as { code?: string })?.code || "");
+    if (
+      code === "ALL_TECHS_BUSY" ||
+      code === "PAST_SLOT" ||
+      code === "NO_ELIGIBLE_PARTNER"
+    ) {
+      await Promise.all([
+        deleteDoc(ref).catch(() => undefined),
+        deleteDoc(doc(db, "partnerAssignmentQueue", bookingId)).catch(() => undefined),
+      ]);
+      throw new Error(
+        code === "PAST_SLOT"
+          ? "This time slot has already passed. Please select a future slot."
+          : "This time slot is no longer available. Please choose another available slot.",
+      );
+    }
+    // Transient server/network error: keep booking + persistent queue worker
+    triggerBackgroundAssignmentQueue(bookingId);
+  }
 
   // 3. Handle revisit parent link if applicable
   if (revisitFrom && revisitTechnicianId) {
@@ -481,8 +582,8 @@ export async function createCustomerBooking(
   return {
     bookingId,
     bookingCode,
-    status: BOOKING_STATUS.NEW,
-    technicianId: null,
+    status: finalStatus,
+    technicianId: assignedTechId,
     serviceName: getServiceName(service),
     scheduledDate: draft.dateKey,
     scheduledTime: slotLabel,

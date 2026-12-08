@@ -31,7 +31,6 @@ export default function WallPanelPage() {
   const [categories, setCategories] = useState<WallPanelCategory[]>(DEFAULT_WALL_PANEL_CATEGORIES);
   const [products, setProducts] = useState<WallPanelProduct[]>(DEFAULT_WALL_PANEL_PRODUCTS);
   const [sections, setSections] = useState<WallPanelSection[]>(DEFAULT_WALL_PANEL_SECTIONS);
-  const [loading, setLoading] = useState(true);
 
   // Floating Consultation Modal
   const [isConsultationModalOpen, setIsConsultationModalOpen] = useState(false);
@@ -52,7 +51,6 @@ export default function WallPanelPage() {
 
     const db = getDb();
     if (!db) {
-      setLoading(false);
       return;
     }
 
@@ -108,11 +106,8 @@ export default function WallPanelPage() {
           setSections(list);
           void setPublicCache("wallPanelSections", list);
         }
-        setLoading(false);
       },
-      () => {
-        setLoading(false);
-      }
+      () => {}
     );
 
     return () => {

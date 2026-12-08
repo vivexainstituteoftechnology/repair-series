@@ -38,6 +38,18 @@
   ],
   "exclude": [
     "node_modules",
-    "**/*.test.ts"
+    "**/*.test.ts",
+    "src/lib/booking/freeze-economics.ts",
+    "src/lib/firebase/admin.ts",
+    "src/lib/firebase/adminErrors.ts",
+    "src/lib/invoice/server/**",
+    "src/lib/notifications/outbox.ts",
+    "src/lib/notifications/push.ts",
+    "src/lib/notifications/send.ts",
+    "src/lib/payments/**",
+    "src/lib/server/**",
+    "src/lib/storage/index.ts",
+    "src/lib/storage/kinds.ts",
+    "src/lib/wall-panel/access.ts"
   ]
 }

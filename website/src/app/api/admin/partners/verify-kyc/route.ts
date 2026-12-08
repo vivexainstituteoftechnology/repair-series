@@ -83,12 +83,30 @@ export async function POST(req: NextRequest) {
       updates.rejectionReason = FieldValue.delete();
       updates["kyc.rejectionReason"] = FieldValue.delete();
 
+      let derivedCategoryIds: string[] = Array.isArray(body.categoryIds)
+        ? body.categoryIds.map((id) => String(id || "").trim()).filter(Boolean)
+        : [];
       if (Array.isArray(body.services)) {
         updates.services = body.services;
+        if (derivedCategoryIds.length === 0) {
+          derivedCategoryIds = [
+            ...new Set(
+              body.services.flatMap((row) => {
+                if (!row || typeof row !== "object") return [];
+                const r = row as { categoryId?: unknown; categories?: Array<{ categoryId?: unknown }> };
+                if (Array.isArray(r.categories)) {
+                  return r.categories.map((c) => String(c?.categoryId || "").trim()).filter(Boolean);
+                }
+                const single = String(r.categoryId || "").trim();
+                return single ? [single] : [];
+              }),
+            ),
+          ];
+        }
       }
-      if (Array.isArray(body.categoryIds) && body.categoryIds.length > 0) {
-        updates.categoryIds = body.categoryIds;
-        updates.categoryId = body.categoryId || body.categoryIds[0];
+      if (derivedCategoryIds.length > 0) {
+        updates.categoryIds = derivedCategoryIds;
+        updates.categoryId = body.categoryId || derivedCategoryIds[0];
       } else if (body.categoryId) {
         updates.categoryId = body.categoryId;
         updates.categoryIds = [body.categoryId];

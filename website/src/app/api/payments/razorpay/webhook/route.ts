@@ -4,7 +4,7 @@ import { jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { applyVerifiedPayment } from "@/lib/payments/applyVerifiedPayment";
 import { applyPartnerWalletPayment } from "@/lib/payments/applyPartnerWalletPayment";
 import { verifyRazorpayWebhookSignature } from "@/lib/payments/razorpay";
-import { finalizeCompletedBooking } from "@/lib/booking/completeBookingPipeline";
+import { finalizeBookingIfWorkCompleted } from "@/lib/booking/completeBookingPipeline";
 
 export const runtime = "nodejs";
 
@@ -151,7 +151,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (result.applied) {
-      await finalizeCompletedBooking(db, bookingId);
+      await finalizeBookingIfWorkCompleted(db, bookingId);
     }
 
     return jsonWithCors(req, { ok: true, applied: result.applied, bookingId });

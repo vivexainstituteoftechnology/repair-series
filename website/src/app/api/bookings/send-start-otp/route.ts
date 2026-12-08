@@ -8,6 +8,7 @@ import {
   requirePartnerBookingAccess,
 } from "@/lib/server/auth";
 import { assertActivePartnerAccount } from "@/lib/server/partner-auth";
+import { validatePartnerStartProximity } from "@/lib/booking/locationCheck";
 import { sendBookingNotification } from "@/lib/notifications/send";
 
 export const runtime = "nodejs";
@@ -22,7 +23,11 @@ export function OPTIONS(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const caller = await requireApiCaller(req);
-    const body = (await req.json().catch(() => ({}))) as { bookingId?: string };
+    const body = (await req.json().catch(() => ({}))) as {
+      bookingId?: string;
+      partnerLat?: number;
+      partnerLng?: number;
+    };
     const bookingId = String(body.bookingId || "").trim();
     if (!bookingId) {
       return jsonWithCors(req, { error: "Missing bookingId" }, { status: 400 });
@@ -46,6 +51,26 @@ export async function POST(req: NextRequest) {
         req,
         { error: `Cannot send start OTP for a ${status} booking.` },
         { status: 400 },
+      );
+    }
+
+    const proximity = validatePartnerStartProximity({
+      caller,
+      booking,
+      partnerLat: body.partnerLat,
+      partnerLng: body.partnerLng,
+    });
+    if (!proximity.ok) {
+      return jsonWithCors(
+        req,
+        {
+          error: proximity.error,
+          code: proximity.code,
+          ...(proximity.distanceMeters != null
+            ? { distanceMeters: proximity.distanceMeters, maxRadiusMeters: 500 }
+            : {}),
+        },
+        { status: proximity.status },
       );
     }
 

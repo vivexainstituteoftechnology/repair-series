@@ -1,17 +1,19 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
   Linking,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { doc, onSnapshot } from "firebase/firestore";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { Header } from "../../components/common/Header";
 import { APP_INFO } from "../../config/env";
 import { Button } from "../../components/common/Button";
+import { db } from "../../services/firebase";
+import { useLanguage } from "../../context/LanguageContext";
 
 const FAQS = [
   {
@@ -33,20 +35,44 @@ const FAQS = [
 ];
 
 export const PartnerSupportScreen = ({ navigation }: any) => {
+  const { t } = useLanguage();
+  const [supportPhone, setSupportPhone] = useState(APP_INFO.supportPhone);
+  const [supportWhatsApp, setSupportWhatsApp] = useState(APP_INFO.supportWhatsApp);
+
+  useEffect(() => {
+    const unsubscribe = onSnapshot(
+      doc(db, "settings", "general"),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data() || {};
+        const rawPhone = String(data.supportPhone || data.support_phone || "").trim();
+        const digits = rawPhone.replace(/\D/g, "");
+        if (rawPhone) {
+          setSupportPhone(rawPhone);
+        }
+        if (digits.length >= 10) {
+          setSupportWhatsApp(digits.length === 10 ? `91${digits}` : digits);
+        }
+      },
+      () => undefined,
+    );
+    return unsubscribe;
+  }, []);
+
   const handleWhatsApp = () => {
     const text = encodeURIComponent("Hello Repair Series Partner Support, I need assistance with my service operations.");
-    Linking.openURL(`https://wa.me/${APP_INFO.supportWhatsApp}?text=${text}`);
+    Linking.openURL(`https://wa.me/${supportWhatsApp}?text=${text}`);
   };
 
   const handleCall = () => {
-    Linking.openURL(`tel:${APP_INFO.supportPhone.replace(/\s+/g, "")}`);
+    Linking.openURL(`tel:${supportPhone.replace(/\s+/g, "")}`);
   };
 
   return (
     <View style={styles.container}>
       <Header
-        title="Partner Support & Helpdesk"
-        subtitle="Operations & Technical Guidance"
+        title={t("support.title")}
+        subtitle={t("support.subtitle")}
         showBack
         onBack={() => navigation.goBack()}
       />

@@ -485,7 +485,7 @@ export const PartnerApi = {
       requireAuth: true,
     }),
 
-  sendStartOtp: (bookingId: string) =>
+  sendStartOtp: (bookingId: string, partnerLat?: number, partnerLng?: number) =>
     apiRequest<{
       ok: boolean;
       sent: boolean;
@@ -494,11 +494,52 @@ export const PartnerApi = {
       message?: string;
     }>("/api/bookings/send-start-otp", {
       method: "POST",
-      data: { bookingId },
+      data: {
+        bookingId,
+        ...(partnerLat != null && partnerLng != null ? { partnerLat, partnerLng } : {}),
+      },
       requireAuth: true,
     }),
 
-  startJob: (data: { bookingId: string; otp: string }) =>
+  updateBookingLifecycle: (
+    bookingId: string,
+    lifecycleStatus: "PARTNER_ON_THE_WAY" | "PARTNER_ARRIVED",
+  ) =>
+    apiRequest<{
+      ok: boolean;
+      bookingId?: string;
+      lifecycleStatus?: string;
+      alreadyUpdated?: boolean;
+    }>("/api/bookings/lifecycle", {
+      method: "POST",
+      data: { bookingId, lifecycleStatus },
+      requireAuth: true,
+    }),
+
+  updateBookingTracking: (data: {
+    bookingId: string;
+    lat?: number;
+    lng?: number;
+    accuracyMeters?: number;
+    heading?: number;
+    speed?: number;
+    active?: boolean;
+  }) =>
+    apiRequest<{ ok: boolean; active?: boolean; updatedAtMs?: number }>(
+      "/api/bookings/tracking",
+      {
+        method: "POST",
+        data,
+        requireAuth: true,
+      },
+    ),
+
+  startJob: (data: {
+    bookingId: string;
+    otp: string;
+    partnerLat?: number;
+    partnerLng?: number;
+  }) =>
     apiRequest<{ ok: boolean; startedAt?: string }>("/api/bookings/start-job", {
       method: "POST",
       data,
@@ -508,7 +549,12 @@ export const PartnerApi = {
   proposeJobChanges: (data: {
     bookingId: string;
     skip?: boolean;
-    replacementService?: { serviceId: string; title?: string } | null;
+    replacementService?: {
+      serviceId: string;
+      variationId?: string;
+      variationName?: string;
+      title?: string;
+    } | null;
     proposedAdditionalServices?: Array<{ id: string; quantity: number }>;
     proposedSpareParts?: Array<{ id: string; quantity: number }>;
     notes?: string;
@@ -632,6 +678,43 @@ export const PartnerApi = {
     apiRequest("/api/partners/kyc/submit", {
       method: "POST",
       data: { ...data, action: "save-draft" },
+      requireAuth: true,
+    }),
+
+  // Calendar & Slot Availability (server-enforced IST past-slot protection)
+  updateCalendarSlot: (data: {
+    partnerId?: string;
+    dateKey: string;
+    slotIndex: number;
+    makeAvailable: boolean;
+    reason?: string;
+  }) =>
+    apiRequest<{
+      ok: boolean;
+      dateKey: string;
+      slotIndex: number;
+      makeAvailable: boolean;
+    }>("/api/partners/calendar/slots", {
+      method: "POST",
+      data: { action: "toggle", ...data },
+      requireAuth: true,
+    }),
+
+  applyCalendarBreak: (data: {
+    partnerId?: string;
+    startDateKey: string;
+    endDateKey: string;
+    reason?: string;
+  }) =>
+    apiRequest<{
+      ok: boolean;
+      daysMarked: number;
+      writtenSlots: number;
+      skippedBookedSlots: number;
+      skippedPastSlots: number;
+    }>("/api/partners/calendar/slots", {
+      method: "POST",
+      data: { action: "break", ...data },
       requireAuth: true,
     }),
 

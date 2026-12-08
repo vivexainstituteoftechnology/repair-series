@@ -33,129 +33,143 @@ export function SplashScreen() {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
+    let cancelled = false;
+    const timers: number[] = [];
+
+    const scheduleTimer = (fn: () => void, ms: number) => {
+      const id = window.setTimeout(() => {
+        if (!cancelled) fn();
+      }, ms);
+      timers.push(id);
+      return id;
+    };
+
     const finishImmediately = () => {
       clearBootAttr();
       setVisible(false);
       window.dispatchEvent(new Event("rs-splash-finished"));
     };
 
-    if (typeof navigator !== "undefined" && CRAWLER_RE.test(navigator.userAgent)) {
-      finishImmediately();
-      return;
-    }
+    const raf = window.requestAnimationFrame(() => {
+      if (cancelled) return;
 
-    if (
-      pathname.startsWith("/service-areas") ||
-      pathname.startsWith("/wall-panel") ||
-      pathname.startsWith("/dev")
-    ) {
-      finishImmediately();
-      return;
-    }
-
-    try {
-      if (sessionStorage.getItem("rs_splash_shown")) {
+      if (typeof navigator !== "undefined" && CRAWLER_RE.test(navigator.userAgent)) {
         finishImmediately();
         return;
       }
-    } catch {
-      /* ignore */
-    }
 
-    const reducedMotion =
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (
+        pathname.startsWith("/service-areas") ||
+        pathname.startsWith("/wall-panel") ||
+        pathname.startsWith("/dev")
+      ) {
+        finishImmediately();
+        return;
+      }
 
-    setVisible(true);
-    setStage("bg");
-
-    const cached = loadStoredUserLocation();
-    if ((!cached || !isStoredLocationFresh(cached)) && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        async (pos) => {
-          const { latitude, longitude } = pos.coords;
-          let areaLabel = "Gurugram, Haryana";
-          try {
-            const parsed = (await Promise.race([
-              reverseGeocode(latitude, longitude),
-              new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 1400)),
-            ])) as Record<string, string> | null;
-            if (parsed && (parsed.area || parsed.city)) {
-              areaLabel = [parsed.area, parsed.city].filter(Boolean).join(", ");
-            }
-            saveStoredUserLocation({
-              lat: latitude,
-              lng: longitude,
-              label: areaLabel,
-              address: parsed?.fullAddress || areaLabel,
-              city: parsed?.city || "Gurugram",
-              state: parsed?.state || "Haryana",
-              pincode: parsed?.pincode || "122001",
-              street: parsed?.street || "",
-              area: parsed?.area || "",
-              cachedAt: Date.now(),
-            });
-          } catch {
-            saveStoredUserLocation({
-              lat: latitude,
-              lng: longitude,
-              label: "Gurugram, Haryana",
-              cachedAt: Date.now(),
-            });
-          }
-          dispatchLocationChanged();
-        },
-        () => {
-          if (!loadStoredUserLocation()) {
-            saveStoredUserLocation({
-              lat: 28.4595,
-              lng: 77.0266,
-              label: "Gurugram, Haryana",
-              city: "Gurugram",
-              state: "Haryana",
-              pincode: "122001",
-              cachedAt: Date.now(),
-            });
-            dispatchLocationChanged();
-          }
-        },
-        { enableHighAccuracy: false, timeout: 2200 },
-      );
-    }
-
-    const triggerExit = () => {
-      if (finishedRef.current) return;
-      finishedRef.current = true;
-      setStage("exit");
-      clearBootAttr();
       try {
-        sessionStorage.setItem("rs_splash_shown", "1");
+        if (sessionStorage.getItem("rs_splash_shown")) {
+          finishImmediately();
+          return;
+        }
       } catch {
         /* ignore */
       }
-      window.dispatchEvent(new Event("rs-splash-finished"));
-      setFadeOut(true);
-      window.setTimeout(() => {
-        setVisible(false);
-      }, reducedMotion ? 150 : 420);
-    };
 
-    if (reducedMotion) {
-      setStage("tagline");
-      const t = window.setTimeout(triggerExit, 600);
-      return () => clearTimeout(t);
-    }
+      const reducedMotion =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    const t1 = window.setTimeout(() => setStage("logo"), 120);
-    const t2 = window.setTimeout(() => setStage("brand"), 520);
-    const t3 = window.setTimeout(() => setStage("tagline"), 920);
-    const t4 = window.setTimeout(triggerExit, 2250);
+      setVisible(true);
+      setStage("bg");
+
+      const cached = loadStoredUserLocation();
+      if ((!cached || !isStoredLocationFresh(cached)) && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          async (pos) => {
+            const { latitude, longitude } = pos.coords;
+            let areaLabel = "Gurugram, Haryana";
+            try {
+              const parsed = (await Promise.race([
+                reverseGeocode(latitude, longitude),
+                new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 1400)),
+              ])) as Record<string, string> | null;
+              if (parsed && (parsed.area || parsed.city)) {
+                areaLabel = [parsed.area, parsed.city].filter(Boolean).join(", ");
+              }
+              saveStoredUserLocation({
+                lat: latitude,
+                lng: longitude,
+                label: areaLabel,
+                address: parsed?.fullAddress || areaLabel,
+                city: parsed?.city || "Gurugram",
+                state: parsed?.state || "Haryana",
+                pincode: parsed?.pincode || "122001",
+                street: parsed?.street || "",
+                area: parsed?.area || "",
+                cachedAt: Date.now(),
+              });
+            } catch {
+              saveStoredUserLocation({
+                lat: latitude,
+                lng: longitude,
+                label: "Gurugram, Haryana",
+                cachedAt: Date.now(),
+              });
+            }
+            dispatchLocationChanged();
+          },
+          () => {
+            if (!loadStoredUserLocation()) {
+              saveStoredUserLocation({
+                lat: 28.4595,
+                lng: 77.0266,
+                label: "Gurugram, Haryana",
+                city: "Gurugram",
+                state: "Haryana",
+                pincode: "122001",
+                cachedAt: Date.now(),
+              });
+              dispatchLocationChanged();
+            }
+          },
+          { enableHighAccuracy: false, timeout: 2200 },
+        );
+      }
+
+      const triggerExit = () => {
+        if (finishedRef.current || cancelled) return;
+        finishedRef.current = true;
+        setStage("exit");
+        clearBootAttr();
+        try {
+          sessionStorage.setItem("rs_splash_shown", "1");
+        } catch {
+          /* ignore */
+        }
+        window.dispatchEvent(new Event("rs-splash-finished"));
+        setFadeOut(true);
+        scheduleTimer(() => {
+          setVisible(false);
+        }, reducedMotion ? 150 : 420);
+      };
+
+      if (reducedMotion) {
+        setStage("tagline");
+        scheduleTimer(triggerExit, 600);
+        return;
+      }
+
+      scheduleTimer(() => setStage("logo"), 120);
+      scheduleTimer(() => setStage("brand"), 520);
+      scheduleTimer(() => setStage("tagline"), 920);
+      scheduleTimer(triggerExit, 2250);
+    });
 
     return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-      clearTimeout(t3);
-      clearTimeout(t4);
+      cancelled = true;
+      window.cancelAnimationFrame(raf);
+      timers.forEach((id) => window.clearTimeout(id));
     };
   }, [pathname]);
 

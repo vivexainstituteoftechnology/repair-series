@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { apiOptions, jsonWithCors } from "@/lib/server/http";
+import { enforceRateLimit } from "@/lib/server/rateLimit";
 
 export const runtime = "nodejs";
 
@@ -40,6 +41,13 @@ function parseAddressComponents(result: {
 }
 
 export async function GET(req: NextRequest) {
+  const limited = enforceRateLimit(req, {
+    bucket: "maps-autocomplete",
+    limit: 60,
+    windowMs: 60_000,
+  });
+  if (limited) return limited;
+
   const { searchParams } = new URL(req.url);
   const q = String(searchParams.get("q") || "").trim();
 

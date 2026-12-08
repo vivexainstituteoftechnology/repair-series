@@ -8,6 +8,7 @@ import {
   requirePartnerBookingAccess,
 } from "@/lib/server/auth";
 import { assertActivePartnerAccount } from "@/lib/server/partner-auth";
+import { validatePartnerStartProximity } from "@/lib/booking/locationCheck";
 import { LIFECYCLE } from "@/lib/booking/lifecycle";
 import { sendBookingNotification } from "@/lib/notifications/send";
 
@@ -34,6 +35,8 @@ export async function POST(req: NextRequest) {
     const body = (await req.json().catch(() => ({}))) as {
       bookingId?: string;
       otp?: string;
+      partnerLat?: number;
+      partnerLng?: number;
     };
     const bookingId = String(body.bookingId || "").trim();
     const otp = String(body.otp || "").replace(/\D/g, "").trim();
@@ -61,6 +64,26 @@ export async function POST(req: NextRequest) {
         req,
         { error: `Cannot start a ${curStatus} booking.` },
         { status: 400 },
+      );
+    }
+
+    const proximity = validatePartnerStartProximity({
+      caller,
+      booking: b,
+      partnerLat: body.partnerLat,
+      partnerLng: body.partnerLng,
+    });
+    if (!proximity.ok) {
+      return jsonWithCors(
+        req,
+        {
+          error: proximity.error,
+          code: proximity.code,
+          ...(proximity.distanceMeters != null
+            ? { distanceMeters: proximity.distanceMeters, maxRadiusMeters: 500 }
+            : {}),
+        },
+        { status: proximity.status },
       );
     }
 

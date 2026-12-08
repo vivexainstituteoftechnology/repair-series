@@ -92,11 +92,12 @@ function ProcessStepImage({ src, alt }: { src: string; alt: string }) {
 export function ServiceDetail({ serviceIdOrSlug }: { serviceIdOrSlug: string }) {
   const router = useRouter();
   const { openServiceModal } = useServiceModal();
-  const { addItem } = useCart();
+  const { items, ensureItem } = useCart();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [service, setService] = useState<ServiceDoc | null>(null);
   const [selectedVariationId, setSelectedVariationId] = useState<string | null>(null);
+  const [bookingBusy, setBookingBusy] = useState(false);
 
   const db = useMemo(() => getDb(), []);
 
@@ -442,25 +443,33 @@ export function ServiceDetail({ serviceIdOrSlug }: { serviceIdOrSlug: string }) 
             
             <button
               type="button"
+              disabled={bookingBusy}
               onClick={() => {
-                if (!service) return;
+                if (!service || bookingBusy) return;
                 const activeVars = getActiveVariations(service);
                 const v = activeVars.find((x) => x.id === selectedVariationId) || activeVars[0];
-                if (v) {
-                  addItem(service, 1, {
-                    id: v.id,
-                    title: v.title,
-                    price: v.price,
-                    imageUrl: v.imageUrl || v.image || undefined,
-                  });
-                } else {
-                  addItem(service, 1);
+                setBookingBusy(true);
+                try {
+                  ensureItem(
+                    service,
+                    v
+                      ? {
+                          id: v.id,
+                          title: v.title,
+                          price: v.price,
+                          imageUrl: v.imageUrl || v.image || undefined,
+                          duration: v.duration ?? undefined,
+                        }
+                      : undefined,
+                  );
+                  router.push("/cart");
+                } catch {
+                  setBookingBusy(false);
                 }
-                router.push("/cart/checkout");
               }}
-              className="mt-6 inline-flex h-12 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] px-5 text-sm font-bold text-white shadow-xs transition-all duration-300 hover:opacity-95 cursor-pointer"
+              className="mt-6 inline-flex h-12 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] px-5 text-sm font-bold text-white shadow-xs transition-all duration-300 hover:opacity-95 disabled:opacity-60 cursor-pointer"
             >
-              Book Now
+              {bookingBusy ? "Opening Cart..." : "Book Now"}
             </button>
             <div className="mt-3">
               <AddToCartButton
@@ -519,31 +528,62 @@ export function ServiceDetail({ serviceIdOrSlug }: { serviceIdOrSlug: string }) 
           
         </aside>
 
-      {/* Mobile Sticky Bottom Action Bar */}
-      <div className="fixed inset-x-0 bottom-0 z-50 border-t border-gray-200 bg-white/95 p-3 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] shadow-[0_-4px_20px_rgba(0,0,0,0.08)] backdrop-blur-md md:hidden">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-[11px] font-medium text-[#64748b]">Total Price</div>
-            <div className="truncate text-lg font-black text-[#C86A37]">
-              {displayPrice != null
-                ? `₹${Math.round(displayPrice).toLocaleString("en-IN")}`
-                : priceDisplay.label ?? "-"}
+      {/* Mobile Sticky Bottom Action Bar — shown when selected or in cart */}
+      {(() => {
+        const hasVar = activeVariations.length > 0;
+        const inCart = items.some((i) => i.serviceId === service.id && i.quantity > 0);
+        const visible = hasVar ? Boolean(selectedVariationId || inCart) : inCart;
+        if (!visible) return null;
+        return (
+          <div className="fixed inset-x-0 bottom-0 z-50 border-t border-gray-200 bg-white/95 p-3 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] shadow-[0_-4px_20px_rgba(0,0,0,0.08)] backdrop-blur-md md:hidden">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-[#64748b]">Selected Price</div>
+                <div className="truncate text-lg font-black text-[#C86A37]">
+                  {displayPrice != null
+                    ? `₹${Math.round(displayPrice).toLocaleString("en-IN")}`
+                    : priceDisplay.label ?? "-"}
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <AddToCartButton
+                  service={service}
+                  variationId={selectedVariationId}
+                />
+                <button
+                  type="button"
+                  disabled={bookingBusy}
+                  onClick={() => {
+                    if (!service || bookingBusy) return;
+                    const v = activeVariations.find((x) => x.id === selectedVariationId) || activeVariations[0];
+                    setBookingBusy(true);
+                    try {
+                      ensureItem(
+                        service,
+                        v
+                          ? {
+                              id: v.id,
+                              title: v.title,
+                              price: v.price,
+                              imageUrl: v.imageUrl || v.image || undefined,
+                              duration: v.duration ?? undefined,
+                            }
+                          : undefined,
+                      );
+                      router.push("/cart");
+                    } catch {
+                      setBookingBusy(false);
+                    }
+                  }}
+                  className="inline-flex h-11 items-center justify-center rounded-xl bg-[#C86A37] hover:bg-[#A85028] px-5 text-sm font-bold text-white shadow-md transition-transform active:scale-95 disabled:opacity-60"
+                >
+                  {bookingBusy ? "Opening..." : "Book Now"}
+                </button>
+              </div>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <AddToCartButton
-              service={service}
-              variationId={selectedVariationId}
-            />
-            <Link
-              href={`/book/${service.slug ?? service.id}${selectedVariationId ? `?variation=${selectedVariationId}` : ""}`}
-              className="inline-flex h-11 items-center justify-center rounded-xl bg-[#C86A37] hover:bg-[#A85028] px-5 text-sm font-bold text-white shadow-md transition-transform active:scale-95"
-            >
-              Book Now
-            </Link>
-          </div>
-        </div>
-      </div>
+        );
+      })()}
             </div>
 
       {/* Customer Reviews & Ratings Section */}

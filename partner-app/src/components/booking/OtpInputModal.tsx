@@ -12,6 +12,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { Button } from "../common/Button";
+import { useLanguage } from "../../context/LanguageContext";
 
 interface OtpInputModalProps {
   visible: boolean;
@@ -34,6 +35,7 @@ export const OtpInputModal: React.FC<OtpInputModalProps> = ({
   serviceTitle = "Service",
   errorMessage,
 }) => {
+  const { t } = useLanguage();
   const [otp, setOtp] = useState("");
   const [cooldown, setCooldown] = useState(30);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -105,11 +107,9 @@ export const OtpInputModal: React.FC<OtpInputModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.title}>Enter Customer Start OTP</Text>
+          <Text style={styles.title}>{t("jobDetail.otpTitle")}</Text>
           <Text style={styles.subtitle}>
-            We notified the customer with a 4-digit start OTP for{" "}
-            <Text style={{ fontWeight: "700", color: COLORS.text }}>{serviceTitle}</Text>.
-            Ask them for the code shown in their Booking screen.
+            {t("jobDetail.otpSubtitle", { service: serviceTitle })}
           </Text>
 
           <View style={styles.inputContainer}>
@@ -144,7 +144,7 @@ export const OtpInputModal: React.FC<OtpInputModalProps> = ({
 
           <View style={styles.actionRow}>
             <Button
-              title="Cancel"
+              title={t("common.cancel")}
               onPress={handleClose}
               variant="outline"
               size="md"
@@ -152,7 +152,7 @@ export const OtpInputModal: React.FC<OtpInputModalProps> = ({
               style={{ flex: 1 }}
             />
             <Button
-              title="Verify & Start Job"
+              title={t("jobDetail.otpVerifyBtn")}
               onPress={handleVerify}
               variant="primary"
               size="md"
@@ -175,10 +175,10 @@ export const OtpInputModal: React.FC<OtpInputModalProps> = ({
                 ]}
               >
                 {sendingOtp
-                  ? "Sending OTP..."
+                  ? t("common.loading")
                   : cooldown > 0
-                    ? `Resend OTP in ${cooldown}s`
-                    : "Didn't receive OTP? Resend OTP"}
+                    ? `${t("jobDetail.otpResend")} (${cooldown}s)`
+                    : t("jobDetail.otpResend")}
               </Text>
             </TouchableOpacity>
           ) : null}

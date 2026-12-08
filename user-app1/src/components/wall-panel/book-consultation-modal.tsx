@@ -19,6 +19,7 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { getAuthClient } from "@/lib/firebase/auth";
 import { requireOnlineForBooking } from "@/lib/network/online-check";
+import { useRegisterOverlay } from "@/lib/navigation/overlay-stack";
 import type { WallPanelProduct } from "@/lib/wall-panel/models";
 
 const SLOTS = [
@@ -41,6 +42,7 @@ export function BookConsultationModal({
 }: BookConsultationModalProps) {
   const { user } = useAuth();
   const router = useRouter();
+  useRegisterOverlay(isOpen, onClose);
 
   // Tomorrow's date in YYYY-MM-DD
   const tomorrow = new Date();

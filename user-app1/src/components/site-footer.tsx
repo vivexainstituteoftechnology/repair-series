@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Container } from "@/components/container";
-import { Wrench } from "lucide-react";
 import { getCityPath, SERVICE_CITIES } from "@/lib/seo/site";
 
 // Inline SVG for the Instagram icon
@@ -46,16 +45,16 @@ export function SiteFooter() {
   if (pathname.startsWith("/wall-panel")) return null;
 
   return (
-    <footer className="mt-auto bg-[#f3f4f6] pt-12 pb-24 sm:pb-28 text-black">
+    <footer className="mt-auto overflow-x-clip border-t border-slate-200/80 bg-[#f3f4f6] pt-8 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] text-black md:pt-12 md:pb-14">
       <Container>
         {/* Top Logo Section */}
-        <div className="mb-12">
+        <div className="mb-7 md:mb-10">
           <Link
             href="/"
-            className="inline-flex items-center gap-3 text-2xl font-extrabold text-slate-900 transition-opacity hover:opacity-90"
+            className="inline-flex items-center gap-2.5 text-xl font-extrabold text-slate-900 transition-opacity hover:opacity-90 md:gap-3 md:text-2xl"
           >
-            <div className="flex size-10 items-center justify-center rounded-2xl bg-white p-1 border border-slate-200 shadow-xs">
-              <img src="/logo.png" alt="RepairSeries" className="size-8 object-contain" />
+            <div className="flex size-9 items-center justify-center rounded-2xl border border-slate-200 bg-white p-1 shadow-xs md:size-10">
+              <img src="/logo.png" alt="RepairSeries" className="size-7 object-contain md:size-8" />
             </div>
             <span>
               Repair<span className="text-[#C86A37]">Series</span>
@@ -63,8 +62,8 @@ export function SiteFooter() {
           </Link>
         </div>
 
-        {/* 4 Column Grid */}
-        <div className="mb-16 grid gap-10 md:grid-cols-2 lg:grid-cols-4 lg:gap-8">
+        {/* Responsive 2x2 (mobile) -> 4-column (desktop) Grid */}
+        <div className="mb-8 grid grid-cols-2 gap-x-5 gap-y-7 md:mb-12 md:grid-cols-4 md:gap-8">
           
           {/* Column 1: Company */}
           <div>

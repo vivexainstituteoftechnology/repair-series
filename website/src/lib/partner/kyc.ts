@@ -4,6 +4,7 @@ export interface PartnerKycPersonal {
   email: string;
   dob: string;
   gender?: "Male" | "Female" | "Other" | "Prefer not to say" | string;
+  preferredLanguage?: string;
   profileImageUrl: string;
 }
 

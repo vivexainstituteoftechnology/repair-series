@@ -94,6 +94,7 @@ async function sendFcm(
   const channelId = channelFor(type);
   const sound = soundFor(type);
   const invalid: string[] = [];
+  const transientErrors: string[] = [];
   let sent = 0;
   for (const token of tokens) {
     try {
@@ -108,7 +109,7 @@ async function sendFcm(
             sound,
             priority: sound === "booking_alert" ? "max" : "high",
             visibility: "public",
-            defaultSound: false,
+            defaultSound: sound === "default",
           },
         },
         apns: {
@@ -118,13 +119,19 @@ async function sendFcm(
       sent += 1;
     } catch (err) {
       const code = String((err as { code?: string })?.code || "");
+      const message = err instanceof Error ? err.message : String(err);
       if (
         code.includes("registration-token-not-registered") ||
         code.includes("invalid-registration-token")
       ) {
         invalid.push(token);
+      } else {
+        transientErrors.push(code || message);
       }
     }
+  }
+  if (sent === 0 && transientErrors.length > 0 && invalid.length < tokens.length) {
+    throw new Error(`FCM delivery failed: ${transientErrors[0]}`);
   }
   return { sent, invalid };
 }

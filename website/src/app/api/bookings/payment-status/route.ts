@@ -5,7 +5,7 @@ import { assertBookingAccess, requireApiCaller } from "@/lib/server/auth";
 import { bookingPayableAmount } from "@/lib/payments/bookingAmount";
 import { fetchRazorpayCapturedPayment } from "@/lib/payments/razorpay";
 import { applyVerifiedPayment } from "@/lib/payments/applyVerifiedPayment";
-import { finalizeCompletedBooking } from "@/lib/booking/completeBookingPipeline";
+import { finalizeBookingIfWorkCompleted } from "@/lib/booking/completeBookingPipeline";
 
 export const runtime = "nodejs";
 
@@ -60,7 +60,7 @@ export async function GET(req: NextRequest) {
             razorpayPaymentId: remote.paymentId,
             idempotencyKey: `rzp:${remote.paymentId}`,
           });
-          await finalizeCompletedBooking(db, bookingId);
+          await finalizeBookingIfWorkCompleted(db, bookingId);
           payStatus = "PAID";
           paid = true;
         }

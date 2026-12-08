@@ -10,6 +10,7 @@ export type AddressForm = {
   state: string;
   pincode: string;
   fullAddress: string;
+  type?: "Home" | "Office" | "Other";
   lat: number | null;
   lng: number | null;
 };
@@ -59,10 +60,23 @@ export function buildLine1(form: AddressForm): string {
 }
 
 export function buildFullAddress(form: AddressForm): string {
-  if (form.fullAddress.trim()) return form.fullAddress.trim();
+  const prefix = [form.houseNumber.trim(), form.floor.trim()].filter(Boolean).join(", ");
+  const landmarkPart = form.landmark.trim() ? `Near ${form.landmark.trim()}` : "";
+  const baseFull = form.fullAddress.trim();
+  if (baseFull) {
+    const parts: string[] = [];
+    if (prefix && !baseFull.toLowerCase().includes(prefix.toLowerCase())) {
+      parts.push(prefix);
+    }
+    parts.push(baseFull);
+    if (landmarkPart && !baseFull.toLowerCase().includes(form.landmark.trim().toLowerCase())) {
+      parts.push(landmarkPart);
+    }
+    return parts.join(", ");
+  }
   const parts = [
     buildLine1(form),
-    form.landmark.trim() ? `Near ${form.landmark.trim()}` : "",
+    landmarkPart,
     form.city.trim(),
     form.state.trim(),
     form.pincode.trim(),
@@ -73,7 +87,7 @@ export function buildFullAddress(form: AddressForm): string {
 export function addressFormToBookingAddress(form: AddressForm): BookingAddress {
   const line1 = buildLine1(form) || form.fullAddress.trim() || "Address";
   return {
-    type: "Home",
+    type: form.type || "Home",
     line1,
     line2: form.landmark.trim(),
     city: form.city.trim(),

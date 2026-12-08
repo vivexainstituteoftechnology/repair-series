@@ -1,14 +1,52 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Bell, X } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { App as CapApp } from "@capacitor/app";
 import { StatusBar, Style } from "@capacitor/status-bar";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { Keyboard } from "@capacitor/keyboard";
 import { nativeSafeFetch } from "@/lib/capacitor-api";
+import { closeTopOverlay } from "@/lib/navigation/overlay-stack";
+import {
+  initializeNativePushListeners,
+  setPushNavigationHandler,
+  type ForegroundPushDetail,
+} from "@/lib/notifications/push-client";
 
 export function CapacitorProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const [foregroundToast, setForegroundToast] = useState<ForegroundPushDetail | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setPushNavigationHandler((href) => {
+      router.push(href);
+    });
+    return () => {
+      setPushNavigationHandler(null);
+    };
+  }, [router]);
+
+  useEffect(() => {
+    const onForegroundPush = (ev: Event) => {
+      const detail = (ev as CustomEvent<ForegroundPushDetail>).detail;
+      if (!detail) return;
+      setForegroundToast(detail);
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = window.setTimeout(() => {
+        setForegroundToast(null);
+      }, 6500);
+    };
+    window.addEventListener("rs-push-foreground", onForegroundPush);
+    return () => {
+      window.removeEventListener("rs-push-foreground", onForegroundPush);
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
   useEffect(() => {
     // 1. Intercept relative /api/* fetch calls on mobile and route cleanly via CapacitorHttp on native
     let origFetch: typeof fetch | null = null;
@@ -39,14 +77,14 @@ export function CapacitorProvider({ children }: { children: React.ReactNode }) {
 
       SplashScreen.hide({ fadeOutDuration: 250 }).catch(() => {});
 
+      void initializeNativePushListeners();
+
       CapApp.addListener("backButton", ({ canGoBack }) => {
-        if (
-          canGoBack &&
-          window.location.pathname !== "/" &&
-          window.location.pathname !== "" &&
-          window.location.pathname !== "/auth/" &&
-          window.location.pathname !== "/auth"
-        ) {
+        if (closeTopOverlay()) {
+          return;
+        }
+        const path = (window.location.pathname || "/").replace(/\/+$/, "") || "/";
+        if (canGoBack && path !== "/" && path !== "/auth") {
           window.history.back();
         } else {
           CapApp.exitApp();
@@ -68,5 +106,48 @@ export function CapacitorProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  return <>{children}</>;
+  return (
+    <>
+      {foregroundToast ? (
+        <div
+          className="fixed inset-x-3 top-3 z-[90] mx-auto max-w-md rounded-2xl border border-orange-200 bg-white/95 p-3.5 shadow-xl backdrop-blur-md"
+          style={{ marginTop: "env(safe-area-inset-top, 0px)" }}
+        >
+          <div className="flex items-start gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C86A37]">
+              <Bell className="size-4" />
+            </div>
+            <button
+              type="button"
+              className="min-w-0 flex-1 text-left"
+              onClick={() => {
+                const href = foregroundToast.href;
+                setForegroundToast(null);
+                router.push(href);
+              }}
+            >
+              <div className="truncate text-sm font-bold text-[#0a0f1c]">
+                {foregroundToast.title}
+              </div>
+              <div className="mt-0.5 line-clamp-2 text-xs text-[#64748b]">
+                {foregroundToast.body}
+              </div>
+              <div className="mt-1 text-[11px] font-bold text-[#C86A37]">
+                Tap to open booking &rarr;
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setForegroundToast(null)}
+              className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              aria-label="Dismiss notification"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {children}
+    </>
+  );
 }

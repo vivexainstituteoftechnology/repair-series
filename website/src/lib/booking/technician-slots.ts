@@ -152,3 +152,35 @@ export function getSlotDescriptorsForBookingWindow(
   }
   return out;
 }
+
+/**
+ * Returns all 1-based hourly slot indices (1–10) that intersect a [startMin, endMin) window
+ * in minutes from midnight (e.g., 9:30–11:00 = [570, 660) → [2, 3]; 8:00–8:30 = [480, 510) → [1]).
+ */
+export function getSlotIndicesForTimeWindow(
+  startMin: number,
+  endMin: number,
+): number[] {
+  if (!Number.isFinite(startMin) || !Number.isFinite(endMin) || endMin <= startMin) {
+    return [];
+  }
+  const indices: number[] = [];
+  for (let idx = 1; idx <= BOOKING_SLOT_COUNT; idx++) {
+    const hourStart = BOOKING_SLOT_START_HOUR_BY_INDEX[idx]! * 60;
+    const hourEnd = hourStart + 60;
+    if (hourStart < endMin && startMin < hourEnd) {
+      indices.push(idx);
+    }
+  }
+  return indices;
+}
+
+export function getSlotDescriptorsForMinutesWindow(
+  dateKey: string,
+  startMin: number,
+  endMin: number,
+): SlotDescriptor[] {
+  return getSlotIndicesForTimeWindow(startMin, endMin).map((idx) =>
+    descriptorForSlot(dateKey, idx),
+  );
+}

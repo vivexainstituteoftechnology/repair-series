@@ -20,6 +20,7 @@ type AddToCartButtonProps = {
   size?: "sm" | "md";
   variant?: "default" | "urbanFloating";
   showViewOptionsOnly?: boolean;
+  onAction?: (info: { variationId?: string; lineId: string }) => void;
 };
 
 export function AddToCartButton({
@@ -29,6 +30,7 @@ export function AddToCartButton({
   size = "md",
   variant = "default",
   showViewOptionsOnly = false,
+  onAction,
 }: AddToCartButtonProps) {
   const router = useRouter();
   const { items, addItem, updateQuantity } = useCart();
@@ -85,9 +87,12 @@ export function AddToCartButton({
           title: v.title,
           price: v.price,
           imageUrl: v.imageUrl || v.image || undefined,
+          duration: v.duration ?? undefined,
         });
+        onAction?.({ variationId: v.id, lineId: buildLineId(service.id, v.id) });
       } else {
         addItem(service, 1);
+        onAction?.({ lineId: buildLineId(service.id) });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not add to cart");
@@ -101,6 +106,7 @@ export function AddToCartButton({
     if (!activeLineId) return;
     try {
       updateQuantity(activeLineId, quantity - 1);
+      onAction?.({ variationId: variationId || undefined, lineId: activeLineId });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update cart");
     }
@@ -113,6 +119,7 @@ export function AddToCartButton({
     if (!activeLineId) return;
     try {
       updateQuantity(activeLineId, quantity + 1);
+      onAction?.({ variationId: variationId || undefined, lineId: activeLineId });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update cart");
     }

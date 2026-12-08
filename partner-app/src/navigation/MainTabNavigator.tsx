@@ -1,26 +1,28 @@
 import React, { useEffect } from "react";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { DashboardScreen } from "../screens/dashboard/DashboardScreen";
 import { JobsScreen } from "../screens/jobs/JobsScreen";
 import { EarningsScreen } from "../screens/earnings/EarningsScreen";
-import { AlertsScreen } from "../screens/alerts/AlertsScreen";
+import { TargetScreen } from "../screens/target/TargetScreen";
 import { ProfileScreen } from "../screens/profile/ProfileScreen";
 import { COLORS } from "../config/theme";
 import { useBookings } from "../context/BookingContext";
 import { useAuth } from "../context/AuthContext";
+import { useLanguage } from "../context/LanguageContext";
 import { IncomingJobAlertModal } from "../components/dashboard/IncomingJobAlertModal";
 import {
   registerForPushNotificationsAsync,
   setupNotificationListeners,
 } from "../services/notificationService";
-import { navigateFromNotification } from "./RootNavigator";
+import { navigateFromNotification } from "./navigationRef";
 
 const Tab = createBottomTabNavigator();
 
 export const MainTabNavigator = () => {
   const { partnerDoc } = useAuth();
+  const { t } = useLanguage();
   const {
     incomingRequests,
     incomingAlertBooking,
@@ -52,6 +54,7 @@ export const MainTabNavigator = () => {
   return (
     <View style={{ flex: 1 }}>
       <Tab.Navigator
+        key="partner-main-tabs-v3"
         screenOptions={({ route }) => ({
           headerShown: false,
           tabBarActiveTintColor: COLORS.primary,
@@ -70,6 +73,15 @@ export const MainTabNavigator = () => {
             fontWeight: "600",
           },
           tabBarIcon: ({ focused, color, size }) => {
+            if (route.name === "Target") {
+              return (
+                <MaterialCommunityIcons
+                  name={focused ? "target" : "bullseye"}
+                  size={size}
+                  color={color}
+                />
+              );
+            }
             let iconName: keyof typeof Ionicons.glyphMap = "home";
             if (route.name === "Dashboard") {
               iconName = focused ? "home" : "home-outline";
@@ -77,8 +89,6 @@ export const MainTabNavigator = () => {
               iconName = focused ? "briefcase" : "briefcase-outline";
             } else if (route.name === "Earnings") {
               iconName = focused ? "wallet" : "wallet-outline";
-            } else if (route.name === "Alerts") {
-              iconName = focused ? "notifications" : "notifications-outline";
             } else if (route.name === "Profile") {
               iconName = focused ? "person" : "person-outline";
             }
@@ -89,13 +99,13 @@ export const MainTabNavigator = () => {
         <Tab.Screen
           name="Dashboard"
           component={DashboardScreen}
-          options={{ tabBarLabel: "Home" }}
+          options={{ tabBarLabel: t("tabs.home") }}
         />
         <Tab.Screen
           name="Jobs"
           component={JobsScreen}
           options={{
-            tabBarLabel: "Jobs",
+            tabBarLabel: t("tabs.jobs"),
             tabBarBadge: urgentCount > 0 ? urgentCount : undefined,
             tabBarBadgeStyle: { backgroundColor: COLORS.danger, fontSize: 10 },
           }}
@@ -103,21 +113,17 @@ export const MainTabNavigator = () => {
         <Tab.Screen
           name="Earnings"
           component={EarningsScreen}
-          options={{ tabBarLabel: "Earnings" }}
+          options={{ tabBarLabel: t("tabs.earnings") }}
         />
         <Tab.Screen
-          name="Alerts"
-          component={AlertsScreen}
-          options={{
-            tabBarLabel: "Alerts",
-            tabBarBadge: urgentCount > 0 ? urgentCount : undefined,
-            tabBarBadgeStyle: { backgroundColor: COLORS.warning, fontSize: 10 },
-          }}
+          name="Target"
+          component={TargetScreen}
+          options={{ tabBarLabel: t("tabs.target") }}
         />
         <Tab.Screen
           name="Profile"
           component={ProfileScreen}
-          options={{ tabBarLabel: "Profile" }}
+          options={{ tabBarLabel: t("tabs.profile") }}
         />
       </Tab.Navigator>
 

@@ -87,10 +87,13 @@ describe("phone auth errors", () => {
   });
 
   it("produces clean user-facing error in toPhoneAuthUserError without dumping raw debug into message", () => {
-    const err = toPhoneAuthUserError({ code: "auth/invalid-verification-code" });
+    const err = toPhoneAuthUserError({ code: "auth/invalid-verification-code" }) as Error & {
+      code?: string;
+      debug?: string;
+    };
     assert.equal(err.message, "Invalid OTP. Please check the code and try again.");
-    assert.equal((err as any).code, "auth/invalid-verification-code");
-    assert.match((err as any).debug, /Firebase debug/);
+    assert.equal(err.code, "auth/invalid-verification-code");
+    assert.match(String(err.debug || ""), /Firebase debug/);
   });
 
   it("cleans and isolates 6-digit OTP codes from SMS autofill formats", () => {

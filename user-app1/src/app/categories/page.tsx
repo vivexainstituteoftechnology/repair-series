@@ -13,8 +13,7 @@ export default function CategoriesPage() {
       <div className="space-y-2">
         <h1 className="text-3xl font-semibold tracking-tight">Categories</h1>
         <p className="text-muted-foreground">
-          Live categories are loaded from your existing Firestore `categories`
-          collection (no duplicate DB).
+          Explore verified doorstep repair and maintenance services by category.
         </p>
       </div>
       <div className="mt-6">

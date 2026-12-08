@@ -14,9 +14,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { doc, onSnapshot } from "firebase/firestore";
 import { Ionicons } from "@expo/vector-icons";
 import { db } from "../../services/firebase";
-import { useAuth } from "../../context/AuthContext";
 import { useBookings } from "../../context/BookingContext";
 import { useWallet } from "../../context/WalletContext";
+import { useAuth } from "../../context/AuthContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { Header } from "../../components/common/Header";
 import { Button } from "../../components/common/Button";
@@ -28,12 +29,21 @@ import { PauseJobModal } from "../../components/booking/PauseJobModal";
 import { ResumeJobModal } from "../../components/booking/ResumeJobModal";
 import { CompleteJobPhotosModal } from "../../components/booking/CompleteJobPhotosModal";
 import { PaymentCollectionModal } from "../../components/booking/PaymentCollectionModal";
-import { openMapsNavigation } from "../../services/locationService";
+import {
+  openMapsNavigation,
+  verifyPartnerWithinBookingRadius,
+} from "../../services/locationService";
+import { formatDistanceHuman } from "../../i18n";
 import { BookingDoc } from "../../types/booking";
+import {
+  extractBookingImage,
+  fetchMissingBookingImages,
+  formatBookingDateTime,
+  resolveBookingServicePresentation,
+} from "../../utils/bookingDisplay";
 
 export const JobDetailScreen = ({ route, navigation }: any) => {
   const { bookingId } = route.params || {};
-  const { partnerDoc } = useAuth();
   const {
     bookings,
     acceptBooking,
@@ -43,15 +53,27 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
     startJobWithOtp,
     collectCashPayment,
   } = useBookings();
+  const { partnerDoc } = useAuth();
+  const { t } = useLanguage();
   const { refreshWallet } = useWallet();
 
   const fromContext = bookings.find((b) => b.id === bookingId);
   const [directDoc, setDirectDoc] = useState<BookingDoc | null>(null);
   const [loadingFallback, setLoadingFallback] = useState(!fromContext && Boolean(bookingId));
+  const [fetchedImages, setFetchedImages] = useState<{
+    variationImage: string | null;
+    serviceImage: string | null;
+  }>({ variationImage: null, serviceImage: null });
 
-  // Modal visibility states
+  // Modal & GPS restriction states
   const [otpModalVisible, setOtpModalVisible] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
+  const [checkingGps, setCheckingGps] = useState(false);
+  const [gpsStatusBanner, setGpsStatusBanner] = useState<{
+    type: "error" | "ok";
+    text: string;
+    distanceMeters?: number;
+  } | null>(null);
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [otpError, setOtpError] = useState<string | null>(null);
 
@@ -82,6 +104,25 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
   }, [fromContext, bookingId]);
 
   const booking = fromContext || directDoc;
+
+  // Hydrate variation or service thumbnail when not already embedded on booking doc
+  useEffect(() => {
+    if (!booking) return;
+    if (extractBookingImage(booking) && (!booking.variationId || booking.variationImage)) return;
+    let cancelled = false;
+    void fetchMissingBookingImages(booking).then((res) => {
+      if (!cancelled) setFetchedImages(res);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    booking?.id,
+    booking?.serviceId,
+    booking?.variationId,
+    booking?.serviceImage,
+    booking?.variationImage,
+  ]);
 
   if (loadingFallback) {
     return (
@@ -155,7 +196,10 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
   const customerPayable =
     Number(booking.payment?.amount) ||
     Number(booking.quotedFinalAmount ?? booking.customerTotal ?? booking.amount ?? 0) ||
-    Math.max(0, serviceCharge + addedServicesAmount + sparePartsAmount + convenienceFee - discountAmount);
+    Math.max(
+      0,
+      serviceCharge + addedServicesAmount + sparePartsAmount + convenienceFee - discountAmount,
+    );
 
   const partnerEarning =
     Number(
@@ -173,15 +217,24 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
     booking.customerAddress ||
     "Address not provided";
 
+  const servicePresentation = resolveBookingServicePresentation(
+    booking,
+    fetchedImages.variationImage,
+    fetchedImages.serviceImage,
+  );
+  const scheduleMeta = formatBookingDateTime(booking);
+
   const handleCallCustomer = () => {
+    if (isCompleted) return;
     if (booking.customerPhone) {
       void Linking.openURL(`tel:${booking.customerPhone.replace(/\s+/g, "")}`);
     } else {
-      Alert.alert("Unavailable", "Customer phone number is not available.");
+      Alert.alert(t("common.unavailable"), t("jobDetail.phoneUnavailable"));
     }
   };
 
   const handleOpenChat = () => {
+    if (isCompleted) return;
     navigation.navigate("PartnerChat", {
       bookingId: booking.id,
       customerName: booking.customerName,
@@ -195,28 +248,105 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
   };
 
   const handleTriggerStartOtp = async () => {
+    if (checkingGps || sendingOtp) return;
     setOtpError(null);
-    setSendingOtp(true);
-    setOtpModalVisible(true);
-    const res = await sendStartOtp(booking.id);
-    setSendingOtp(false);
-    if (!res.ok && res.error) {
-      setOtpError(res.error);
+    setCheckingGps(true);
+    setGpsStatusBanner(null);
+
+    const gpsCheck = await verifyPartnerWithinBookingRadius({
+      targetLat: destLat != null ? Number(destLat) : null,
+      targetLng: destLng != null ? Number(destLng) : null,
+      partnerId: partnerDoc?.id,
+    });
+    setCheckingGps(false);
+
+    if (!gpsCheck.ok) {
+      if (gpsCheck.reason === "OUT_OF_RANGE") {
+        const distanceLabel = formatDistanceHuman(gpsCheck.distanceMeters || 0);
+        const msg = t("jobDetail.gpsTooFarBody", { distance: distanceLabel });
+        setGpsStatusBanner({
+          type: "error",
+          text: msg,
+          distanceMeters: gpsCheck.distanceMeters,
+        });
+        Alert.alert(t("jobDetail.gpsTooFarTitle"), msg, [
+          {
+            text: t("common.navigate"),
+            onPress: () => openMapsNavigation(fullAddress, destLat, destLng).catch(() => {}),
+          },
+          { text: t("common.ok") },
+        ]);
+        return;
+      }
+
+      if (gpsCheck.reason === "TARGET_COORDS_MISSING") {
+        const msg = t("jobDetail.gpsCoordsMissing");
+        setGpsStatusBanner({ type: "error", text: msg });
+        Alert.alert(t("jobDetail.gpsRequiredTitle"), msg);
+        return;
+      }
+
+      const msg = t("jobDetail.gpsRequiredBody");
+      setGpsStatusBanner({ type: "error", text: msg });
+      Alert.alert(t("jobDetail.gpsRequiredTitle"), msg, [
+        { text: t("common.openSettings"), onPress: () => void Linking.openSettings() },
+        { text: t("common.cancel"), style: "cancel" },
+      ]);
+      return;
     }
+
+    setGpsStatusBanner({
+      type: "ok",
+      text: t("jobDetail.withinRadiusOk", { distance: gpsCheck.distanceMeters }),
+      distanceMeters: gpsCheck.distanceMeters,
+    });
+
+    setSendingOtp(true);
+    const res = await sendStartOtp(booking.id, gpsCheck.coords);
+    setSendingOtp(false);
+
+    if (!res.ok) {
+      const errText = res.error || t("common.error");
+      setGpsStatusBanner({ type: "error", text: errText });
+      Alert.alert(t("jobDetail.gpsTooFarTitle"), errText);
+      return;
+    }
+
+    setOtpModalVisible(true);
   };
 
   const handleVerifyStartOtp = async (code: string) => {
     if (verifyingOtp) return;
     setVerifyingOtp(true);
     setOtpError(null);
-    const res = await startJobWithOtp(booking.id, code);
+
+    // Re-verify live GPS right before consuming start OTP
+    const gpsCheck = await verifyPartnerWithinBookingRadius({
+      targetLat: destLat != null ? Number(destLat) : null,
+      targetLng: destLng != null ? Number(destLng) : null,
+      partnerId: partnerDoc?.id,
+    });
+    if (!gpsCheck.ok) {
+      setVerifyingOtp(false);
+      setOtpModalVisible(false);
+      const errMsg =
+        gpsCheck.reason === "OUT_OF_RANGE"
+          ? t("jobDetail.gpsTooFarBody", {
+              distance: formatDistanceHuman(gpsCheck.distanceMeters || 0),
+            })
+          : t("jobDetail.gpsRequiredBody");
+      setGpsStatusBanner({ type: "error", text: errMsg });
+      Alert.alert(t("jobDetail.gpsTooFarTitle"), errMsg);
+      return;
+    }
+
+    const res = await startJobWithOtp(booking.id, code, gpsCheck.coords);
     setVerifyingOtp(false);
     if (!res.ok) {
       setOtpError(res.error || "Invalid OTP. Please ask the customer and retry.");
       return;
     }
     setOtpModalVisible(false);
-    // Automatically prompt Scope / Spare Parts inspection right after verified start OTP
     setServicesModalVisible(true);
   };
 
@@ -239,15 +369,27 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
   return (
     <SafeAreaView style={styles.container} edges={["bottom"]}>
       <Header
-        title={`Booking #${booking.bookingCode || booking.id.slice(0, 8).toUpperCase()}`}
-        subtitle={booking.categoryName || booking.serviceName}
+        title={t("jobDetail.title", {
+          code: booking.bookingCode || booking.id.slice(0, 8).toUpperCase(),
+        })}
+        subtitle={booking.categoryName || servicePresentation.baseServiceName}
         showBack
         onBack={() => navigation.goBack()}
+        rightAction={
+          <TouchableOpacity
+            onPress={handleOpenSupport}
+            style={styles.headerHelpBtn}
+            accessibilityLabel={t("common.help")}
+          >
+            <Ionicons name="help-circle-outline" size={18} color={COLORS.text} />
+            <Text style={styles.headerHelpText}>{t("common.help")}</Text>
+          </TouchableOpacity>
+        }
       />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Status & Estimated Earning Hero */}
-        <View style={styles.heroCard}>
+        {/* 1. SERVICE SECTION */}
+        <View style={styles.card}>
           <View style={styles.heroTopRow}>
             <StatusBadge
               status={booking.status}
@@ -265,22 +407,59 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
             ) : null}
           </View>
 
-          <Text style={styles.serviceHeroTitle}>{booking.serviceName}</Text>
+          <View style={styles.serviceHeaderRow}>
+            {servicePresentation.imageUrl ? (
+              <Image
+                source={{ uri: servicePresentation.imageUrl }}
+                style={styles.serviceThumb}
+                resizeMode="cover"
+              />
+            ) : (
+              <View style={styles.serviceThumbPlaceholder}>
+                <Ionicons name="construct" size={28} color={COLORS.primary} />
+              </View>
+            )}
 
-          <View style={styles.heroNumbers}>
-            <View style={styles.heroNumCol}>
-              <Text style={styles.heroNumLabel}>Customer Payable</Text>
-              <Text style={styles.heroNumVal}>₹{customerPayable}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.sectionHeaderLabel}>{t("jobDetail.serviceLabel")}</Text>
+              <Text style={styles.serviceTitle}>{servicePresentation.displayTitle}</Text>
+              {servicePresentation.variationName ? (
+                <View style={styles.variationTag}>
+                  <Ionicons name="layers-outline" size={11} color={COLORS.primaryDark} />
+                  <Text style={styles.variationTagText} numberOfLines={1}>
+                    {t("jobDetail.variant", { name: servicePresentation.variationName })}
+                  </Text>
+                </View>
+              ) : null}
             </View>
-            <View style={styles.heroNumDivider} />
-            <View style={styles.heroNumCol}>
-              <Text style={styles.heroNumLabel}>
-                {isCompleted ? "Settled Earning" : "Est. Partner Earning"}
-              </Text>
-              <Text style={[styles.heroNumVal, { color: COLORS.primaryDark }]}>
-                ₹{partnerEarning}
-              </Text>
+          </View>
+
+          {/* Booking Amount | You Will Get (only after completion) */}
+          <View style={styles.amountStrip}>
+            <View style={styles.amountCol}>
+              <Text style={styles.amountColLabel}>{t("jobDetail.bookingAmount")}</Text>
+              <Text style={styles.amountColVal}>₹{customerPayable}</Text>
             </View>
+            {isCompleted ? (
+              <>
+                <View style={styles.amountDivider} />
+                <View style={styles.amountCol}>
+                  <Text style={styles.amountColLabel}>{t("jobDetail.youWillGet")}</Text>
+                  <Text style={[styles.amountColVal, { color: COLORS.successDark }]}>
+                    ₹{partnerEarning}
+                  </Text>
+                </View>
+              </>
+            ) : null}
+          </View>
+
+          {/* Booking Time & Date */}
+          <View style={styles.dateTimeStrip}>
+            <Ionicons name="time-outline" size={16} color={COLORS.primaryDark} />
+            <Text style={styles.dateTimeLabel}>{t("jobDetail.dateTime")}</Text>
+            <Text style={styles.dateTimeVal} numberOfLines={1}>
+              {scheduleMeta.combined}
+            </Text>
           </View>
         </View>
 
@@ -374,75 +553,90 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
           </View>
         ) : null}
 
-        {/* Customer Contact & Navigation Card */}
+        {/* 2. CUSTOMER SECTION */}
         <View style={styles.card}>
-          <View style={styles.cardHeaderRow}>
+          <Text style={styles.sectionHeaderLabel}>{t("jobDetail.customerDetails")}</Text>
+          <View style={styles.customerTopRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.sectionHeaderLabel}>CUSTOMER</Text>
-              <Text style={styles.customerName}>{booking.customerName || "Repair Series Customer"}</Text>
-              {booking.customerPhone ? (
+              <Text style={styles.customerName}>
+                {booking.customerName || t("common.customer")}
+              </Text>
+              {!isCompleted && booking.customerPhone ? (
                 <Text style={styles.customerPhone}>{booking.customerPhone}</Text>
               ) : null}
             </View>
-            <View style={styles.quickContactRow}>
-              <TouchableOpacity
-                onPress={handleCallCustomer}
-                style={[styles.contactCircle, { backgroundColor: COLORS.successLight }]}
-              >
-                <Ionicons name="call" size={18} color={COLORS.successDark} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleOpenChat}
-                style={[styles.contactCircle, { backgroundColor: COLORS.primaryLight }]}
-              >
-                <Ionicons name="chatbubbles" size={18} color={COLORS.primaryDark} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleOpenSupport}
-                style={[styles.contactCircle, { backgroundColor: COLORS.backgroundSecondary }]}
-              >
-                <Ionicons name="help-buoy-outline" size={18} color={COLORS.text} />
-              </TouchableOpacity>
-            </View>
+
+            {!isCompleted ? (
+              <View style={styles.actionPillGroup}>
+                <TouchableOpacity
+                  onPress={handleCallCustomer}
+                  style={[styles.customerActionBtn, { backgroundColor: COLORS.successLight }]}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name="call" size={16} color={COLORS.successDark} />
+                  <Text style={[styles.customerActionText, { color: COLORS.successDark }]}>
+                    {t("common.call")}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleOpenChat}
+                  style={[styles.customerActionBtn, { backgroundColor: COLORS.primaryLight }]}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name="chatbubbles" size={16} color={COLORS.primaryDark} />
+                  <Text style={[styles.customerActionText, { color: COLORS.primaryDark }]}>
+                    {t("common.chat")}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
           </View>
 
           <View style={styles.divider} />
 
-          <View style={styles.addressRow}>
+          <View style={styles.addressContainerRow}>
             <Ionicons name="location" size={18} color={COLORS.primary} style={{ marginTop: 2 }} />
             <Text style={styles.addressText}>{fullAddress}</Text>
+            {!isCompleted ? (
+              <TouchableOpacity
+                onPress={() => openMapsNavigation(fullAddress, destLat, destLng)}
+                style={styles.navigateBtn}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="navigate" size={14} color="#FFFFFF" />
+                <Text style={styles.navigateBtnText}>{t("common.navigate")}</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
-          <View style={styles.scheduleRow}>
-            <Ionicons name="calendar-outline" size={16} color={COLORS.textSecondary} />
-            <Text style={styles.scheduleText}>
-              {booking.scheduledDate || "Today"} · {booking.scheduledTime || "Immediate Slot"}
-            </Text>
-            <TouchableOpacity
-              onPress={() => openMapsNavigation(fullAddress, destLat, destLng)}
-              style={styles.mapsPill}
-            >
-              <Ionicons name="navigate" size={13} color="#FFFFFF" />
-              <Text style={styles.mapsPillText}>Navigate</Text>
-            </TouchableOpacity>
-          </View>
+
+          {isCompleted ? (
+            <View style={styles.privacyNoticeRow}>
+              <Ionicons name="lock-closed-outline" size={13} color={COLORS.textSecondary} />
+              <Text style={styles.privacyNoticeText}>
+                {t("jobDetail.privacyHidden")}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
-        {/* Itemized Bill & Approved Spare Parts Card */}
+        {/* 3. BILLING SECTION */}
         <View style={styles.card}>
-          <Text style={styles.sectionHeaderLabel}>SERVICE &amp; BILLING SUMMARY</Text>
+          <Text style={styles.sectionHeaderLabel}>{t("jobDetail.billingSummary")}</Text>
           <View style={styles.billRow}>
-            <Text style={styles.billKey}>Original Booking Price</Text>
+            <Text style={styles.billKey}>{t("jobDetail.originalPrice")}</Text>
             <Text style={styles.billVal}>₹{originalAmount}</Text>
           </View>
           {serviceCharge !== originalAmount ? (
             <View style={styles.billRow}>
-              <Text style={styles.billKey}>Updated Main Service</Text>
+              <Text style={styles.billKey}>{t("jobDetail.updatedMainService")}</Text>
               <Text style={styles.billVal}>₹{serviceCharge}</Text>
             </View>
           ) : null}
           {Array.isArray(booking.spareParts) && booking.spareParts.length > 0 ? (
             <View style={styles.subListBox}>
-              <Text style={styles.subListTitle}>Approved Spare Parts</Text>
+              <Text style={styles.subListTitle}>
+                {t("jobDetail.spareParts", { count: booking.spareParts.length })}
+              </Text>
               {booking.spareParts.map((sp, i) => (
                 <View key={i} style={styles.billRow}>
                   <Text style={styles.billKey}>
@@ -466,21 +660,33 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
               <Text style={styles.billVal}>₹{addedServicesAmount}</Text>
             </View>
           ) : null}
+          {convenienceFee > 0 ? (
+            <View style={styles.billRow}>
+              <Text style={styles.billKey}>Convenience &amp; Platform Fee</Text>
+              <Text style={styles.billVal}>₹{convenienceFee}</Text>
+            </View>
+          ) : null}
           {discountAmount > 0 ? (
             <View style={styles.billRow}>
               <Text style={[styles.billKey, { color: COLORS.successDark }]}>Discount</Text>
-              <Text style={[styles.billVal, { color: COLORS.successDark }]}>-₹{discountAmount}</Text>
+              <Text style={[styles.billVal, { color: COLORS.successDark }]}>
+                -₹{discountAmount}
+              </Text>
             </View>
           ) : null}
+
           <View style={styles.divider} />
+
           <View style={styles.billRow}>
-            <Text style={styles.totalKey}>Total Customer Bill</Text>
+            <Text style={styles.totalKey}>{t("jobDetail.totalCustomerBill")}</Text>
             <Text style={styles.totalVal}>₹{customerPayable}</Text>
           </View>
-          <View style={styles.billRow}>
-            <Text style={styles.billKey}>Partner Net Earning ({partnerDoc?.name?.split(" ")[0] || "You"})</Text>
-            <Text style={[styles.billVal, { color: COLORS.successDark }]}>₹{partnerEarning}</Text>
-          </View>
+          {isCompleted ? (
+            <View style={styles.earningSummaryRow}>
+              <Text style={styles.earningKey}>{t("jobDetail.yourEarning")}</Text>
+              <Text style={styles.earningVal}>₹{partnerEarning}</Text>
+            </View>
+          ) : null}
         </View>
 
         {/* Completion Photos & Invoice Confirmation */}
@@ -509,7 +715,7 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
               <Text style={styles.completedSub}>
                 {booking.invoiceNumber
                   ? `Invoice ${booking.invoiceNumber} generated & shared with customer.`
-                  : "Economics frozen and recorded in your Partner Wallet."}
+                  : "Economics frozen and recorded in your Earnings history."}
               </Text>
             </View>
           </View>
@@ -518,10 +724,10 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
         {/* Operational Actions When Started */}
         {isStarted ? (
           <View style={styles.opsCard}>
-            <Text style={styles.sectionHeaderLabel}>ON-SITE JOB TOOLS</Text>
+            <Text style={styles.sectionHeaderLabel}>{t("jobDetail.onSiteTools")}</Text>
             <View style={styles.opsButtonsRow}>
               <Button
-                title="Services & Spare Parts"
+                title={t("jobDetail.servicesAndSpareParts")}
                 variant="outline"
                 size="md"
                 onPress={() => setServicesModalVisible(true)}
@@ -529,7 +735,7 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
                 style={{ flex: 1.3 }}
               />
               <Button
-                title="Pause Job"
+                title={t("jobDetail.pauseJob")}
                 variant="outline"
                 size="md"
                 onPress={() => setPauseModalVisible(true)}
@@ -547,7 +753,7 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
           {isOffered ? (
             <View style={{ flexDirection: "row", gap: SPACING.sm }}>
               <Button
-                title="Decline"
+                title={t("jobDetail.decline")}
                 variant="outline"
                 size="lg"
                 disabled={actionBusy}
@@ -560,7 +766,7 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
                 style={{ flex: 1 }}
               />
               <Button
-                title="Accept Job"
+                title={t("jobDetail.acceptJob")}
                 variant="primary"
                 size="lg"
                 loading={actionBusy}
@@ -574,10 +780,49 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
             </View>
           ) : isReadyToStart ? (
             <View style={{ gap: SPACING.sm }}>
+              {gpsStatusBanner ? (
+                <View
+                  style={[
+                    styles.gpsAlertBanner,
+                    gpsStatusBanner.type === "error"
+                      ? styles.gpsAlertError
+                      : styles.gpsAlertOk,
+                  ]}
+                >
+                  <Ionicons
+                    name={gpsStatusBanner.type === "error" ? "location-outline" : "checkmark-circle"}
+                    size={16}
+                    color={
+                      gpsStatusBanner.type === "error" ? COLORS.dangerDark : COLORS.successDark
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.gpsAlertText,
+                      {
+                        color:
+                          gpsStatusBanner.type === "error"
+                            ? COLORS.dangerDark
+                            : COLORS.successDark,
+                      },
+                    ]}
+                  >
+                    {gpsStatusBanner.text}
+                  </Text>
+                  {gpsStatusBanner.type === "error" && gpsStatusBanner.distanceMeters != null ? (
+                    <TouchableOpacity
+                      onPress={() => openMapsNavigation(fullAddress, destLat, destLng)}
+                      style={styles.gpsNavMiniBtn}
+                    >
+                      <Text style={styles.gpsNavMiniText}>{t("common.navigate")}</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+              ) : null}
               <View style={{ flexDirection: "row", gap: SPACING.sm }}>
                 {lc !== "PARTNER_ON_THE_WAY" && lc !== "PARTNER_ARRIVED" ? (
                   <Button
-                    title="Mark On The Way"
+                    title={t("jobDetail.markOnTheWay")}
                     variant="outline"
                     size="sm"
                     loading={actionBusy}
@@ -587,7 +832,7 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
                 ) : null}
                 {lc !== "PARTNER_ARRIVED" ? (
                   <Button
-                    title="Reached Doorstep"
+                    title={t("jobDetail.reachedDoorstep")}
                     variant="outline"
                     size="sm"
                     loading={actionBusy}
@@ -597,24 +842,24 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
                 ) : null}
               </View>
               <SlideToAction
-                title="Slide to Start Job"
-                subtitle="Sends 4-digit OTP to customer"
-                loading={sendingOtp}
+                title={checkingGps ? t("jobDetail.checkingLocation") : t("jobDetail.slideStartJob")}
+                subtitle={t("jobDetail.slideStartSub")}
+                loading={checkingGps || sendingOtp}
                 onComplete={handleTriggerStartOtp}
                 iconName="play"
               />
             </View>
           ) : isStarted ? (
             <SlideToAction
-              title="Slide to Complete Job"
-              subtitle="Upload completion photos & collect payment"
+              title={t("jobDetail.slideCompleteJob")}
+              subtitle={t("jobDetail.slideCompleteSub")}
               onComplete={() => setPhotosModalVisible(true)}
               trackColor={COLORS.successDark}
               iconName="checkmark"
             />
           ) : isAwaitingPayment ? (
             <Button
-              title={`Collect Payment (₹${customerPayable})`}
+              title={t("jobDetail.collectPayment", { amount: customerPayable })}
               variant="primary"
               size="lg"
               onPress={() => setPaymentModalVisible(true)}
@@ -629,10 +874,28 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
         visible={otpModalVisible}
         onClose={() => setOtpModalVisible(false)}
         onSubmit={handleVerifyStartOtp}
-        onResendOtp={() => sendStartOtp(booking.id)}
+        onResendOtp={async () => {
+          const check = await verifyPartnerWithinBookingRadius({
+            targetLat: destLat != null ? Number(destLat) : null,
+            targetLng: destLng != null ? Number(destLng) : null,
+            partnerId: partnerDoc?.id,
+          });
+          if (!check.ok) {
+            return {
+              ok: false,
+              error:
+                check.reason === "OUT_OF_RANGE"
+                  ? t("jobDetail.gpsTooFarBody", {
+                      distance: formatDistanceHuman(check.distanceMeters || 0),
+                    })
+                  : t("jobDetail.gpsRequiredBody"),
+            };
+          }
+          return sendStartOtp(booking.id, check.coords);
+        }}
         sendingOtp={sendingOtp}
         loading={verifyingOtp}
-        serviceTitle={booking.serviceName}
+        serviceTitle={servicePresentation.displayTitle}
         errorMessage={otpError}
       />
 
@@ -686,7 +949,21 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: SPACING.xl },
   emptyTitle: { ...TYPOGRAPHY.bodyBold, color: COLORS.textSecondary, marginTop: SPACING.sm },
   scrollContent: { padding: SPACING.md, paddingBottom: 150, gap: SPACING.md },
-  heroCard: {
+  headerHelpBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.backgroundSecondary,
+  },
+  headerHelpText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.text,
+  },
+  card: {
     backgroundColor: COLORS.card,
     borderRadius: RADIUS.xl,
     padding: SPACING.md,
@@ -697,7 +974,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: SPACING.xs,
+    marginBottom: SPACING.sm,
   },
   paidChip: {
     flexDirection: "row",
@@ -709,19 +986,95 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.full,
   },
   paidChipText: { fontSize: 10, fontWeight: "800", color: COLORS.successDark },
-  serviceHeroTitle: { ...TYPOGRAPHY.h2, fontSize: 18, color: COLORS.text, marginTop: 4 },
-  heroNumbers: {
+  serviceHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
+    gap: SPACING.md,
+  },
+  serviceThumb: {
+    width: 72,
+    height: 72,
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.backgroundSecondary,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+  },
+  serviceThumbPlaceholder: {
+    width: 72,
+    height: 72,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  serviceTitle: {
+    ...TYPOGRAPHY.h3,
+    fontSize: 17,
+    color: COLORS.text,
+    lineHeight: 22,
+  },
+  variationTag: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    alignSelf: "flex-start",
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADIUS.full,
+    marginTop: 5,
+  },
+  variationTagText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: COLORS.primaryDark,
+  },
+  amountStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: COLORS.backgroundSecondary,
     borderRadius: RADIUS.lg,
     padding: SPACING.md,
     marginTop: SPACING.md,
   },
-  heroNumCol: { flex: 1, alignItems: "center" },
-  heroNumDivider: { width: 1, height: 28, backgroundColor: "#E08A4C" },
-  heroNumLabel: { ...TYPOGRAPHY.small, fontSize: 11, color: COLORS.primaryDark, fontWeight: "600" },
-  heroNumVal: { ...TYPOGRAPHY.h2, fontSize: 20, color: COLORS.text, marginTop: 2 },
+  amountCol: { flex: 1, alignItems: "center" },
+  amountDivider: { width: 1, height: 28, backgroundColor: COLORS.border },
+  amountColLabel: {
+    ...TYPOGRAPHY.small,
+    fontSize: 11,
+    color: COLORS.textSecondary,
+    fontWeight: "600",
+  },
+  amountColVal: {
+    ...TYPOGRAPHY.h2,
+    fontSize: 19,
+    color: COLORS.text,
+    marginTop: 2,
+    fontWeight: "800",
+  },
+  dateTimeStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: SPACING.sm,
+    paddingTop: SPACING.sm,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderLight,
+  },
+  dateTimeLabel: {
+    ...TYPOGRAPHY.small,
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    fontWeight: "600",
+  },
+  dateTimeVal: {
+    ...TYPOGRAPHY.small,
+    fontSize: 12,
+    color: COLORS.text,
+    fontWeight: "700",
+    flex: 1,
+    textAlign: "right",
+  },
   pausedBox: {
     backgroundColor: "#F5F3FF",
     borderRadius: RADIUS.lg,
@@ -773,54 +1126,69 @@ const styles = StyleSheet.create({
   },
   changeTitle: { ...TYPOGRAPHY.small, fontWeight: "800", color: COLORS.primaryDark },
   changeSub: { ...TYPOGRAPHY.small, color: COLORS.text, marginTop: 3 },
-  card: {
-    backgroundColor: COLORS.card,
-    borderRadius: RADIUS.xl,
-    padding: SPACING.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  cardHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
   sectionHeaderLabel: {
     ...TYPOGRAPHY.small,
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 1,
     color: COLORS.textSecondary,
-    marginBottom: 6,
+    marginBottom: 4,
+  },
+  customerTopRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: SPACING.sm,
   },
   customerName: { ...TYPOGRAPHY.h3, fontSize: 16, color: COLORS.text },
-  customerPhone: { ...TYPOGRAPHY.caption, color: COLORS.textSecondary, marginTop: 2 },
-  quickContactRow: { flexDirection: "row", gap: 8 },
-  contactCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: "center",
-    justifyContent: "center",
+  customerPhone: {
+    ...TYPOGRAPHY.bodyBold,
+    fontSize: 13,
+    color: COLORS.textSecondary,
+    marginTop: 2,
   },
-  divider: { height: 1, backgroundColor: COLORS.borderLight, marginVertical: SPACING.sm },
-  addressRow: { flexDirection: "row", gap: 8, marginBottom: SPACING.sm },
-  addressText: { ...TYPOGRAPHY.caption, color: COLORS.text, flex: 1, lineHeight: 19 },
-  scheduleRow: {
+  actionPillGroup: { flexDirection: "row", gap: 8 },
+  customerActionBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: COLORS.backgroundSecondary,
-    borderRadius: RADIUS.md,
-    padding: SPACING.sm,
-    gap: 6,
+    gap: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: RADIUS.full,
   },
-  scheduleText: { ...TYPOGRAPHY.small, fontWeight: "600", color: COLORS.text, flex: 1 },
-  mapsPill: {
+  customerActionText: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  divider: { height: 1, backgroundColor: COLORS.borderLight, marginVertical: SPACING.sm },
+  addressContainerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  addressText: { ...TYPOGRAPHY.caption, color: COLORS.text, flex: 1, lineHeight: 19 },
+  navigateBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
     backgroundColor: COLORS.primary,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
     borderRadius: RADIUS.full,
   },
-  mapsPillText: { fontSize: 11, fontWeight: "700", color: "#FFFFFF" },
+  navigateBtnText: { fontSize: 12, fontWeight: "700", color: "#FFFFFF" },
+  privacyNoticeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: SPACING.sm,
+    paddingTop: SPACING.xs,
+  },
+  privacyNoticeText: {
+    fontSize: 11,
+    color: COLORS.textSecondary,
+    fontStyle: "italic",
+  },
   billRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -837,7 +1205,18 @@ const styles = StyleSheet.create({
   },
   subListTitle: { ...TYPOGRAPHY.small, fontWeight: "700", color: COLORS.text, marginBottom: 4 },
   totalKey: { ...TYPOGRAPHY.bodyBold, color: COLORS.text },
-  totalVal: { ...TYPOGRAPHY.h3, fontSize: 16, color: COLORS.primaryDark },
+  totalVal: { ...TYPOGRAPHY.h3, fontSize: 16, color: COLORS.text },
+  earningSummaryRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 6,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderLight,
+  },
+  earningKey: { ...TYPOGRAPHY.bodyBold, color: COLORS.successDark },
+  earningVal: { ...TYPOGRAPHY.h3, fontSize: 16, color: COLORS.successDark },
   completionThumb: {
     width: 88,
     height: 88,
@@ -872,5 +1251,40 @@ const styles = StyleSheet.create({
     paddingTop: SPACING.sm,
     paddingBottom: SPACING.md,
     elevation: 10,
+  },
+  gpsAlertBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 8,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+  },
+  gpsAlertError: {
+    backgroundColor: COLORS.dangerLight,
+    borderColor: "#FECACA",
+  },
+  gpsAlertOk: {
+    backgroundColor: COLORS.successLight,
+    borderColor: "#A7F3D0",
+  },
+  gpsAlertText: {
+    ...TYPOGRAPHY.small,
+    fontSize: 11.5,
+    fontWeight: "600",
+    flex: 1,
+    lineHeight: 16,
+  },
+  gpsNavMiniBtn: {
+    backgroundColor: COLORS.dangerDark,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.sm,
+  },
+  gpsNavMiniText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#FFFFFF",
   },
 });

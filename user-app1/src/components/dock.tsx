@@ -45,7 +45,7 @@ const DOCK_ITEMS: DockItem[] = [
   },
   {
     name: "Account",
-    href: "/dashboard",
+    href: "/dashboard/profile",
     icon: UserRound,
     matches: (pathname) =>
       pathname.startsWith("/dashboard") && !pathname.startsWith("/dashboard/bookings"),
@@ -55,13 +55,15 @@ const DOCK_ITEMS: DockItem[] = [
 export default function Dock() {
   const pathname = usePathname() || "/";
   const { user } = useAuth();
-  const [isVisible, setIsVisible] = useState(true);
+  const [hiddenOnScroll, setHiddenOnScroll] = useState<{ path: string; hidden: boolean }>({
+    path: pathname,
+    hidden: false,
+  });
+  const isVisible = hiddenOnScroll.path !== pathname || !hiddenOnScroll.hidden;
   const lastScrollY = useRef(0);
 
-  // Global mobile & tablet scroll behavior (Requirement 5):
-  // When scrolling down, smoothly hide dock; when scrolling up, smoothly show dock.
-  // Desktop navigation behavior stays completely unchanged.
   useEffect(() => {
+    lastScrollY.current = typeof window !== "undefined" ? window.scrollY : 0;
     let ticking = false;
     const threshold = 10;
 
@@ -71,14 +73,14 @@ export default function Dock() {
           const currentScrollY = window.scrollY;
           if (window.innerWidth < 1024) {
             if (currentScrollY <= 40) {
-              setIsVisible(true);
+              setHiddenOnScroll({ path: pathname, hidden: false });
             } else if (currentScrollY > lastScrollY.current + threshold) {
-              setIsVisible(false);
+              setHiddenOnScroll({ path: pathname, hidden: true });
             } else if (currentScrollY < lastScrollY.current - threshold) {
-              setIsVisible(true);
+              setHiddenOnScroll({ path: pathname, hidden: false });
             }
           } else {
-            setIsVisible(true);
+            setHiddenOnScroll({ path: pathname, hidden: false });
           }
           lastScrollY.current = currentScrollY;
           ticking = false;
@@ -89,14 +91,15 @@ export default function Dock() {
 
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
+  }, [pathname]);
 
-  // Hide on focused checkout, booking payment flows, and product detail page where bottom CTA is present
-  const isProductDetail = pathname.startsWith("/wall-panel/") && pathname !== "/wall-panel" && !pathname.startsWith("/wall-panel/category");
+  const cleanPath = pathname.replace(/\/+$/, "") || "/";
+  const isProductDetail = cleanPath.startsWith("/wall-panel/") && cleanPath !== "/wall-panel" && !cleanPath.startsWith("/wall-panel/category");
   const shouldHide =
-    pathname.startsWith("/cart/checkout") ||
-    pathname.startsWith("/book/") ||
-    pathname.startsWith("/auth") ||
+    cleanPath === "/cart" ||
+    cleanPath.startsWith("/cart/checkout") ||
+    cleanPath.startsWith("/book/") ||
+    cleanPath.startsWith("/auth") ||
     isProductDetail;
 
   if (shouldHide) return null;

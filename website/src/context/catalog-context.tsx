@@ -6,6 +6,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { collection, getDocs, orderBy, query } from "firebase/firestore";
@@ -41,17 +42,23 @@ function isActiveService(s: ServiceDoc): boolean {
   return String(s.status ?? "Active") === "Active";
 }
 
+const subscribeNoop = () => () => {};
+
 export function CatalogProvider({ children }: { children: ReactNode }) {
   const [services, setServices] = useState<ServiceDoc[]>([]);
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
   const [serviceTypes, setServiceTypes] = useState<CatalogServiceType[]>([]);
   const [loading, setLoading] = useState(true);
   const [version, setVersion] = useState(0);
+  const hasDb = useSyncExternalStore(
+    subscribeNoop,
+    () => Boolean(getDb()),
+    () => true,
+  );
 
   useEffect(() => {
     const db = getDb();
     if (!db) {
-      setLoading(false);
       return;
     }
 
@@ -113,9 +120,10 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     return onLocationChanged(() => setVersion((v) => v + 1));
   }, []);
 
+  const effectiveLoading = hasDb && loading;
   const value = useMemo(
-    () => ({ services, categories, serviceTypes, loading, version }),
-    [services, categories, serviceTypes, loading, version],
+    () => ({ services, categories, serviceTypes, loading: effectiveLoading, version }),
+    [services, categories, serviceTypes, effectiveLoading, version],
   );
 
   return (

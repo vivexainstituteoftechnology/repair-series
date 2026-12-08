@@ -83,6 +83,10 @@ export type BookingDraft = {
   /** User App `scheduledSlotIndex` (1–10) — persisted for reliable validation after auth redirect. */
   slotIndex?: number;
   scheduledSlotLabel?: string;
+  scheduledStartMin?: number;
+  scheduledEndMin?: number;
+  durationMinutes?: number;
+  reservedSlotIndices?: number[];
 };
 
 export type BookingDoc = {

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { getAuthClient } from "@/lib/firebase/auth";
 import { syncNativeSessionToWeb } from "@/lib/firebase/auth-phone";
+import { ensureNativePushRegistered } from "@/lib/notifications/push-client";
 import {
   type CustomerDoc,
   isCustomerBlocked,
@@ -47,6 +48,10 @@ export function useAuth() {
         setCustomer(null);
         setLoading(false);
         return;
+      }
+
+      if (Capacitor.isNativePlatform()) {
+        void ensureNativePushRegistered(u.uid);
       }
 
       const db = getDb();

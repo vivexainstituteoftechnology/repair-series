@@ -10,15 +10,18 @@ import {
   ScrollView,
   Alert,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { Button } from "../../components/common/Button";
 import { useAuth } from "../../context/AuthContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { APP_INFO } from "../../config/env";
 
 type LoginMode = "password" | "otp";
 
 export const LoginScreen = ({ navigation }: any) => {
+  const { t } = useLanguage();
   const {
     loginWithPassword,
     sendLoginOtp,
@@ -157,10 +160,11 @@ export const LoginScreen = ({ navigation }: any) => {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      style={styles.container}
-    >
+    <SafeAreaView style={styles.container} edges={["top"]}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={styles.container}
+      >
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
@@ -383,7 +387,7 @@ export const LoginScreen = ({ navigation }: any) => {
               style={styles.registerLink}
             >
               <Text style={styles.registerLinkText}>
-                Register & Complete KYC →
+                {t("auth.registerCta")} →
               </Text>
             </TouchableOpacity>
           </View>
@@ -396,7 +400,8 @@ export const LoginScreen = ({ navigation }: any) => {
           <Text style={styles.versionText}>Version {APP_INFO.version}</Text>
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 };
 

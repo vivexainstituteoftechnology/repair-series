@@ -42,7 +42,8 @@ export async function POST(req: NextRequest) {
     }
 
     const existingOrder = String(payment.razorpayOrderId ?? "").trim();
-    if (existingOrder) {
+    const existingAmount = Number(payment.amount ?? 0);
+    if (existingOrder && Math.abs(existingAmount - amount) < 0.01) {
       return jsonWithCors(req, {
         orderId: existingOrder,
         amount,

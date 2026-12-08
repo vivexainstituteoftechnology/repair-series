@@ -43,8 +43,21 @@ export interface BookingServiceItem {
   lineTotal?: number;
   quantity?: number;
   variantTitle?: string;
+  variationName?: string;
+  variationImage?: string;
   imageUrl?: string;
   description?: string;
+}
+
+export interface BookingSelectedVariation {
+  variationId?: string;
+  id?: string;
+  title?: string;
+  name?: string;
+  price?: number;
+  quantity?: number;
+  imageUrl?: string;
+  image?: string;
 }
 
 export interface BookingPauseEntry {
@@ -118,6 +131,14 @@ export interface BookingDoc {
   serviceName: string;
   serviceDescription?: string;
   serviceImage?: string;
+  imageUrl?: string;
+  variationId?: string | null;
+  variationName?: string | null;
+  variationImage?: string | null;
+  serviceVariationId?: string;
+  serviceVariationTitle?: string;
+  serviceVariationImage?: string;
+  selectedVariations?: BookingSelectedVariation[];
   services?: BookingServiceItem[];
   additionalServices?: BookingServiceItem[];
   addOnServices?: BookingServiceItem[];
@@ -164,10 +185,19 @@ export interface BookingDoc {
     razorpayPaymentId?: string;
   };
   scheduledDate?: string;
+  scheduledSlotDate?: string;
+  scheduledSlotIndex?: number;
   scheduledTime?: string;
+  scheduledSlotLabel?: string;
   scheduledSlot?: string;
   timeSlot?: string;
+  date?: string;
+  time?: string;
   slotIndex?: number;
+  cancelledBy?: string;
+  isRevisit?: boolean;
+  customerRating?: number;
+  rating?: number;
   address?: {
     line1?: string;
     line2?: string;

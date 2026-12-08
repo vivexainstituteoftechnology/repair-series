@@ -68,11 +68,23 @@ export const DEFAULT_API_BASE_URL = (() => {
 
 export const NETWORK_LAN_API_URL = "http://192.168.1.40:3000";
 
+const envPhone =
+  (typeof process !== "undefined" ? process.env?.EXPO_PUBLIC_SUPPORT_PHONE : undefined)?.trim() ||
+  "+91 93117 88877";
+const envWhatsApp =
+  (typeof process !== "undefined" ? process.env?.EXPO_PUBLIC_SUPPORT_WHATSAPP : undefined)
+    ?.replace(/\D/g, "") ||
+  envPhone.replace(/\D/g, "") ||
+  "919311788877";
+const envEmail =
+  (typeof process !== "undefined" ? process.env?.EXPO_PUBLIC_SUPPORT_EMAIL : undefined)?.trim() ||
+  "support@repairseries.com";
+
 export const APP_INFO = {
   name: "Repair Series Partner",
   version: "1.0.0",
-  supportPhone: "+91 98765 43210",
-  supportWhatsApp: "919876543210",
-  supportEmail: "partner-support@repairseries.com",
+  supportPhone: envPhone,
+  supportWhatsApp: envWhatsApp,
+  supportEmail: envEmail,
   operatingCities: ["Gurugram", "Hyderabad", "Aligarh"],
 };

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Check, CheckCircle2, Clock, MapPin, Sparkles, User, ArrowRight, X } from "lucide-react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { getDb } from "@/lib/firebase/firestore";
+import { bookingDetailHref } from "@/lib/booking/routes";
 
 export type BookingSuccessData = {
   bookingId: string;
@@ -14,6 +15,7 @@ export type BookingSuccessData = {
   scheduledDate: string;
   scheduledTime: string;
   totalAmount: number;
+  paymentStatusLabel?: string;
 };
 
 export function BookingSuccessModal({
@@ -136,12 +138,18 @@ export function BookingSuccessModal({
                 ₹{Math.round(data.totalAmount).toLocaleString("en-IN")}
               </span>
             </div>
+            {data.paymentStatusLabel ? (
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-slate-500 font-semibold">Payment</span>
+                <span className="font-bold text-slate-800">{data.paymentStatusLabel}</span>
+              </div>
+            ) : null}
           </div>
 
           {/* Action CTAs */}
           <div className="mt-6 w-full space-y-2.5">
             <Link
-              href={`/dashboard/bookings/${data.bookingId}`}
+              href={bookingDetailHref(data.bookingId)}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] py-3 text-center text-sm font-bold text-white shadow-md hover:opacity-95 transition active:scale-95"
             >
               <span>View Booking Details</span>

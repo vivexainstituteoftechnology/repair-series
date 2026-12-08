@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Linking } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { Button } from "../../components/common/Button";
@@ -122,7 +123,8 @@ export const PendingApprovalScreen = ({ navigation }: any) => {
   ];
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.background }} edges={["top"]}>
+      <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.card}>
         <View style={[styles.iconCircle, { backgroundColor: iconBg }]}>
           <Ionicons name={iconName as any} size={44} color={iconColor} />
@@ -328,6 +330,7 @@ export const PendingApprovalScreen = ({ navigation }: any) => {
         </View>
       </View>
     </ScrollView>
+    </SafeAreaView>
   );
 };
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   CalendarCheck,
   Headphones,
@@ -39,11 +39,26 @@ export default function ProfilePage() {
   const { user, customer } = useAuth();
   const db = useMemo(() => getDb(), []);
 
-  // Profile data
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [photoURL, setPhotoURL] = useState("");
+  // Profile data (derived from auth/Firestore with optimistic local overrides)
+  const [profileOverrides, setProfileOverrides] = useState<{
+    name?: string;
+    email?: string;
+    photoURL?: string;
+  }>({});
+
+  const name = profileOverrides.name ?? (customer?.name || user?.displayName || "");
+  const phone =
+    customer?.phone ||
+    String((customer as Record<string, unknown> | null)?.mobile || "") ||
+    user?.phoneNumber ||
+    "";
+  const email = profileOverrides.email ?? (customer?.email || user?.email || "");
+  const photoURL =
+    profileOverrides.photoURL ??
+    (customer?.photoURL ||
+      String((customer as Record<string, unknown> | null)?.photoUrl || "") ||
+      user?.photoURL ||
+      "");
 
   // Modals & States
   const [showLogoutModal, setShowLogoutModal] = useState(false);
@@ -58,28 +73,12 @@ export default function ProfilePage() {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [profileMsg, setProfileMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  useEffect(() => {
-    const rawName = customer?.name || user?.displayName || "";
-    const rawPhone =
-      customer?.phone ||
-      String((customer as Record<string, unknown> | null)?.mobile || "") ||
-      user?.phoneNumber ||
-      "";
-    const rawEmail = customer?.email || user?.email || "";
-    const rawPhoto =
-      customer?.photoURL ||
-      String((customer as Record<string, unknown> | null)?.photoUrl || "") ||
-      user?.photoURL ||
-      "";
-
-    setName(rawName);
-    setPhone(rawPhone);
-    setEmail(rawEmail);
-    setPhotoURL(rawPhoto);
-
-    setEditName(rawName);
-    setEditEmail(rawEmail);
-  }, [customer, user]);
+  const openSettingsModal = () => {
+    setEditName(name);
+    setEditEmail(email);
+    setProfileMsg(null);
+    setShowSettingsModal(true);
+  };
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -108,8 +107,7 @@ export default function ProfilePage() {
         ...(photoURL ? { photoURL, photoUrl: photoURL } : {}),
       });
 
-      setName(trimmedName);
-      setEmail(trimmedEmail);
+      setProfileOverrides((prev) => ({ ...prev, name: trimmedName, email: trimmedEmail }));
       setProfileMsg({ type: "success", text: "Profile details updated successfully!" });
       setTimeout(() => setShowSettingsModal(false), 800);
     } catch (err) {
@@ -129,7 +127,7 @@ export default function ProfilePage() {
     try {
       const token = await user.getIdToken();
       const uploaded = await uploadImage(file, { kind: "profile-user", token });
-      setPhotoURL(uploaded.url);
+      setProfileOverrides((prev) => ({ ...prev, photoURL: uploaded.url }));
       await updateCustomerProfile(db, user.uid, {
         photoURL: uploaded.url,
         photoUrl: uploaded.url,
@@ -164,7 +162,7 @@ export default function ProfilePage() {
       desc: "Update your name, email and preferences",
       icon: Settings,
       iconColor: "text-blue-600 bg-blue-50",
-      onClick: () => setShowSettingsModal(true),
+      onClick: openSettingsModal,
     },
     {
       id: "rating",
@@ -381,7 +379,7 @@ export default function ProfilePage() {
 
               <button
                 type="button"
-                onClick={() => setShowSettingsModal(true)}
+                onClick={openSettingsModal}
                 className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold text-slate-800 shadow-xs transition hover:bg-white hover:border-slate-300 active:scale-95"
               >
                 <Settings className="size-3.5 text-[#C45508]" />

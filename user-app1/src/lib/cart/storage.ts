@@ -1,4 +1,5 @@
 import type { ServiceDoc } from "@/lib/booking/types";
+import { parseDurationMinutes } from "@/lib/booking/duration";
 import { getServiceCategoryId } from "@/lib/booking/slot-availability";
 
 export const CART_STORAGE_KEY = "rs_website_cart_v1";
@@ -17,6 +18,7 @@ export type CartItem = {
   categoryId?: string;
   serviceTypeId?: string;
   serviceCategoryId?: string;
+  durationMinutes?: number;
 };
 
 export function buildLineId(serviceId: string, variationId?: string): string {
@@ -26,7 +28,7 @@ export function buildLineId(serviceId: string, variationId?: string): string {
 export function cartItemFromService(
   service: ServiceDoc,
   quantity = 1,
-  variation?: { id: string; title: string; price: number; imageUrl?: string },
+  variation?: { id: string; title: string; price: number; imageUrl?: string; duration?: number | string },
 ): CartItem {
   const name = service.name ?? service.title ?? "Service";
   const price =
@@ -52,6 +54,12 @@ export function cartItemFromService(
       "",
   ).trim();
 
+  const rawDuration =
+    variation?.duration ??
+    (fromServiceVars as { duration?: unknown } | null | undefined)?.duration ??
+    service.duration;
+  const durationMinutes = parseDurationMinutes(rawDuration, 60);
+
   return {
     lineId: buildLineId(service.id, variation?.id),
     serviceId: service.id,
@@ -66,6 +74,7 @@ export function cartItemFromService(
     categoryId: getServiceCategoryId(service) || undefined,
     serviceTypeId: service.serviceTypeId,
     serviceCategoryId: service.serviceCategoryId,
+    durationMinutes,
   };
 }
 

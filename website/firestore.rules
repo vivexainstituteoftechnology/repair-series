@@ -1,0 +1,177 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isActiveAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/adminUsers/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/adminUsers/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function partnerStatusUnescalated() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'suspended',
+        'walletBalance',
+        'balancePaise',
+        'kycApproved',
+      ]) &&
+      !(request.resource.data.get('verificationStatus', '') in ['approved', 'active', 'verified'] &&
+        request.resource.data.get('verificationStatus', '') != resource.data.get('verificationStatus', '')) &&
+      !(request.resource.data.get('accountStatus', '') in ['approved', 'active', 'verified'] &&
+        request.resource.data.get('accountStatus', '') != resource.data.get('accountStatus', '')) &&
+      !(request.resource.data.get('status', '') in ['approved', 'active', 'verified'] &&
+        request.resource.data.get('status', '') != resource.data.get('status', ''));
+    }
+
+    // Admin roster
+    match /adminUsers/{uid} {
+      allow read: if isOwner(uid) || isActiveAdmin();
+      allow write: if isActiveAdmin();
+    }
+
+    // Public CMS & Catalog collections
+    match /categories/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+    match /serviceCategories/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+    match /services/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+    match /additionalServices/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+    match /serviceTypes/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+    match /variations/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+    match /banners/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+    match /homeSections/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+    match /homeConfigurations/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+    match /offers/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+    match /coupons/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+    match /faqs/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+    match /settings/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+
+    // Wall panel catalog & CMS
+    match /wallPanelBanners/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+    match /wallPanelCategories/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+    match /wallPanelProducts/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+    match /wallPanelSections/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+    match /wallPanelDesigns/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+
+    // Customer profiles
+    match /customers/{uid} {
+      allow read, write: if isOwner(uid) || isActiveAdmin();
+    }
+
+    // Service partners & slot locks
+    match /technicians/{techId} {
+      allow read: if true;
+      allow create: if isActiveAdmin() || (
+        isOwner(techId) &&
+        request.resource.data.get('verificationStatus', 'pending') == 'pending' &&
+        request.resource.data.get('status', 'pending') == 'pending'
+      );
+      allow update: if isActiveAdmin() || (isOwner(techId) && partnerStatusUnescalated());
+      allow delete: if isActiveAdmin();
+
+      match /busySlots/{slotId} {
+        allow read: if true;
+        // Partner self-unavailability/breaks must go through /api/partners/calendar/slots (which locks past slots in IST).
+        // Customer booking lock mutations carry bookingId.
+        allow create, update: if isActiveAdmin() || (
+          isSignedIn() &&
+          request.resource.data.bookingId is string &&
+          request.resource.data.bookingId.size() > 0
+        );
+        allow delete: if isActiveAdmin() || (
+          isSignedIn() &&
+          resource.data.bookingId is string &&
+          resource.data.bookingId.size() > 0
+        );
+      }
+    }
+
+    // Scoped live partner travel telemetry per booking (readable only by customer & assigned partner)
+    match /bookingTracking/{bookingId} {
+      allow read: if isActiveAdmin() || (
+        isSignedIn() && (
+          resource.data.customerId == request.auth.uid ||
+          resource.data.technicianId == request.auth.uid
+        )
+      );
+      allow write: if isActiveAdmin();
+    }
+
+    // Bookings (partner lifecycle & operational transitions go via Admin SDK API routes)
+    match /bookings/{bookingId} {
+      allow read: if isActiveAdmin() || (
+        isSignedIn() && (
+          resource.data.customerId == request.auth.uid ||
+          resource.data.technicianId == request.auth.uid
+        )
+      );
+      allow create: if isSignedIn() && request.resource.data.customerId == request.auth.uid;
+      allow update: if isActiveAdmin() || (
+        isSignedIn() && resource.data.customerId == request.auth.uid
+      );
+      allow delete: if isActiveAdmin();
+    }
+
+    // Partner assignment queue (created alongside customer bookings, processed server-side)
+    match /partnerAssignmentQueue/{bookingId} {
+      allow read: if isSignedIn() || isActiveAdmin();
+      allow create, update: if isActiveAdmin() || (
+        isSignedIn() && (
+          !exists(/databases/$(database)/documents/bookings/$(bookingId)) ||
+          get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == request.auth.uid
+        )
+      );
+      allow delete: if isActiveAdmin();
+    }
+
+    // Partner wallets & financial ledger (read by owner/admin; written exclusively by Admin SDK)
+    match /partnerWallets/{techId} {
+      allow read: if isOwner(techId) || isActiveAdmin();
+      allow write: if isActiveAdmin();
+
+      match /{sub=**} {
+        allow read: if isOwner(techId) || isActiveAdmin();
+        allow write: if isActiveAdmin();
+      }
+    }
+
+    // Reviews
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if isSignedIn() && request.resource.data.customerId == request.auth.uid;
+      allow update, delete: if isActiveAdmin();
+    }
+
+    // Wall Panel bookings & employees
+    match /wallPanelBookings/{bookingId} {
+      allow read: if isActiveAdmin() || (
+        isSignedIn() && (
+          resource.data.customerId == request.auth.uid ||
+          resource.data.employeeId == request.auth.uid
+        )
+      );
+      allow write: if isActiveAdmin();
+    }
+
+    match /wallPanelEmployees/{empId} {
+      allow read: if isOwner(empId) || isActiveAdmin();
+      allow write: if isActiveAdmin();
+    }
+
+    // Server-only notification outbox
+    match /bookingNotificationOutbox/{docId} {
+      allow read, write: if isActiveAdmin();
+    }
+
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -110,7 +110,7 @@ async function fetchBusyByTechForDate(
   return out;
 }
 
-/** Mirrors User App `isSlotStillAvailable`. */
+/** Mirrors User App `isSlotStillAvailable`, supporting duration-based time windows. */
 export async function isSlotStillAvailable(
   db: Firestore,
   params: {
@@ -119,12 +119,16 @@ export async function isSlotStillAvailable(
     userLng: number;
     dateStr: string;
     slotIndex: number;
+    durationMinutes?: number;
+    startMin?: number;
+    endMin?: number;
+    touchedSlotIndices?: number[];
     platformRadiusKm?: number;
   },
 ): Promise<boolean> {
   const dateKey = String(params.dateStr ?? "").trim();
   const idx = Number(params.slotIndex);
-  if (isPastDateKey(dateKey) || isSlotPastForDate(dateKey, idx)) return false;
+  if (isPastDateKey(dateKey)) return false;
 
   const allTechnicians = await loadTechnicians(db);
   const categoryId = getServiceCategoryId(params.service);
@@ -151,6 +155,11 @@ export async function isSlotStillAvailable(
   return checkSlotStillAvailable({
     categoryId,
     serviceTypeId,
+    serviceCategoryId,
+    durationMinutes: params.durationMinutes,
+    startMin: params.startMin,
+    endMin: params.endMin,
+    touchedSlotIndices: params.touchedSlotIndices,
     userLat: params.userLat,
     userLng: params.userLng,
     dateStr: dateKey,
@@ -306,17 +315,39 @@ export async function releaseBusySlotForBooking(
   const techId = String(booking?.technicianId ?? "").trim();
   const dateStr = String(booking?.scheduledSlotDate ?? "").trim();
   const slotIndex = Number(booking?.scheduledSlotIndex);
+  const reserved = Array.isArray(booking?.reservedSlotIndices)
+    ? (booking.reservedSlotIndices as unknown[]).map(Number).filter((n) => Number.isFinite(n) && n >= 1)
+    : [];
+  const indices = [...new Set([...(Number.isFinite(slotIndex) && slotIndex >= 1 ? [slotIndex] : []), ...reserved])];
   const bookingId = String(booking?.id ?? "").trim();
-  if (!techId || !dateStr || !Number.isFinite(slotIndex) || slotIndex < 1 || !bookingId) {
+  if (!techId || !dateStr || !indices.length || !bookingId) {
     return;
   }
-  const docId = buildSlotDocId(dateStr, slotIndex);
-  const busyRef = doc(db, "technicians", techId, "busySlots", docId);
-  const snap = await getDoc(busyRef);
-  if (!snap.exists()) return;
-  const bid = String(snap.data()?.bookingId ?? "").trim();
-  if (bid === bookingId) {
-    await deleteDoc(busyRef);
+  for (const idx of indices) {
+    const docId = buildSlotDocId(dateStr, idx);
+    const busyRef = doc(db, "technicians", techId, "busySlots", docId);
+    const snap = await getDoc(busyRef);
+    if (!snap.exists()) continue;
+    const data = (snap.data() || {}) as Record<string, unknown>;
+    const windows = Array.isArray(data.bookedWindows)
+      ? (data.bookedWindows as Array<Record<string, unknown>>)
+      : [];
+    if (windows.length > 0) {
+      const remaining = windows.filter((w) => String(w?.bookingId ?? "").trim() !== bookingId);
+      if (remaining.length > 0) {
+        await updateDoc(busyRef, {
+          bookingId: String(remaining[0]?.bookingId ?? "").trim(),
+          bookedWindows: remaining,
+        });
+      } else {
+        await deleteDoc(busyRef);
+      }
+      continue;
+    }
+    const bid = String(data.bookingId ?? "").trim();
+    if (bid === bookingId) {
+      await deleteDoc(busyRef);
+    }
   }
 }
 
@@ -324,6 +355,7 @@ export async function cancelBookingByUser(
   db: Firestore,
   bookingId: string,
   customerId: string,
+  reason?: string,
 ): Promise<void> {
   const ref = doc(db, "bookings", bookingId);
   const snap = await getDoc(ref);
@@ -346,15 +378,40 @@ export async function cancelBookingByUser(
     throw new Error("Cancellation is not available at the booking time.");
   }
 
+  const trimmedReason = String(reason || "").trim().slice(0, 240);
+
   await updateDoc(ref, {
     status: BOOKING_STATUS.CANCELLED,
     cancelledBy: "user",
+    ...(trimmedReason ? { cancellationReason: trimmedReason } : {}),
     cancelledAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
     ...cancellationFirestoreFields(evalResult),
   });
 
   await releaseBusySlotForBooking(db, { id: snap.id, ...data });
+
+  // Notify customer & assigned technician asynchronously (best-effort)
+  try {
+    const token = await getAuthClient()?.currentUser?.getIdToken().catch(() => null);
+    if (token) {
+      void fetch("/api/notifications/send", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          eventType: "cancelled",
+          bookingId,
+          audience: "both",
+          force: true,
+        }),
+      }).catch(() => undefined);
+    }
+  } catch {
+    /* notification dispatch is best-effort */
+  }
 }
 
 /** Assign a specific technician (revisit / follow-up) and lock their busy slot. */

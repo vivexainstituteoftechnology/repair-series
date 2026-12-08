@@ -12,6 +12,7 @@ export type ServiceVariation = {
   originalPrice?: number | null;
   tagline?: string | null;
   description?: string | null;
+  duration?: number | string | null;
 };
 
 export function getVariationImage(variation: ServiceVariation): string | null {
@@ -68,6 +69,8 @@ export function normalizeVariation(
     ).trim() || null;
   const description =
     String(raw.description ?? raw.desc ?? "").trim() || null;
+  const duration =
+    raw.duration != null ? (raw.duration as number | string) : null;
   return {
     id,
     title,
@@ -80,6 +83,7 @@ export function normalizeVariation(
     originalPrice,
     tagline,
     description,
+    duration,
   };
 }
 

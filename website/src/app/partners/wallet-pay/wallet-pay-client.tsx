@@ -12,12 +12,13 @@ declare global {
 function WalletPayContent() {
   const params = useSearchParams();
   const token = String(params.get("token") || "").trim();
-  const [message, setMessage] = useState("Loading secure checkout…");
+  const [message, setMessage] = useState(
+    token ? "Loading secure checkout…" : "Invalid checkout link.",
+  );
   const [done, setDone] = useState(false);
 
   useEffect(() => {
     if (!token) {
-      setMessage("Invalid checkout link.");
       return;
     }
 

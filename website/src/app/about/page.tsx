@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
-import { Container } from "@/components/container";
 import Link from "next/link";
-import { 
-  Target, 
-  Handshake, 
-  Clock, 
-  Award, 
-  Sparkles, 
-  ArrowRight 
+import { Container } from "@/components/container";
+import {
+  ArrowRight,
+  Award,
+  CheckCircle2,
+  Clock,
+  Handshake,
+  MapPin,
+  ShieldCheck,
+  Sparkles,
+  Wrench,
 } from "lucide-react";
 import { LocalSeoBreadcrumbs } from "@/components/seo/local-seo-breadcrumbs";
 import { PageJsonLd } from "@/components/seo/json-ld";
@@ -35,6 +38,45 @@ export const metadata: Metadata = {
   },
 };
 
+const HIGHLIGHTS = [
+  {
+    icon: ShieldCheck,
+    title: "Background-Verified Experts",
+    desc: "Every technician goes through identity verification, tool readiness checks, and skill screening.",
+  },
+  {
+    icon: Handshake,
+    title: "Upfront Rate Cards",
+    desc: "Know the inspection & repair price clearly before booking or approving any spare part change.",
+  },
+  {
+    icon: Clock,
+    title: "Slot-Guaranteed Arrivals",
+    desc: "Book exact 30–90 minute windows with live OTP doorstep verification and real-time updates.",
+  },
+  {
+    icon: Award,
+    title: "30-Day Service Warranty",
+    desc: "Every completed repair is covered by our free follow-up revisit protection for complete peace of mind.",
+  },
+];
+
+const STEPS = [
+  { step: "1", title: "Pick Service", desc: "Select your appliance issue & upfront variation." },
+  { step: "2", title: "Choose Slot", desc: "Select exact address & a convenient time slot." },
+  { step: "3", title: "OTP Verification", desc: "Share the arrival OTP when our partner visits." },
+  { step: "4", title: "Worry-Free Care", desc: "Clean repair backed by our 30-day warranty." },
+];
+
+const CORE_SERVICES = [
+  "Split & Window AC Service",
+  "Washing Machine Repair",
+  "Refrigerator & Freezer Care",
+  "RO Water Purifier Service",
+  "Kitchen Chimney Cleaning",
+  "Microwave, Geyser & TV Repair",
+];
+
 export default function AboutPage() {
   const aboutSchema = {
     "@context": "https://schema.org",
@@ -52,7 +94,7 @@ export default function AboutPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col overflow-hidden bg-white font-sans text-[#1e293b]">
+    <div className="min-h-screen bg-[#F8F6F4] pb-12 text-[#1e293b] md:bg-white">
       <PageJsonLd
         title={`${PAGE_TITLE} | ${SITE_NAME}`}
         description={PAGE_DESCRIPTION}
@@ -62,198 +104,191 @@ export default function AboutPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(aboutSchema) }}
       />
-      
-      {/* Page Header */}
-      <section className="bg-[#f8fafc] py-16 text-center sm:py-24">
-        <Container className="max-w-[800px]">
-          <div className="flex justify-center">
+
+      {/* Top Brand Story Hero */}
+      <section className="bg-gradient-to-b from-[#FFF7ED] via-[#FFF9F4] to-[#F8F6F4] pt-6 pb-10 md:to-white md:pt-12 md:pb-14">
+        <Container className="max-w-5xl">
+          <div className="mb-3 hidden md:flex">
             <LocalSeoBreadcrumbs items={[{ name: "About Us", url: "/about" }]} />
           </div>
-          <span className="mb-4 inline-block rounded-full border border-[#C86A37]/20 bg-[#FFF7ED] px-4 py-2 text-sm font-bold tracking-wide text-[#C86A37] shadow-sm">
-            Our Story
-          </span>
-          <h1 className="mb-6 text-balance text-4xl font-bold tracking-tight text-[#0a0f1c] sm:text-5xl lg:text-6xl">
-            Fixing the Appliance Repair Industry, <br className="hidden md:block" />
-            <span className="text-[#C86A37]">One Home at a Time.</span>
-          </h1>
-          <p className="mx-auto max-w-2xl text-lg leading-relaxed text-[#64748b]">
-            We started Repair Series because finding a trustworthy, skilled, and transparent appliance technician should not be a hassle — whether you are in Gurugram, Hyderabad, or Aligarh.
-          </p>
+
+          <div className="rounded-[28px] border border-orange-200/80 bg-white p-6 shadow-sm sm:p-10">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C86A37]/25 bg-[#FFF7ED] px-3 py-1 text-xs font-extrabold text-[#C86A37]">
+              <Sparkles className="size-3.5" /> Trusted Home Care Platform
+            </span>
+
+            <h1 className="mt-4 text-balance text-2xl font-black tracking-tight text-[#0a0f1c] sm:text-4xl lg:text-5xl">
+              Making Doorstep Appliance Repair{" "}
+              <span className="text-[#C86A37]">Transparent &amp; Reliable.</span>
+            </h1>
+
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#64748b] sm:text-base">
+              Repair Series connects households across Gurugram, Hyderabad, and Aligarh with
+              verified technicians, upfront pricing, OTP-secured service starts, and a 30-day warranty.
+            </p>
+
+            <div className="mt-6 grid grid-cols-3 gap-2.5 sm:max-w-lg sm:gap-4">
+              <div className="rounded-2xl bg-[#FFF7ED] p-3 text-center">
+                <div className="text-lg font-black text-[#C86A37] sm:text-2xl">30-Day</div>
+                <div className="text-[11px] font-semibold text-slate-600 sm:text-xs">Warranty</div>
+              </div>
+              <div className="rounded-2xl bg-slate-50 p-3 text-center">
+                <div className="text-lg font-black text-[#0a0f1c] sm:text-2xl">100%</div>
+                <div className="text-[11px] font-semibold text-slate-600 sm:text-xs">Verified Pros</div>
+              </div>
+              <div className="rounded-2xl bg-slate-50 p-3 text-center">
+                <div className="text-lg font-black text-[#0a0f1c] sm:text-2xl">3 Cities</div>
+                <div className="text-[11px] font-semibold text-slate-600 sm:text-xs">Live Service</div>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link
+                href="/services"
+                className="inline-flex h-11 flex-1 items-center justify-center rounded-full bg-[#C86A37] px-6 text-sm font-bold text-white shadow-sm transition hover:bg-[#A85028] sm:flex-none"
+              >
+                Explore Services <ArrowRight className="ml-1.5 size-4" />
+              </Link>
+              <Link
+                href="/contact"
+                className="inline-flex h-11 flex-1 items-center justify-center rounded-full border border-slate-200 bg-white px-6 text-sm font-bold text-[#0a0f1c] transition hover:bg-slate-50 sm:flex-none"
+              >
+                Contact Support
+              </Link>
+            </div>
+          </div>
         </Container>
       </section>
 
-      {/* The Problem & Mission Section */}
-      <section className="py-20 sm:py-24">
-        <Container>
-          <div className="grid items-center gap-12 lg:grid-cols-2 lg:gap-16">
-            <div className="pr-0 lg:pr-8">
-              <h2 className="mb-6 text-3xl font-bold tracking-tight text-[#0a0f1c] sm:text-4xl">
-                The Problem We Are Solving
-              </h2>
-              <p className="mb-4 text-lg text-[#64748b]">
-                For years, the local appliance repair market has been plagued by unverified technicians, hidden charges, and poor-quality spare parts that break down within weeks.
-              </p>
-              <p className="mb-8 text-lg text-[#64748b]">
-                <strong className="font-semibold text-[#0a0f1c]">Repair Series</strong> was built to change this. We act as a bridge between highly skilled, background-verified technicians and households that need urgent, reliable help. By standardizing pricing and providing a strict 30-day warranty, we ensure peace of mind for every customer.
-              </p>
-
-              {/* Mission Box */}
-              <div className="flex items-center gap-4 rounded-2xl border border-gray-100 bg-[#f8fafc] p-5 shadow-sm">
-                <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-white text-[#C86A37] shadow-sm">
-                  <Target className="size-6" />
+      <Container className="max-w-5xl space-y-6">
+        {/* Core Values / Why Repair Series */}
+        <section>
+          <h2 className="mb-3 text-lg font-extrabold text-[#0a0f1c] sm:text-2xl">
+            Why Families Trust Repair Series
+          </h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {HIGHLIGHTS.map((item) => (
+              <div
+                key={item.title}
+                className="flex items-start gap-3.5 rounded-[22px] border border-slate-200/80 bg-white p-4 shadow-2xs sm:p-5"
+              >
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[#FFF7ED] text-[#C86A37]">
+                  <item.icon className="size-5" />
                 </div>
                 <div>
-                  <h6 className="font-bold text-[#0a0f1c]">Our Mission</h6>
-                  <p className="text-sm text-[#64748b]">
-                    To become India&apos;s most trusted and customer-centric home service brand.
+                  <h3 className="text-sm font-bold text-[#0a0f1c] sm:text-base">{item.title}</h3>
+                  <p className="mt-1 text-xs leading-relaxed text-[#64748b] sm:text-sm">
+                    {item.desc}
                   </p>
                 </div>
               </div>
-            </div>
+            ))}
+          </div>
+        </section>
 
-            {/* Image with Floating Badge */}
-            <div className="relative mx-auto w-full max-w-md lg:ml-auto lg:mr-0">
-              <img
-                src="https://images.unsplash.com/photo-1621905252507-b35492cc74b4?auto=format&fit=crop&q=80&w=800"
-                alt="Repair Series Technicians"
-                loading="lazy"
-                decoding="async"
-                className="h-[450px] w-full rounded-[2rem] object-cover shadow-2xl"
-              />
-              <div className="absolute -left-6 bottom-12 flex items-center gap-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-xl sm:-left-10">
-                <h2 className="text-4xl font-bold text-[#C86A37]">10+</h2>
-                <p className="text-sm font-bold leading-tight text-[#0a0f1c]">
-                  Years of<br />Expertise
+        {/* What We Repair */}
+        <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-2xs sm:p-6">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-lg font-extrabold text-[#0a0f1c] sm:text-xl">
+              What We Repair &amp; Service
+            </h2>
+            <Link href="/services" className="text-xs font-bold text-[#C86A37] hover:underline">
+              View All &rarr;
+            </Link>
+          </div>
+          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {CORE_SERVICES.map((srv) => (
+              <Link
+                key={srv}
+                href="/services"
+                className="flex items-center gap-2.5 rounded-2xl border border-slate-100 bg-slate-50/70 px-3.5 py-3 text-xs font-bold text-[#0a0f1c] transition hover:border-[#C86A37]/30 hover:bg-[#FFF7ED]/50 sm:text-sm"
+              >
+                <Wrench className="size-4 shrink-0 text-[#C86A37]" />
+                <span>{srv}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        {/* How It Works */}
+        <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-2xs sm:p-6">
+          <h2 className="text-lg font-extrabold text-[#0a0f1c] sm:text-xl">How It Works</h2>
+          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {STEPS.map((st) => (
+              <div
+                key={st.step}
+                className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5"
+              >
+                <span className="inline-flex size-6 items-center justify-center rounded-full bg-[#C86A37] text-xs font-black text-white">
+                  {st.step}
+                </span>
+                <div className="mt-2 text-xs font-bold text-[#0a0f1c] sm:text-sm">
+                  {st.title}
+                </div>
+                <p className="mt-0.5 text-[11px] leading-snug text-[#64748b] sm:text-xs">
+                  {st.desc}
                 </p>
               </div>
-            </div>
+            ))}
           </div>
-        </Container>
-      </section>
+        </section>
 
-      {/* Stats Section */}
-      <section className="bg-[#0a0f1c] py-16 text-white">
-        <Container>
-          <div className="grid grid-cols-2 gap-8 text-center md:grid-cols-4 md:gap-4">
-            <div>
-              <h2 className="mb-2 text-4xl font-bold text-[#C86A37] sm:text-5xl">5k+</h2>
-              <p className="font-medium text-[#94a3b8]">Repairs Completed</p>
+        {/* Founder Note */}
+        <section className="rounded-[24px] border border-orange-200/70 bg-white p-5 shadow-2xs sm:p-8">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
+            <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#C86A37] to-[#8F4318] text-xl font-black text-white shadow-sm sm:size-20 sm:text-2xl">
+              DK
             </div>
             <div>
-              <h2 className="mb-2 text-4xl font-bold text-[#C86A37] sm:text-5xl">50+</h2>
-              <p className="font-medium text-[#94a3b8]">Verified Experts</p>
-            </div>
-            <div>
-              <h2 className="mb-2 text-4xl font-bold text-[#C86A37] sm:text-5xl">4.8</h2>
-              <p className="font-medium text-[#94a3b8]">Average Rating</p>
-            </div>
-            <div>
-              <h2 className="mb-2 text-4xl font-bold text-[#C86A37] sm:text-5xl">100%</h2>
-              <p className="font-medium text-[#94a3b8]">Transparent Pricing</p>
-            </div>
-          </div>
-        </Container>
-      </section>
-
-      {/* Core Values */}
-      <section className="bg-[#f8fafc] py-20 sm:py-24">
-        <Container>
-          <div className="mx-auto mb-16 max-w-[700px] text-center">
-            <h2 className="mb-4 text-3xl font-bold text-[#0a0f1c] sm:text-4xl">Our Core Values</h2>
-            <p className="text-lg text-[#64748b]">
-              The principles that guide our technicians every time they step into your home.
-            </p>
-          </div>
-
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-2xl border border-transparent bg-white p-8 text-center shadow-sm transition-all hover:-translate-y-1 hover:border-[#C86A37]/20 hover:shadow-lg">
-              <Handshake className="mx-auto mb-4 size-10 text-[#C86A37]" />
-              <h5 className="mb-3 text-lg font-bold text-[#0a0f1c]">Integrity</h5>
-              <p className="text-sm leading-relaxed text-[#64748b]">
-                We never suggest unnecessary part replacements just to increase the bill.
-              </p>
-            </div>
-            <div className="rounded-2xl border border-transparent bg-white p-8 text-center shadow-sm transition-all hover:-translate-y-1 hover:border-[#C86A37]/20 hover:shadow-lg">
-              <Clock className="mx-auto mb-4 size-10 text-[#C86A37]" />
-              <h5 className="mb-3 text-lg font-bold text-[#0a0f1c]">Punctuality</h5>
-              <p className="text-sm leading-relaxed text-[#64748b]">
-                Your time is valuable. Our technicians aim to reach you within the 90-minute slot.
-              </p>
-            </div>
-            <div className="rounded-2xl border border-transparent bg-white p-8 text-center shadow-sm transition-all hover:-translate-y-1 hover:border-[#C86A37]/20 hover:shadow-lg">
-              <Award className="mx-auto mb-4 size-10 text-[#C86A37]" />
-              <h5 className="mb-3 text-lg font-bold text-[#0a0f1c]">Quality First</h5>
-              <p className="text-sm leading-relaxed text-[#64748b]">
-                We source only 100% genuine and OEM-certified spare parts for your appliances.
-              </p>
-            </div>
-            <div className="rounded-2xl border border-transparent bg-white p-8 text-center shadow-sm transition-all hover:-translate-y-1 hover:border-[#C86A37]/20 hover:shadow-lg">
-              <Sparkles className="mx-auto mb-4 size-10 text-[#C86A37]" />
-              <h5 className="mb-3 text-lg font-bold text-[#0a0f1c]">Cleanliness</h5>
-              <p className="text-sm leading-relaxed text-[#64748b]">
-                We leave your home exactly as we found it. No mess left behind after the repair.
-              </p>
-            </div>
-          </div>
-        </Container>
-      </section>
-
-      {/* Leadership / Founder Section */}
-      <section className="py-20 sm:py-24">
-        <Container>
-          <div className="grid items-center gap-10 rounded-[2rem] border border-gray-100 bg-white p-8 shadow-sm sm:p-12 lg:grid-cols-12 lg:gap-16">
-            <div className="text-center lg:col-span-4">
-              <img
-                src="https://www.repairseries.in/assets/Devesh-founder-of-repairseries.png" // Ensure this image exists in your public folder
-                alt="Devesh Kumar - Founder"
-                loading="lazy"
-                decoding="async"
-                className="mx-auto h-[300px] w-[250px] rounded-3xl object-cover shadow-lg"
-              />
-            </div>
-            <div className="text-center lg:col-span-8 lg:text-left">
-              <span className="mb-4 inline-block rounded-full border border-[#C86A37]/20 bg-[#FFF7ED] px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-[#C86A37] shadow-sm">
+              <span className="inline-block rounded-full bg-[#FFF7ED] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#C86A37]">
                 Leadership
               </span>
-              <h2 className="mb-1 text-3xl font-bold text-[#0a0f1c] sm:text-4xl">Devesh Kumar</h2>
-              <h6 className="mb-6 font-medium text-[#C86A37]">Founder, Repair Series</h6>
-              
-              <blockquote className="mb-6 border-l-4 border-[#C86A37] pl-4 text-left text-lg font-medium italic leading-relaxed text-[#64748b]">
-                "The vision behind Repair Series was simple: to bring trust, professionalism, and absolute transparency back into the home service industry. I saw too many families struggling with unverified technicians and hidden charges."
-              </blockquote>
-              
-              <p className="text-[#64748b] leading-relaxed">
-                With a deep commitment to high-quality service and customer satisfaction, Devesh leads the team to ensure that every repair is handled with integrity. His goal is to make Repair Series the standard for appliance care across our service cities.
+              <h2 className="mt-1 text-xl font-extrabold text-[#0a0f1c] sm:text-2xl">
+                Devesh Kumar — Founder
+              </h2>
+              <p className="mt-2 border-l-3 border-[#C86A37] pl-3 text-xs italic leading-relaxed text-[#475569] sm:text-sm">
+                &ldquo;We started Repair Series to bring honesty, fair rate cards, and reliable workmanship back to doorstep home care — without guesswork or hidden charges.&rdquo;
               </p>
             </div>
           </div>
-        </Container>
-      </section>
+        </section>
 
-      {/* Final CTA */}
-      <section className="bg-[#f8fafc] py-20 text-center sm:py-24">
-        <Container className="max-w-[700px]">
-          <h2 className="mb-8 text-3xl font-bold tracking-tight text-[#0a0f1c] sm:text-4xl">
-            Experience the Repair Series Difference Today
-          </h2>
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            <Link
-              href="/services"
-              className="inline-flex h-14 items-center justify-center rounded-full bg-[#C86A37] px-10 text-base font-bold text-white shadow-[0_8px_20px_rgba(200,106,55,0.25)] transition-all duration-300 hover:-translate-y-1 hover:bg-[#A85028] hover:shadow-[0_10px_25px_rgba(200,106,55,0.35)]"
-            >
-              Book a Service <ArrowRight className="ml-2 size-5" />
-            </Link>
-            <Link
-              href="/contact"
-              className="inline-flex h-14 items-center justify-center rounded-full border border-slate-200 bg-white px-8 text-base font-bold text-[#0a0f1c] transition hover:bg-slate-50"
-            >
-              Contact Support
-            </Link>
+        {/* Service Coverage & Final CTA */}
+        <section className="rounded-[24px] bg-[#0a0f1c] p-6 text-white sm:p-8">
+          <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-300">
+                <MapPin className="size-3.5" /> Active Cities
+              </div>
+              <h2 className="mt-1 text-xl font-extrabold sm:text-2xl">
+                Serving Gurugram, Hyderabad &amp; Aligarh
+              </h2>
+              <div className="mt-2 flex flex-wrap gap-2 text-xs text-slate-300">
+                <span className="inline-flex items-center gap-1">
+                  <CheckCircle2 className="size-3.5 text-emerald-400" /> Verified Partners
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <CheckCircle2 className="size-3.5 text-emerald-400" /> Pay Online or After Service
+                </span>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              <Link
+                href="/services"
+                className="inline-flex h-11 items-center justify-center rounded-full bg-[#C86A37] px-6 text-sm font-bold text-white transition hover:bg-[#A85028]"
+              >
+                Book a Service <ArrowRight className="ml-1.5 size-4" />
+              </Link>
+              <Link
+                href="/contact"
+                className="inline-flex h-11 items-center justify-center rounded-full border border-white/25 px-5 text-sm font-bold text-white transition hover:bg-white/10"
+              >
+                Support
+              </Link>
+            </div>
           </div>
-        </Container>
-      </section>
-
+        </section>
+      </Container>
     </div>
   );
 }
-

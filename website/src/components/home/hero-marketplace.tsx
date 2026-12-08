@@ -49,9 +49,32 @@ export type HeroMarketplaceItem = {
   href?: string;
 };
 
+type HeroServiceDoc = Record<string, unknown> & {
+  id: string;
+  name?: string;
+  title?: string;
+  image?: string;
+  imageUrl?: string;
+  homeImage?: string;
+  price?: number;
+};
+
+type HeroMarketplaceItemView = {
+  id: string;
+  targetId?: string;
+  uniqueKey: string;
+  name: string;
+  img: string;
+  badge: string;
+  href?: string;
+  isService?: boolean;
+  isServiceType?: boolean;
+  serviceObj?: HeroServiceDoc;
+};
+
 type HeroMarketplaceProps = {
   categories: CategoryDoc[];
-  services?: any[];
+  services?: HeroServiceDoc[];
   serviceTypes?: CategoryDoc[];
   serviceCategories?: CategoryDoc[];
   banners?: HomeBannerDoc[];
@@ -189,7 +212,7 @@ export function HeroMarketplace({
   const [currentSlide, setCurrentSlide] = useState(0);
 
   // If customItems configured from Hero Marketplace editor, resolve them dynamically
-  const dynamicItems = useMemo(() => {
+  const dynamicItems = useMemo<HeroMarketplaceItemView[] | null>(() => {
     if (!customItems || customItems.length === 0) return null;
     const active = customItems
       .filter((it) => it.visible !== false)
@@ -203,7 +226,7 @@ export function HeroMarketplace({
       let resolvedHref = it.href || "";
       const isService = it.itemType === "service";
       const isServiceType = it.itemType === "serviceType";
-      let dbService: any = null;
+      let dbService: HeroServiceDoc | undefined;
 
       if (it.itemType === "service") {
         dbService = (services || []).find((s) => s.id === it.targetId);
@@ -246,7 +269,7 @@ export function HeroMarketplace({
   }, [customItems, services, categories, serviceTypes, serviceCategories]);
 
   // Match Firestore categories with curated items or fallback to real categories
-  const displayCategories = useMemo(() => {
+  const displayCategories = useMemo<HeroMarketplaceItemView[]>(() => {
     if (!categories || categories.length === 0) {
       return CURATED_DEFAULT_CATEGORIES.map((tpl, i) => ({
         ...tpl,
@@ -310,19 +333,19 @@ export function HeroMarketplace({
             {/* 4 columns across Mobile, Tablet, and Desktop */}
             <div className="grid grid-cols-4 gap-2.5 sm:gap-3.5">
               {itemsToRender.map((item, idx) => {
-                const isService = (item as any).isService;
-                const isServiceType = (item as any).isServiceType;
+                const isService = Boolean(item.isService);
+                const isServiceType = Boolean(item.isServiceType);
                 const href = item.href || (isServiceType ? "#" : `/categories/${item.id}`);
 
                 const handleClick = (e: React.MouseEvent) => {
-                  if (isService) {
+                  if (isService && item.serviceObj) {
                     e.preventDefault();
-                    openServiceModal((item as any).serviceObj);
+                    openServiceModal(item.serviceObj as Parameters<typeof openServiceModal>[0]);
                     return;
                   }
                   if (isServiceType) {
                     e.preventDefault();
-                    onSelectServiceType?.(String((item as any).targetId || item.id));
+                    onSelectServiceType?.(String(item.targetId || item.id));
                     return;
                   }
                 };

@@ -12,7 +12,7 @@ import {
   normalizeBookingItems,
   type NormalizedBookingItem,
 } from "@/lib/server/assignment/bookingItems";
-import { busySlotBlocksPartner } from "@/lib/server/assignment/busySlots";
+import { buildBusySlotPayload, doesBusySlotBlockWindow } from "@/lib/server/assignment/busySlots";
 
 export type PartnerAssignmentRow = {
   partnerId: string;
@@ -180,39 +180,48 @@ export async function commitMultiCategoryAssignments(params: {
   dateKey: string;
   slotLabel: string;
   reserved: number[];
+  startMin?: number;
+  endMin?: number;
+  durationMinutes?: number;
 }): Promise<MultiAssignResult | null> {
   const uniquePartners = [...new Set(params.partnerAssignments.map((a) => a.partnerId))];
   let result: MultiAssignResult | null = null;
 
   await params.db.runTransaction(async (tx) => {
+    const existingByKey = new Map<string, Record<string, unknown> | undefined>();
     for (const partnerId of uniquePartners) {
       for (const index of params.reserved) {
         const ref = params.db.doc(
           `technicians/${partnerId}/busySlots/${buildSlotDocId(params.dateKey, index)}`,
         );
         const snap = await tx.get(ref);
-        if (!snap.exists) continue;
-        const row = snap.data() as Record<string, unknown>;
-        if (busySlotBlocksPartner(row, params.bookingId)) {
+        const row = snap.exists ? (snap.data() as Record<string, unknown>) : undefined;
+        existingByKey.set(`${partnerId}:${index}`, row);
+        if (doesBusySlotBlockWindow(row, params.bookingId, params.startMin, params.endMin)) {
           throw Object.assign(new Error("ALL_TECHS_BUSY"), { code: "ALL_TECHS_BUSY", status: 409 });
         }
       }
     }
 
     for (const partnerId of uniquePartners) {
-      for (const [i, index] of params.reserved.entries()) {
+      for (const index of params.reserved) {
         const ref = params.db.doc(
           `technicians/${partnerId}/busySlots/${buildSlotDocId(params.dateKey, index)}`,
         );
-        tx.set(ref, {
-          date: params.dateKey,
-          slot: index === params.reserved[0] ? params.slotLabel : slotLabelFromIndex(index),
-          slotIndex: index,
-          status: "busy",
-          reason: "booking",
-          bookingId: params.bookingId,
-          createdAt: FieldValue.serverTimestamp(),
-        });
+        tx.set(
+          ref,
+          buildBusySlotPayload({
+            dateKey: params.dateKey,
+            slotIndex: index,
+            slotLabel: index === params.reserved[0] ? params.slotLabel : slotLabelFromIndex(index),
+            bookingId: params.bookingId,
+            existingRow: existingByKey.get(`${partnerId}:${index}`),
+            startMin: params.startMin,
+            endMin: params.endMin,
+            durationMinutes: params.durationMinutes,
+            createdAt: FieldValue.serverTimestamp(),
+          }),
+        );
       }
     }
 
