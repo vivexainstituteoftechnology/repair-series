@@ -1,15 +1,20 @@
 import {
   collection,
-  deleteDoc,
   doc,
   getDoc,
   getDocs,
+  query,
   runTransaction,
   serverTimestamp,
   updateDoc,
+  where,
   type Firestore,
 } from "firebase/firestore";
 import { buildSlotDocId, slotLabelFromIndex } from "@/lib/booking/technician-slots";
+import {
+  normalizeSchedulingSettings,
+  type SchedulingSettings,
+} from "@/lib/booking/scheduling";
 import {
   rankPartnersByDistance,
   fetchTechniciansMatchingCategory,
@@ -110,7 +115,20 @@ async function fetchBusyByTechForDate(
   return out;
 }
 
-/** Mirrors User App `isSlotStillAvailable`, supporting duration-based time windows. */
+async function loadClientSchedulingSettings(
+  db: Firestore,
+): Promise<SchedulingSettings> {
+  try {
+    const snap = await getDoc(doc(db, "settings", "scheduling"));
+    return normalizeSchedulingSettings(
+      snap.exists() ? (snap.data() as Record<string, unknown>) : undefined,
+    );
+  } catch {
+    return normalizeSchedulingSettings(undefined);
+  }
+}
+
+/** Mirrors User App `isSlotStillAvailable`, supporting rolling duration windows and scheduling config. */
 export async function isSlotStillAvailable(
   db: Firestore,
   params: {
@@ -124,13 +142,17 @@ export async function isSlotStillAvailable(
     endMin?: number;
     touchedSlotIndices?: number[];
     platformRadiusKm?: number;
+    ignoreBookingId?: string | null;
   },
 ): Promise<boolean> {
   const dateKey = String(params.dateStr ?? "").trim();
   const idx = Number(params.slotIndex);
   if (isPastDateKey(dateKey)) return false;
 
-  const allTechnicians = await loadTechnicians(db);
+  const [allTechnicians, scheduling] = await Promise.all([
+    loadTechnicians(db),
+    loadClientSchedulingSettings(db),
+  ]);
   const categoryId = getServiceCategoryId(params.service);
   const serviceTypeId = String(params.service.serviceTypeId || "").trim();
   const serviceCategoryId = String(params.service.serviceCategoryId || "").trim();
@@ -160,6 +182,7 @@ export async function isSlotStillAvailable(
     startMin: params.startMin,
     endMin: params.endMin,
     touchedSlotIndices: params.touchedSlotIndices,
+    ignoreBookingId: params.ignoreBookingId,
     userLat: params.userLat,
     userLng: params.userLng,
     dateStr: dateKey,
@@ -167,6 +190,7 @@ export async function isSlotStillAvailable(
     radiusKm: 0,
     allTechnicians,
     busyByTech,
+    scheduling,
   });
 }
 
@@ -313,41 +337,67 @@ export async function releaseBusySlotForBooking(
   booking: Record<string, unknown>,
 ): Promise<void> {
   const techId = String(booking?.technicianId ?? "").trim();
-  const dateStr = String(booking?.scheduledSlotDate ?? "").trim();
+  const dateStr = String(
+    booking?.scheduledSlotDate ?? booking?.scheduleDateKey ?? booking?.date ?? "",
+  ).trim();
   const slotIndex = Number(booking?.scheduledSlotIndex);
   const reserved = Array.isArray(booking?.reservedSlotIndices)
-    ? (booking.reservedSlotIndices as unknown[]).map(Number).filter((n) => Number.isFinite(n) && n >= 1)
+    ? (booking.reservedSlotIndices as unknown[])
+        .map(Number)
+        .filter((n) => Number.isFinite(n) && n >= 1)
     : [];
-  const indices = [...new Set([...(Number.isFinite(slotIndex) && slotIndex >= 1 ? [slotIndex] : []), ...reserved])];
   const bookingId = String(booking?.id ?? "").trim();
-  if (!techId || !dateStr || !indices.length || !bookingId) {
-    return;
+  if (!techId || !bookingId) return;
+
+  const docIds = new Set<string>();
+  if (dateStr) {
+    for (const idx of [
+      ...(Number.isFinite(slotIndex) && slotIndex >= 1 ? [slotIndex] : []),
+      ...reserved,
+    ]) {
+      docIds.add(buildSlotDocId(dateStr, idx));
+    }
   }
-  for (const idx of indices) {
-    const docId = buildSlotDocId(dateStr, idx);
+  try {
+    const byBookingSnap = await getDocs(
+      query(
+        collection(db, "technicians", techId, "busySlots"),
+        where("bookingId", "==", bookingId),
+      ),
+    );
+    byBookingSnap.forEach((d) => docIds.add(d.id));
+  } catch {
+    /* fallback to explicit indices if query fails */
+  }
+
+  for (const docId of docIds) {
     const busyRef = doc(db, "technicians", techId, "busySlots", docId);
-    const snap = await getDoc(busyRef);
-    if (!snap.exists()) continue;
-    const data = (snap.data() || {}) as Record<string, unknown>;
-    const windows = Array.isArray(data.bookedWindows)
-      ? (data.bookedWindows as Array<Record<string, unknown>>)
-      : [];
-    if (windows.length > 0) {
-      const remaining = windows.filter((w) => String(w?.bookingId ?? "").trim() !== bookingId);
-      if (remaining.length > 0) {
-        await updateDoc(busyRef, {
-          bookingId: String(remaining[0]?.bookingId ?? "").trim(),
-          bookedWindows: remaining,
-        });
-      } else {
-        await deleteDoc(busyRef);
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(busyRef);
+      if (!snap.exists()) return;
+      const data = (snap.data() || {}) as Record<string, unknown>;
+      const windows = Array.isArray(data.bookedWindows)
+        ? (data.bookedWindows as Array<Record<string, unknown>>)
+        : [];
+      if (windows.length > 0) {
+        const remaining = windows.filter(
+          (w) => String(w?.bookingId ?? "").trim() !== bookingId,
+        );
+        if (remaining.length > 0) {
+          tx.update(busyRef, {
+            bookingId: String(remaining[0]?.bookingId ?? "").trim(),
+            bookedWindows: remaining,
+          });
+        } else {
+          tx.delete(busyRef);
+        }
+        return;
       }
-      continue;
-    }
-    const bid = String(data.bookingId ?? "").trim();
-    if (bid === bookingId) {
-      await deleteDoc(busyRef);
-    }
+      const bid = String(data.bookingId ?? "").trim();
+      if (bid === bookingId) {
+        tx.delete(busyRef);
+      }
+    });
   }
 }
 

@@ -113,7 +113,7 @@ export function SchedulingSettingsPage() {
               disabled={loading || saving}
               onChange={(event) => update('slotIntervalMinutes', event.target.value)}
             >
-              <option value={15}>15 minutes</option>
+              <option value={15}>15 minutes (Rolling slots — Recommended)</option>
               <option value={30}>30 minutes</option>
               <option value={60}>60 minutes</option>
             </Select>

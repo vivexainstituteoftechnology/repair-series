@@ -569,7 +569,18 @@ export const PartnerApi = {
     apiRequest<{
       ok: boolean;
       date: string;
-      slots: Array<{ slotIndex: number; label: string; slotDocId: string }>;
+      durationMinutes?: number;
+      slots: Array<{
+        id?: string;
+        slotIndex: number;
+        startMin?: number;
+        endMin?: number;
+        durationMinutes?: number;
+        touchedSlotIndices?: number[];
+        label: string;
+        shortLabel?: string;
+        slotDocId: string;
+      }>;
     }>(
       `/api/bookings/partner-free-slots?date=${encodeURIComponent(date)}${
         bookingId ? `&bookingId=${encodeURIComponent(bookingId)}` : ""
@@ -584,6 +595,10 @@ export const PartnerApi = {
     damagedPartImageUrl: string;
     expectedReturnDate: string;
     expectedReturnSlotIndex: number;
+    expectedReturnSlotId?: string;
+    expectedReturnStartMin?: number;
+    expectedReturnEndMin?: number;
+    expectedReturnSlotLabel?: string;
   }) =>
     apiRequest("/api/bookings/pause-request", {
       method: "POST",

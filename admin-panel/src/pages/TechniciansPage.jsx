@@ -8,6 +8,7 @@ import { formatSkillsDisplay } from '../utils/helpers'
 import { subscribeTechnicianBusySlots } from '../services/technicianBusySlots'
 import { normalizeShiftStatus, normalizeVerificationStatus } from '../utils/technicianVerification'
 import {
+  formatMinuteRangeLabel,
   SCHED_DAY_END_EXCL,
   SCHED_DAY_START_HOUR,
   slotDisplayKind,
@@ -51,13 +52,19 @@ function TechnicianSlotCalendar({ technicianId, dateKey }) {
             : kind === 'booking'
               ? 'border-orange-500/50 bg-orange-500/10'
               : 'border-red-500/50 bg-red-500/10'
+        const windows = Array.isArray(doc?.bookedWindows) ? doc.bookedWindows : []
+        const windowLabels = windows
+          .filter((w) => Number.isFinite(Number(w?.startMin)) && Number.isFinite(Number(w?.endMin)))
+          .map((w) => `${formatMinuteRangeLabel(Number(w.startMin), Number(w.endMin))} (${w.bookingId || 'Booking'})`)
         const sub =
           kind === 'free'
             ? 'Available'
             : kind === 'booking'
-              ? doc?.bookingId
-                ? `Booked · ${doc.bookingId}`
-                : 'Booked'
+              ? windowLabels.length > 0
+                ? windowLabels.join(' · ')
+                : doc?.bookingId
+                  ? `Booked · ${doc.bookingId}`
+                  : 'Booked'
               : 'Manual block'
         return (
           <div key={slotIndex} className={`rounded-xl border px-3 py-2 text-sm ${styles}`}>

@@ -28,7 +28,7 @@ import {
 } from '../utils/bookingAddress'
 import { ROLES } from '../utils/rbac'
 import { verifyBusySlotsFree } from '../services/technicianBusySlots'
-import { getSlotDescriptorsForBookingWindow } from '../utils/technicianSlots'
+import { getIndiaBookingTimeWindow } from '../utils/technicianSlots'
 import { geocodeAddressString } from '../services/geocode'
 import { getBookingLatLng, getTechnicianLatLng, haversineDistanceKm, parseCoord, parseCoordLng } from '../utils/geo'
 import { isTechnicianAssignable } from '../utils/technicianVerification'
@@ -650,15 +650,18 @@ export function BookingsPage() {
         return
       }
 
-      const descriptors = getSlotDescriptorsForBookingWindow(
-        start,
-        durationMinutes + schedulingSettings.travelBufferMinutes,
-      )
-      if (!descriptors.length) {
+      const win = getIndiaBookingTimeWindow(start, durationMinutes)
+      const workStartMin = schedulingSettings.workingHours.startHour * 60
+      const workEndMin = schedulingSettings.workingHours.endHour * 60
+      if (
+        !win.descriptors.length ||
+        win.startMin < workStartMin ||
+        win.endMin > workEndMin
+      ) {
         setCreateAvailability({
           loading: false,
           busyTechIds: new Set(assignableRoster.map((t) => t.id)),
-          error: 'Selected time is outside schedulable slots (08:00–22:00 IST).',
+          error: `Selected time is outside working hours (${schedulingSettings.workingHours.startHour}:00–${schedulingSettings.workingHours.endHour}:00 IST).`,
         })
         return
       }
@@ -684,8 +687,13 @@ export function BookingsPage() {
           if (!service?.categoryId) return true
           return String(t.categoryId || '').trim() === service.categoryId
         })
+        const windowOpts = {
+          startMin: win.startMin,
+          endMin: win.endMin,
+          travelBufferMinutes: schedulingSettings.travelBufferMinutes,
+        }
         for (const t of candidates) {
-          const v = await verifyBusySlotsFree(t.id, descriptors, null)
+          const v = await verifyBusySlotsFree(t.id, win.descriptors, null, windowOpts)
           if (!v.ok) busy.add(t.id)
         }
         setCreateAvailability({ loading: false, busyTechIds: busy, error: '' })
@@ -708,6 +716,8 @@ export function BookingsPage() {
     serviceMap,
     assignableRoster,
     schedulingSettings.travelBufferMinutes,
+    schedulingSettings.workingHours.startHour,
+    schedulingSettings.workingHours.endHour,
   ])
 
   const baseCreateTechnicians = useMemo(
@@ -761,15 +771,18 @@ export function BookingsPage() {
 
       const service = serviceMap[booking.serviceId]
       const durationMinutes = Number(booking.durationMinutes || 60)
-      const descriptors = getSlotDescriptorsForBookingWindow(
-        bookingStart,
-        durationMinutes + schedulingSettings.travelBufferMinutes,
-      )
-      if (!descriptors.length) {
+      const win = getIndiaBookingTimeWindow(bookingStart, durationMinutes)
+      const workStartMin = schedulingSettings.workingHours.startHour * 60
+      const workEndMin = schedulingSettings.workingHours.endHour * 60
+      if (
+        !win.descriptors.length ||
+        win.startMin < workStartMin ||
+        win.endMin > workEndMin
+      ) {
         setAvailability({
           loading: false,
           busyTechIds: new Set(assignableRoster.map((t) => t.id)),
-          error: 'Booking time is outside schedulable slots (08:00–22:00 IST).',
+          error: `Booking time is outside working hours (${schedulingSettings.workingHours.startHour}:00–${schedulingSettings.workingHours.endHour}:00 IST).`,
         })
         return
       }
@@ -782,8 +795,13 @@ export function BookingsPage() {
           if (service?.categoryId && String(t.categoryId || '').trim() !== service.categoryId) return false
           return true
         })
+        const windowOpts = {
+          startMin: win.startMin,
+          endMin: win.endMin,
+          travelBufferMinutes: schedulingSettings.travelBufferMinutes,
+        }
         for (const t of candidates) {
-          const v = await verifyBusySlotsFree(t.id, descriptors, bookingId)
+          const v = await verifyBusySlotsFree(t.id, win.descriptors, bookingId, windowOpts)
           if (!v.ok) busy.add(t.id)
         }
         setAvailability({ loading: false, busyTechIds: busy, error: '' })
@@ -803,6 +821,8 @@ export function BookingsPage() {
     assignableRoster,
     serviceMap,
     schedulingSettings.travelBufferMinutes,
+    schedulingSettings.workingHours.startHour,
+    schedulingSettings.workingHours.endHour,
   ])
 
   useEffect(() => {

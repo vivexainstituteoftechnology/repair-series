@@ -28,6 +28,7 @@ import { parseDurationMinutes } from "@/lib/booking/duration";
 import { resolveBookingSlot, isSlotPast, isPastDateKey } from "@/lib/booking/slots";
 import {
   getSlotIndicesForTimeWindow,
+  scheduledAtFromMinutesIst,
   slotLabelFromIndex,
 } from "@/lib/booking/technician-slots";
 import { getServiceCategoryId } from "@/lib/booking/slot-availability";
@@ -174,13 +175,6 @@ export async function createCustomerBooking(
   const slot = resolveBookingSlot(draft.slotId, draft.slotIndex);
   if (!slot) throw new Error("Invalid time slot selected.");
 
-  if (isPastDateKey(draft.dateKey)) {
-    throw new Error("Cannot book a past date.");
-  }
-  if (isSlotPast(draft.dateKey, slot)) {
-    throw new Error("This time slot has already passed. Please choose a future slot.");
-  }
-
   const durationMinutes =
     draft.durationMinutes != null && Number(draft.durationMinutes) > 0
       ? Number(draft.durationMinutes)
@@ -199,6 +193,20 @@ export async function createCustomerBooking(
       : Array.isArray(slot.touchedSlotIndices) && slot.touchedSlotIndices.length > 0
         ? slot.touchedSlotIndices
         : getSlotIndicesForTimeWindow(startMin, endMin);
+
+  if (isPastDateKey(draft.dateKey)) {
+    throw new Error("Cannot book a past date.");
+  }
+  if (
+    isSlotPast(draft.dateKey, {
+      ...slot,
+      startMin,
+      endMin,
+      durationMinutes,
+    })
+  ) {
+    throw new Error("This time slot has already passed. Please choose a future slot.");
+  }
 
   const bookingAddress = addressFormToBookingAddress(draft.address);
   const userLat = Number(bookingAddress.lat);
@@ -226,11 +234,14 @@ export async function createCustomerBooking(
     );
   }
 
-  const scheduledAtDate = scheduledAtFromLocalSlot(
-    draft.dateKey,
-    Math.floor(startMin / 60),
-    startMin % 60,
-  );
+  const istDate = scheduledAtFromMinutesIst(draft.dateKey, startMin);
+  const scheduledAtDate = !Number.isNaN(istDate.getTime())
+    ? istDate
+    : scheduledAtFromLocalSlot(
+        draft.dateKey,
+        Math.floor(startMin / 60),
+        startMin % 60,
+      );
   if (Number.isNaN(scheduledAtDate.getTime())) {
     throw new Error("Invalid booking date.");
   }
@@ -489,7 +500,9 @@ export async function createCustomerBooking(
     if (
       code === "ALL_TECHS_BUSY" ||
       code === "PAST_SLOT" ||
-      code === "NO_ELIGIBLE_PARTNER"
+      code === "NO_ELIGIBLE_PARTNER" ||
+      code === "OUTSIDE_WORKING_HOURS" ||
+      code === "DAILY_CAPACITY_REACHED"
     ) {
       await Promise.all([
         deleteDoc(ref).catch(() => undefined),
@@ -498,7 +511,9 @@ export async function createCustomerBooking(
       throw new Error(
         code === "PAST_SLOT"
           ? "This time slot has already passed. Please select a future slot."
-          : "This time slot is no longer available. Please choose another available slot.",
+          : code === "OUTSIDE_WORKING_HOURS"
+            ? "Selected slot falls outside service working hours. Please pick another slot."
+            : "This time slot is no longer available. Please choose another available slot.",
       );
     }
     // Transient server/network error: keep booking + persistent queue worker

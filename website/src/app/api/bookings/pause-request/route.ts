@@ -8,12 +8,20 @@ import {
 } from "@/lib/server/auth";
 import { assertActivePartnerAccount } from "@/lib/server/partner-auth";
 import { LIFECYCLE } from "@/lib/booking/lifecycle";
+import { resolveBookingSlot } from "@/lib/booking/slots";
 import {
-  getBusySlotDocumentId,
   isPastDateKey,
-  isSlotPastForDate,
+  partnerFreeForWindow,
+  type BusySlotEntry,
 } from "@/lib/booking/slot-allocation";
-import { slotLabelFromIndex } from "@/lib/booking/technician-slots";
+import {
+  getSlotIndicesForTimeWindow,
+  isTimeWindowPastIst,
+  slotLabelFromIndex,
+  slotStartHourFromIndex,
+} from "@/lib/booking/technician-slots";
+import type { TechnicianDoc } from "@/lib/booking/types";
+import { loadServerSchedulingSettings } from "@/lib/server/assignment/schedulingConfig";
 import { sendBookingNotification } from "@/lib/notifications/send";
 
 export const runtime = "nodejs";
@@ -32,6 +40,10 @@ export async function POST(req: NextRequest) {
       damagedPartImageUrl?: string;
       expectedReturnDate?: string;
       expectedReturnSlotIndex?: number;
+      expectedReturnSlotId?: string;
+      expectedReturnStartMin?: number;
+      expectedReturnEndMin?: number;
+      expectedReturnSlotLabel?: string;
     };
 
     const bookingId = String(body.bookingId || "").trim();
@@ -39,7 +51,6 @@ export async function POST(req: NextRequest) {
     const notes = String(body.notes || "").trim();
     const damagedPartImageUrl = String(body.damagedPartImageUrl || "").trim();
     const expectedReturnDate = String(body.expectedReturnDate || "").trim();
-    const expectedReturnSlotIndex = Number(body.expectedReturnSlotIndex);
 
     if (!bookingId || !reason) {
       return jsonWithCors(req, { error: "Booking ID and pause reason are required." }, { status: 400 });
@@ -53,12 +64,6 @@ export async function POST(req: NextRequest) {
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(expectedReturnDate) || isPastDateKey(expectedReturnDate)) {
       return jsonWithCors(req, { error: "Select a valid upcoming return date." }, { status: 400 });
-    }
-    if (!Number.isInteger(expectedReturnSlotIndex) || expectedReturnSlotIndex < 1 || expectedReturnSlotIndex > 10) {
-      return jsonWithCors(req, { error: "Select a valid return time slot." }, { status: 400 });
-    }
-    if (isSlotPastForDate(expectedReturnDate, expectedReturnSlotIndex)) {
-      return jsonWithCors(req, { error: "Selected return time slot is already in the past." }, { status: 400 });
     }
 
     const db = getAdminDb();
@@ -82,18 +87,95 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const scheduling = await loadServerSchedulingSettings(db);
+    const bookingDuration =
+      Number(booking.durationMinutes) > 0 ? Number(booking.durationMinutes) : 60;
+    const resolvedSlot = resolveBookingSlot(
+      body.expectedReturnSlotId,
+      body.expectedReturnSlotIndex,
+      {
+        stepMinutes: scheduling.slotIntervalMinutes,
+        workStartHour: scheduling.workingHours.startHour,
+        workEndHour: scheduling.workingHours.endHour,
+      },
+    );
+    const rawStartMin =
+      body.expectedReturnStartMin != null && Number.isFinite(Number(body.expectedReturnStartMin))
+        ? Number(body.expectedReturnStartMin)
+        : resolvedSlot?.startMin != null
+          ? resolvedSlot.startMin
+          : Number.isInteger(Number(body.expectedReturnSlotIndex))
+            ? slotStartHourFromIndex(Number(body.expectedReturnSlotIndex)) * 60
+            : NaN;
+    const rawEndMin =
+      body.expectedReturnEndMin != null && Number.isFinite(Number(body.expectedReturnEndMin))
+        ? Number(body.expectedReturnEndMin)
+        : resolvedSlot?.endMin != null
+          ? resolvedSlot.endMin
+          : Number.isFinite(rawStartMin)
+            ? rawStartMin + bookingDuration
+            : NaN;
+
+    if (
+      !Number.isFinite(rawStartMin) ||
+      !Number.isFinite(rawEndMin) ||
+      rawEndMin <= rawStartMin
+    ) {
+      return jsonWithCors(req, { error: "Select a valid return time slot." }, { status: 400 });
+    }
+    if (isTimeWindowPastIst(expectedReturnDate, rawStartMin)) {
+      return jsonWithCors(req, { error: "Selected return time slot is already in the past." }, { status: 400 });
+    }
+
+    const touchedIndices = getSlotIndicesForTimeWindow(rawStartMin, rawEndMin);
+    const expectedReturnSlotIndex =
+      touchedIndices[0] ??
+      (Number.isInteger(Number(body.expectedReturnSlotIndex))
+        ? Number(body.expectedReturnSlotIndex)
+        : 1);
+
     const partnerId = String(booking.technicianId || caller.uid).trim();
-    const slotDocId = getBusySlotDocumentId(expectedReturnDate, expectedReturnSlotIndex);
-    const slotSnap = await db.doc(`technicians/${partnerId}/busySlots/${slotDocId}`).get();
-    if (slotSnap.exists && String(slotSnap.data()?.status || "").toLowerCase() === "busy") {
+    const [techSnap, busySnap] = await Promise.all([
+      db.doc(`technicians/${partnerId}`).get(),
+      db
+        .collection(`technicians/${partnerId}/busySlots`)
+        .where("date", "==", expectedReturnDate)
+        .get(),
+    ]);
+    const techDoc = techSnap.exists
+      ? ({ id: techSnap.id, ...(techSnap.data() as Record<string, unknown>) } as TechnicianDoc)
+      : null;
+    const busyEntries: BusySlotEntry[] = busySnap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Record<string, unknown>),
+    }));
+
+    const isFree = partnerFreeForWindow(
+      busyEntries,
+      expectedReturnDate,
+      touchedIndices,
+      rawStartMin,
+      rawEndMin,
+      bookingId,
+      {
+        reqBufferMinutes: scheduling.travelBufferMinutes,
+        maximumDailyBookings: scheduling.maximumDailyBookings,
+        tech: techDoc,
+        workingHours: scheduling.workingHours,
+      },
+    );
+    if (!isFree) {
       return jsonWithCors(
         req,
-        { error: "That return slot is already booked. Please choose another available slot." },
+        { error: "That return slot overlaps an existing booking or is outside working hours. Please choose another available slot." },
         { status: 409 },
       );
     }
 
-    const slotLabel = slotLabelFromIndex(expectedReturnSlotIndex);
+    const slotLabel =
+      String(body.expectedReturnSlotLabel || "").trim() ||
+      resolvedSlot?.label ||
+      slotLabelFromIndex(expectedReturnSlotIndex);
     const nowIso = new Date().toISOString();
     const pauseRequest = {
       status: "PENDING",
@@ -102,6 +184,13 @@ export async function POST(req: NextRequest) {
       damagedPartImageUrl,
       expectedReturnDate,
       expectedReturnSlotIndex,
+      ...(resolvedSlot?.id || body.expectedReturnSlotId
+        ? { expectedReturnSlotId: String(body.expectedReturnSlotId || resolvedSlot?.id || "") }
+        : {}),
+      expectedReturnStartMin: rawStartMin,
+      expectedReturnEndMin: rawEndMin,
+      expectedReturnDurationMinutes: rawEndMin - rawStartMin,
+      expectedReturnReservedSlotIndices: touchedIndices,
       expectedReturnSlotLabel: slotLabel,
       requestedAt: nowIso,
       requestedBy: caller.uid,

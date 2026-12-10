@@ -4,6 +4,7 @@ import {
   BusySlotRecord,
   PARTNER_DAY_SLOTS,
   formatDateKey,
+  hasCustomerBookingInSlot,
   parseDateKey,
 } from "./calendarService";
 
@@ -155,7 +156,7 @@ export function calculateAvailabilityBreakdown(
     const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
 
     for (const rec of Object.values(slotMap)) {
-      if (rec.bookingId) continue; // Customer bookings do not penalize availability rank
+      if (hasCustomerBookingInSlot(rec)) continue; // Customer bookings do not penalize availability rank
       const hrs = rec.durationHours != null && rec.durationHours > 0 ? rec.durationHours : 1;
       if (!isWeekend && PEAK_SLOT_SET.has(rec.slotIndex)) {
         peakUnavailableHours = Math.round((peakUnavailableHours + hrs) * 100) / 100;
@@ -206,7 +207,7 @@ export function simulateSlotAdjustmentRankImpact(params: {
   for (const ch of proposedChanges) {
     if (!cloned[ch.dateKey]) cloned[ch.dateKey] = {};
     const existing = cloned[ch.dateKey][ch.slotIndex];
-    if (existing?.bookingId) continue;
+    if (hasCustomerBookingInSlot(existing)) continue;
     if (ch.makeUnavailable) {
       cloned[ch.dateKey][ch.slotIndex] = {
         id: `${ch.dateKey}_${ch.slotIndex}`,

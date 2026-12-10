@@ -23,7 +23,9 @@ import {
   BusySlotRecord,
   PARTNER_DAY_SLOTS,
   applyPartnerBreakRange,
+  formatBookedWindowsSummary,
   formatDateKey,
+  hasCustomerBookingInSlot,
   isDateInPast,
   isPeakSlotIndex,
   isSlotInPast,
@@ -168,7 +170,7 @@ export const CalendarScreen = ({ navigation }: any) => {
   const unavailableHistory = useMemo(() => {
     const rows: Array<{ dateKey: string; blockedHours: number; reason: string }> = [];
     for (const [dk, slots] of Object.entries(busySlotsByDate)) {
-      const selfBlocked = Object.values(slots).filter((r) => !r.bookingId);
+      const selfBlocked = Object.values(slots).filter((r) => !hasCustomerBookingInSlot(r));
       if (selfBlocked.length === 0) continue;
       rows.push({
         dateKey: dk,
@@ -466,7 +468,7 @@ export const CalendarScreen = ({ navigation }: any) => {
                 {calendarDays.map((cell) => {
                   const slotsForDay = busySlotsByDate[cell.key] || {};
                   const blockedCount = Object.values(slotsForDay).filter(
-                    (s) => !s.bookingId,
+                    (s) => !hasCustomerBookingInSlot(s),
                   ).length;
                   const isUnavailableDay = blockedCount >= 5;
                   const isSelected = cell.key === selectedDateKey;
@@ -585,7 +587,7 @@ export const CalendarScreen = ({ navigation }: any) => {
               {rollingStripDates.map((d) => {
                 const selected = d.key === selectedDateKey;
                 const dBusy = Object.values(busySlotsByDate[d.key] || {}).filter(
-                  (r) => !r.bookingId,
+                  (r) => !hasCustomerBookingInSlot(r),
                 ).length;
                 const dPast = isDateInPast(d.key);
                 return (
@@ -630,7 +632,8 @@ export const CalendarScreen = ({ navigation }: any) => {
             <View style={styles.slotsList}>
               {PARTNER_DAY_SLOTS.map((slot) => {
                 const record = daySlotRecords[slot.slotIndex];
-                const isBooked = Boolean(record?.bookingId);
+                const isBooked = hasCustomerBookingInSlot(record);
+                const windowSummary = formatBookedWindowsSummary(record);
                 const isPast = isSlotInPast(selectedDateKey, slot.slotIndex);
                 const isAvailable = !record;
                 const isUpdating = togglingSlotIdx === slot.slotIndex;
@@ -669,7 +672,10 @@ export const CalendarScreen = ({ navigation }: any) => {
                           <Text style={styles.pastTagText}>{t("calendar.pastLocked")}</Text>
                         </View>
                       ) : isBooked ? (
-                        <Text style={styles.bookedTagText}>{t("calendar.bookedLocked")}</Text>
+                        <Text style={styles.bookedTagText}>
+                          {t("calendar.bookedLocked")}
+                          {windowSummary ? ` (${windowSummary})` : ""}
+                        </Text>
                       ) : null}
                     </View>
 

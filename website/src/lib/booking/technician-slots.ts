@@ -84,18 +84,59 @@ export function getIndiaDateKeyForDate(date: Date): string {
   return dateKeyFromIndiaParts(p);
 }
 
-/** Start hour for 1-based slot index (User App). */
+/** Returns `{ dateKey, minutesOfDay, ... }` in Asia/Kolkata (`IST`). */
+export function getIndiaNowParts(nowMs = Date.now()) {
+  const p = partsFromDateInTz(new Date(nowMs), TIMEZONE);
+  const hour = p.h === 24 ? 0 : p.h;
+  return {
+    ...p,
+    h: hour,
+    dateKey: dateKeyFromIndiaParts(p),
+    minutesOfDay: hour * 60 + p.min,
+  };
+}
+
+/**
+ * Maps an hour of day (0–23) to a positive 1-based slot index.
+ * Hours 8–23 map to 1–16 (preserving 1–10 for 8:00–18:00 IST); hours 0–7 map to 100–107.
+ */
+export function hourToSlotIndex(hour: number): number | null {
+  const h = Math.floor(Number(hour));
+  if (!Number.isFinite(h) || h < 0 || h > 23) return null;
+  if (h >= SCHEDULE_SLOT_START_HOUR) {
+    return h - SCHEDULE_SLOT_START_HOUR + 1;
+  }
+  return 100 + h;
+}
+
+/** Start hour for a 1-based slot index. */
 export function slotStartHourFromIndex(slotIndex: number): number {
   const idx = Number(slotIndex);
   const mapped = BOOKING_SLOT_START_HOUR_BY_INDEX[idx];
   if (mapped != null) return mapped;
+  if (Number.isInteger(idx) && idx >= 1 && idx <= 16) {
+    return SCHEDULE_SLOT_START_HOUR + idx - 1;
+  }
+  if (Number.isInteger(idx) && idx >= 100 && idx <= 107) {
+    return idx - 100;
+  }
   return SCHEDULE_SLOT_START_HOUR;
+}
+
+function formatHour12Label(hour24: number): string {
+  const h = ((hour24 % 24) + 24) % 24;
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:00`;
 }
 
 export function slotLabelFromIndex(slotIndex: number): string {
   const idx = Number(slotIndex);
   if (idx >= 1 && idx <= BOOKING_SLOT_COUNT) {
     return BOOKING_SLOT_LABELS[idx - 1] ?? `slot-${idx}`;
+  }
+  const startH = slotStartHourFromIndex(idx);
+  if (Number.isInteger(idx) && ((idx >= 1 && idx <= 16) || (idx >= 100 && idx <= 107))) {
+    return `${formatHour12Label(startH)} - ${formatHour12Label(startH + 1)}`;
   }
   return `slot-${slotIndex}`;
 }
@@ -108,6 +149,35 @@ export function scheduledAtFromSlot(dateKey: string, startHour: number): Date {
   return new Date(
     `${dateKey}T${String(startHour).padStart(2, "0")}:00:00+05:30`,
   );
+}
+
+/** Exact IST Date for `(YYYY-MM-DD, startMin)` minutes from midnight. */
+export function scheduledAtFromMinutesIst(
+  dateKey: string,
+  startMin: number,
+): Date {
+  const h = Math.floor(startMin / 60);
+  const m = startMin % 60;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || h < 0 || h > 23 || m < 0 || m > 59) {
+    return new Date(NaN);
+  }
+  return new Date(
+    `${dateKey}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00+05:30`,
+  );
+}
+
+export function isTimeWindowPastIst(
+  dateKey: string,
+  startMin: number,
+  nowMs = Date.now(),
+): boolean {
+  const key = String(dateKey ?? "").trim();
+  const todayIst = getIndiaDateKeyForDate(new Date(nowMs));
+  if (!key || key < todayIst) return true;
+  if (key > todayIst) return false;
+  const slotStart = scheduledAtFromMinutesIst(key, startMin);
+  if (Number.isNaN(slotStart.getTime())) return true;
+  return slotStart.getTime() <= nowMs;
 }
 
 export function descriptorForSlot(
@@ -154,7 +224,7 @@ export function getSlotDescriptorsForBookingWindow(
 }
 
 /**
- * Returns all 1-based hourly slot indices (1–10) that intersect a [startMin, endMin) window
+ * Returns all 1-based hourly slot indices that intersect a [startMin, endMin) window
  * in minutes from midnight (e.g., 9:30–11:00 = [570, 660) → [2, 3]; 8:00–8:30 = [480, 510) → [1]).
  */
 export function getSlotIndicesForTimeWindow(
@@ -165,12 +235,30 @@ export function getSlotIndicesForTimeWindow(
     return [];
   }
   const indices: number[] = [];
-  for (let idx = 1; idx <= BOOKING_SLOT_COUNT; idx++) {
-    const hourStart = BOOKING_SLOT_START_HOUR_BY_INDEX[idx]! * 60;
+  const firstHour = Math.max(0, Math.floor(startMin / 60));
+  const lastHourExcl = Math.min(24, Math.ceil(endMin / 60));
+  for (let h = firstHour; h < lastHourExcl; h++) {
+    const hourStart = h * 60;
     const hourEnd = hourStart + 60;
     if (hourStart < endMin && startMin < hourEnd) {
-      indices.push(idx);
+      const idx = hourToSlotIndex(h);
+      if (idx != null) indices.push(idx);
     }
+  }
+  return indices;
+}
+
+/** All hourly slot indices within a global working-hours range [startHour, endHour). */
+export function getWorkingHourSlotIndices(
+  workStartHour = SCHEDULE_SLOT_START_HOUR,
+  workEndHour = 18,
+): number[] {
+  const s = Math.max(0, Math.min(23, Math.floor(workStartHour)));
+  const e = Math.max(s + 1, Math.min(24, Math.ceil(workEndHour)));
+  const indices: number[] = [];
+  for (let h = s; h < e; h++) {
+    const idx = hourToSlotIndex(h);
+    if (idx != null) indices.push(idx);
   }
   return indices;
 }

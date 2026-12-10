@@ -9,8 +9,18 @@ import {
   isTimeWindowPastForDate,
 } from "@/lib/booking/slots";
 import {
+  doBufferedWindowsConflict,
+  doIntervalsOverlap,
+  normalizeSchedulingSettings,
+  resolveTechnicianWorkingWindowMin,
+  type SchedulingSettings,
+} from "@/lib/booking/scheduling";
+import {
   BOOKING_SLOT_START_HOUR_BY_INDEX,
+  getIndiaDateKeyForDate,
   getSlotIndicesForTimeWindow,
+  isTimeWindowPastIst,
+  slotStartHourFromIndex,
 } from "@/lib/booking/technician-slots";
 import { technicianMatchesPartnerServices } from "@/lib/booking/partnerServices";
 import type { TechnicianDoc } from "@/lib/booking/types";
@@ -21,6 +31,7 @@ export type BookedWindowEntry = {
   startMin?: number;
   endMin?: number;
   durationMinutes?: number;
+  bufferMinutes?: number;
 };
 
 export type BusySlotEntry = {
@@ -28,6 +39,8 @@ export type BusySlotEntry = {
   date?: string;
   slotIndex?: number;
   status?: string;
+  source?: string;
+  reason?: string;
   bookingId?: string;
   bookedWindows?: BookedWindowEntry[];
 };
@@ -41,26 +54,21 @@ export function formatLocalDateKey(d: Date = new Date()): string {
 }
 
 export function isPastDateKey(dateStr: string, now = new Date()): boolean {
-  return String(dateStr ?? "").trim() < formatLocalDateKey(now);
+  const trimmed = String(dateStr ?? "").trim();
+  if (!trimmed) return true;
+  return trimmed < getIndiaDateKeyForDate(now);
 }
 
-/** Local wall-clock past check — matches User App `isSlotPastForDate`. */
+/** IST wall-clock past check — aligned across browser & backend dispatch. */
 export function isSlotPastForDate(
   dateStr: string,
   slotIndex: number,
   now = new Date(),
 ): boolean {
   const idx = Number(slotIndex);
-  const h = BOOKING_SLOT_START_HOUR_BY_INDEX[idx];
-  if (h == null) return true;
-  const parts = String(dateStr ?? "")
-    .trim()
-    .split("-")
-    .map(Number);
-  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return true;
-  const [y, m, d] = parts;
-  const slotStart = new Date(y, m - 1, d, h, 0, 0, 0);
-  return slotStart.getTime() <= now.getTime();
+  if (!Number.isInteger(idx) || idx < 1) return true;
+  const h = slotStartHourFromIndex(idx);
+  return isTimeWindowPastIst(dateStr, h * 60, now.getTime());
 }
 
 export function isSlotPast(dateKey: string, slot: BookingSlotDef): boolean {
@@ -270,6 +278,8 @@ export function doesBusyEntryBlockWindow(
   reqStartMin?: number,
   reqEndMin?: number,
   ignoreBookingId?: string | null,
+  reqBufferMinutes = 0,
+  defaultExistingBufferMinutes = 0,
 ): boolean {
   if (!entry || !isSlotBusyEntry(entry)) return false;
   const ignoreId = String(ignoreBookingId ?? "").trim();
@@ -288,11 +298,52 @@ export function doesBusyEntryBlockWindow(
       const ws = Number(w.startMin);
       const we = Number(w.endMin);
       if (!Number.isFinite(ws) || !Number.isFinite(we)) return true;
-      return ws < reqEndMin && reqStartMin < we;
+      const wBuf =
+        w.bufferMinutes != null && Number.isFinite(Number(w.bufferMinutes))
+          ? Number(w.bufferMinutes)
+          : defaultExistingBufferMinutes;
+      return doBufferedWindowsConflict(
+        reqStartMin,
+        reqEndMin,
+        reqBufferMinutes,
+        ws,
+        we,
+        wBuf,
+      );
     });
   }
   const existingBid = String(entry.bookingId ?? "").trim();
   if (ignoreId && existingBid === ignoreId) return false;
+  if (
+    reqStartMin != null &&
+    reqEndMin != null &&
+    Number.isFinite(reqStartMin) &&
+    Number.isFinite(reqEndMin)
+  ) {
+    let slotIdx = Number(entry.slotIndex);
+    if (!Number.isFinite(slotIdx) && entry.id && entry.id.includes("_")) {
+      slotIdx = Number(entry.id.split("_")[1]);
+    }
+    if (Number.isFinite(slotIdx) && slotIdx >= 1) {
+      const slotStart = slotStartHourFromIndex(slotIdx) * 60;
+      const slotEnd = slotStart + 60;
+      const isManualBlock =
+        !existingBid &&
+        (String(entry.source ?? "") === "partner_calendar" ||
+          String(entry.reason ?? "") !== "booking");
+      if (isManualBlock) {
+        return doIntervalsOverlap(reqStartMin, reqEndMin, slotStart, slotEnd);
+      }
+      return doBufferedWindowsConflict(
+        reqStartMin,
+        reqEndMin,
+        reqBufferMinutes,
+        slotStart,
+        slotEnd,
+        defaultExistingBufferMinutes,
+      );
+    }
+  }
   return true;
 }
 
@@ -306,17 +357,75 @@ export type SlotStatusItem = DynamicSlotOption & {
   availability: "available" | "booked" | "past" | "unavailable";
 };
 
-function partnerFreeForWindow(
+function busyDocsForDate(busyDocs: BusySlotEntry[], dateKey: string): BusySlotEntry[] {
+  return busyDocs.filter((d) => {
+    const dDate = String(d.date ?? "").trim() || String(d.id ?? "").split("_")[0] || "";
+    return dDate === dateKey && isSlotBusyEntry(d);
+  });
+}
+
+function countDistinctBookingsForDate(
+  dayDocs: BusySlotEntry[],
+  ignoreBookingId?: string | null,
+): number {
+  const ignoreId = String(ignoreBookingId ?? "").trim();
+  const ids = new Set<string>();
+  for (const row of dayDocs) {
+    const windows = Array.isArray(row.bookedWindows) ? row.bookedWindows : [];
+    if (windows.length > 0) {
+      for (const w of windows) {
+        const bid = String(w?.bookingId ?? "").trim();
+        if (bid && bid !== ignoreId) ids.add(bid);
+      }
+      continue;
+    }
+    const bid = String(row.bookingId ?? "").trim();
+    if (bid && bid !== ignoreId) ids.add(bid);
+  }
+  return ids.size;
+}
+
+export function partnerFreeForWindow(
   busyDocs: BusySlotEntry[],
   dateKey: string,
   touchedIndices: number[],
   startMin: number,
   endMin: number,
   ignoreBookingId?: string | null,
+  options?: {
+    reqBufferMinutes?: number;
+    maximumDailyBookings?: number;
+    tech?: TechnicianDoc | null;
+    workingHours?: { startHour: number; endHour: number };
+  },
 ): boolean {
+  const techWindow = resolveTechnicianWorkingWindowMin(
+    options?.tech as unknown as Record<string, unknown> | undefined,
+    options?.workingHours,
+  );
+  if (startMin < techWindow.startMin || endMin > techWindow.endMin) {
+    return false;
+  }
+
+  const dayDocs = busyDocsForDate(busyDocs, dateKey);
+  const maxDaily = Number(options?.maximumDailyBookings ?? 0);
+  if (maxDaily > 0 && countDistinctBookingsForDate(dayDocs, ignoreBookingId) >= maxDaily) {
+    return false;
+  }
+
+  const buf = Math.max(0, Number(options?.reqBufferMinutes ?? 0) || 0);
+  if (buf > 0) {
+    for (const row of dayDocs) {
+      if (doesBusyEntryBlockWindow(row, startMin, endMin, ignoreBookingId, buf, buf)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   for (const idx of touchedIndices) {
     const row = busyEntryForSlot(busyDocs, dateKey, idx);
-    if (doesBusyEntryBlockWindow(row, startMin, endMin, ignoreBookingId)) {
+    if (doesBusyEntryBlockWindow(row, startMin, endMin, ignoreBookingId, 0, 0)) {
       return false;
     }
   }
@@ -335,6 +444,8 @@ export function computeDurationSlotsAvailability(params: {
   radiusKm: number;
   allTechnicians: TechnicianDoc[];
   busyByTech: Record<string, BusySlotEntry[]>;
+  scheduling?: Partial<SchedulingSettings> | null;
+  now?: Date;
 }): { slots: DynamicSlotOption[]; allSlots: SlotStatusItem[]; debug: SlotVisibilityDebug } {
   const {
     categoryId,
@@ -348,7 +459,12 @@ export function computeDurationSlotsAvailability(params: {
     radiusKm,
     allTechnicians,
     busyByTech,
+    now,
   } = params;
+
+  const sched = normalizeSchedulingSettings(
+    (params.scheduling as Record<string, unknown> | undefined) || undefined,
+  );
 
   const groups: RequiredCategoryGroup[] =
     Array.isArray(requiredGroups) && requiredGroups.length > 0
@@ -368,7 +484,11 @@ export function computeDurationSlotsAvailability(params: {
   });
 
   const primaryIds = groupTechPools[0]?.map((t) => t.id) ?? [];
-  const generated = generateDurationSlots(durationMinutes);
+  const generated = generateDurationSlots(durationMinutes, {
+    stepMinutes: sched.slotIntervalMinutes,
+    workStartHour: sched.workingHours.startHour,
+    workEndHour: sched.workingHours.endHour,
+  });
 
   const debug: SlotVisibilityDebug = {
     dateKey,
@@ -388,7 +508,7 @@ export function computeDurationSlotsAvailability(params: {
 
   if (!hasAllEligible) {
     const allSlots: SlotStatusItem[] = generated.map((def) => {
-      const past = Boolean(dateKey) && isTimeWindowPastForDate(dateKey, def.startMin);
+      const past = Boolean(dateKey) && isTimeWindowPastForDate(dateKey, def.startMin, now);
       if (past) debug.pastFiltered += 1;
       return {
         ...def,
@@ -402,7 +522,7 @@ export function computeDurationSlotsAvailability(params: {
   const allSlots: SlotStatusItem[] = [];
 
   for (const def of generated) {
-    if (isTimeWindowPastForDate(dateKey, def.startMin)) {
+    if (isTimeWindowPastForDate(dateKey, def.startMin, now)) {
       debug.pastFiltered += 1;
       allSlots.push({ ...def, availability: "past" });
       continue;
@@ -420,6 +540,13 @@ export function computeDurationSlotsAvailability(params: {
           touched,
           def.startMin,
           def.endMin,
+          null,
+          {
+            reqBufferMinutes: sched.travelBufferMinutes,
+            maximumDailyBookings: sched.maximumDailyBookings,
+            tech: t,
+            workingHours: sched.workingHours,
+          },
         ),
       ),
     );
@@ -452,6 +579,8 @@ export function computeVisibleSlots(params: {
   radiusKm: number;
   allTechnicians: TechnicianDoc[];
   busyByTech: Record<string, BusySlotEntry[]>;
+  scheduling?: Partial<SchedulingSettings> | null;
+  now?: Date;
 }): { slots: BookingSlotDef[]; debug: SlotVisibilityDebug } {
   const { slots, debug } = computeDurationSlotsAvailability(params);
   return { slots, debug };
@@ -473,15 +602,18 @@ export function isSlotStillAvailable(params: {
   radiusKm: number;
   allTechnicians: TechnicianDoc[];
   busyByTech: Record<string, BusySlotEntry[]>;
+  scheduling?: Partial<SchedulingSettings> | null;
 }): boolean {
+  const sched = normalizeSchedulingSettings(
+    (params.scheduling as Record<string, unknown> | undefined) || undefined,
+  );
   const idx = Number(params.slotIndex);
-  const startHour = BOOKING_SLOT_START_HOUR_BY_INDEX[idx];
+  const mappedHour = BOOKING_SLOT_START_HOUR_BY_INDEX[idx];
+  const fallbackHour = mappedHour != null ? mappedHour : slotStartHourFromIndex(idx);
   const reqStartMin =
     params.startMin != null && Number.isFinite(params.startMin)
       ? params.startMin
-      : startHour != null
-        ? startHour * 60
-        : NaN;
+      : fallbackHour * 60;
   const dur = Number(params.durationMinutes) > 0 ? Number(params.durationMinutes) : 60;
   const reqEndMin =
     params.endMin != null && Number.isFinite(params.endMin)
@@ -491,10 +623,18 @@ export function isSlotStillAvailable(params: {
         : NaN;
 
   if (
+    !Number.isFinite(reqStartMin) ||
+    !Number.isFinite(reqEndMin) ||
+    reqEndMin <= reqStartMin ||
+    reqStartMin < sched.workingHours.startHour * 60 ||
+    reqEndMin > sched.workingHours.endHour * 60
+  ) {
+    return false;
+  }
+
+  if (
     isPastDateKey(params.dateStr) ||
-    (Number.isFinite(reqStartMin)
-      ? isTimeWindowPastForDate(params.dateStr, reqStartMin)
-      : isSlotPastForDate(params.dateStr, idx))
+    isTimeWindowPastForDate(params.dateStr, reqStartMin)
   ) {
     return false;
   }
@@ -514,9 +654,7 @@ export function isSlotStillAvailable(params: {
   const touched =
     Array.isArray(params.touchedSlotIndices) && params.touchedSlotIndices.length > 0
       ? params.touchedSlotIndices
-      : Number.isFinite(reqStartMin) && Number.isFinite(reqEndMin)
-        ? getSlotIndicesForTimeWindow(reqStartMin, reqEndMin)
-        : [idx];
+      : getSlotIndicesForTimeWindow(reqStartMin, reqEndMin);
 
   for (const tech of eligible) {
     if (
@@ -527,6 +665,12 @@ export function isSlotStillAvailable(params: {
         reqStartMin,
         reqEndMin,
         params.ignoreBookingId,
+        {
+          reqBufferMinutes: sched.travelBufferMinutes,
+          maximumDailyBookings: sched.maximumDailyBookings,
+          tech,
+          workingHours: sched.workingHours,
+        },
       )
     ) {
       return true;

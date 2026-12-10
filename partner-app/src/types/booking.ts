@@ -189,6 +189,10 @@ export interface BookingDoc {
   scheduledSlotIndex?: number;
   scheduledTime?: string;
   scheduledSlotLabel?: string;
+  scheduledStartMin?: number;
+  scheduledEndMin?: number;
+  durationMinutes?: number;
+  reservedSlotIndices?: number[];
   scheduledSlot?: string;
   timeSlot?: string;
   date?: string;

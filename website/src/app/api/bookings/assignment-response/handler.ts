@@ -10,6 +10,7 @@ import {
 import { publicErrorMessage } from "@/lib/server/http";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assignPartner } from "@/lib/server/assignment/assignPartner";
+import { releaseBookingBusySlotsTransactional } from "@/lib/server/assignment/busySlots";
 import { ASSIGNMENT_STATUS, LIFECYCLE } from "@/lib/booking/lifecycle";
 
 type AssignmentRow = {
@@ -121,6 +122,24 @@ export async function handleAssignmentResponsePost(req: NextRequest) {
         technicianId: result.technicianId,
       });
     } catch (err) {
+      if (techId) {
+        const prevDateStr = String(
+          booking.scheduledSlotDate || booking.scheduleDateKey || booking.date || "",
+        ).trim();
+        const prevReserved = Array.isArray(booking.reservedSlotIndices)
+          ? (booking.reservedSlotIndices as unknown[])
+              .map(Number)
+              .filter((n) => Number.isFinite(n) && n >= 1)
+          : booking.scheduledSlotIndex != null && Number.isFinite(Number(booking.scheduledSlotIndex))
+            ? [Number(booking.scheduledSlotIndex)]
+            : [];
+        await releaseBookingBusySlotsTransactional(db, {
+          technicianId: techId,
+          bookingId,
+          dateStr: prevDateStr,
+          slotIndices: prevReserved,
+        }).catch(() => undefined);
+      }
       await bookingRef.update({
         technicianId: null,
         technicianName: "",

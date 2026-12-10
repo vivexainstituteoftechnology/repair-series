@@ -4,7 +4,16 @@ import {
   rankPartnersByDistance,
 } from "@/lib/booking/slot-allocation";
 import { technicianMatchesPartnerServices } from "@/lib/booking/partnerServices";
-import { buildSlotDocId, slotLabelFromIndex } from "@/lib/booking/technician-slots";
+import {
+  DEFAULT_SCHEDULING_SETTINGS,
+  resolveTechnicianWorkingWindowMin,
+  type SchedulingSettings,
+} from "@/lib/booking/scheduling";
+import {
+  buildSlotDocId,
+  getWorkingHourSlotIndices,
+  slotLabelFromIndex,
+} from "@/lib/booking/technician-slots";
 import type { TechnicianDoc } from "@/lib/booking/types";
 import { ASSIGNMENT_STATUS, LIFECYCLE, partnerAutoAcceptedLifecycleFields } from "@/lib/booking/lifecycle";
 import {
@@ -12,7 +21,11 @@ import {
   normalizeBookingItems,
   type NormalizedBookingItem,
 } from "@/lib/server/assignment/bookingItems";
-import { busySlotBlocksPartner } from "@/lib/server/assignment/busySlots";
+import {
+  buildBusySlotPayload,
+  countDistinctDailyBookingsFromRows,
+  doesBusySlotBlockWindow,
+} from "@/lib/server/assignment/busySlots";
 
 export type PartnerAssignmentRow = {
   partnerId: string;
@@ -180,39 +193,110 @@ export async function commitMultiCategoryAssignments(params: {
   dateKey: string;
   slotLabel: string;
   reserved: number[];
+  startMin?: number;
+  endMin?: number;
+  durationMinutes?: number;
+  scheduling?: SchedulingSettings;
 }): Promise<MultiAssignResult | null> {
   const uniquePartners = [...new Set(params.partnerAssignments.map((a) => a.partnerId))];
+  const sched = params.scheduling ?? DEFAULT_SCHEDULING_SETTINGS;
+  const dayIndices = [
+    ...new Set([
+      ...getWorkingHourSlotIndices(
+        Math.min(8, sched.workingHours.startHour),
+        Math.max(18, sched.workingHours.endHour),
+      ),
+      ...params.reserved,
+    ]),
+  ];
   let result: MultiAssignResult | null = null;
 
   await params.db.runTransaction(async (tx) => {
+    const busyPartners: string[] = [];
+    const existingByKey = new Map<string, Record<string, unknown> | undefined>();
+
+    for (const partnerId of uniquePartners) {
+      const techDoc = params.technicians.find((t) => t.id === partnerId) as
+        | Record<string, unknown>
+        | undefined;
+      if (
+        params.startMin != null &&
+        params.endMin != null &&
+        Number.isFinite(params.startMin) &&
+        Number.isFinite(params.endMin)
+      ) {
+        const partnerWin = resolveTechnicianWorkingWindowMin(techDoc, sched.workingHours);
+        if (params.startMin < partnerWin.startMin || params.endMin > partnerWin.endMin) {
+          busyPartners.push(partnerId);
+          continue;
+        }
+      }
+
+      const dayRefs = dayIndices.map((index) =>
+        params.db.doc(`technicians/${partnerId}/busySlots/${buildSlotDocId(params.dateKey, index)}`),
+      );
+      const daySnaps = await tx.getAll(...dayRefs);
+      const dayRows: Array<Record<string, unknown> | undefined> = [];
+      let blocked = false;
+      for (let i = 0; i < dayIndices.length; i++) {
+        const idx = dayIndices[i]!;
+        const snap = daySnaps[i];
+        const row = snap.exists ? (snap.data() as Record<string, unknown>) : undefined;
+        existingByKey.set(`${partnerId}:${idx}`, row);
+        dayRows.push(row);
+        if (
+          doesBusySlotBlockWindow(
+            row,
+            params.bookingId,
+            params.startMin,
+            params.endMin,
+            sched.travelBufferMinutes,
+            sched.travelBufferMinutes,
+          )
+        ) {
+          blocked = true;
+        }
+      }
+      if (
+        !blocked &&
+        sched.maximumDailyBookings > 0 &&
+        countDistinctDailyBookingsFromRows(dayRows, params.bookingId) >= sched.maximumDailyBookings
+      ) {
+        blocked = true;
+      }
+      if (blocked) {
+        busyPartners.push(partnerId);
+      }
+    }
+
+    if (busyPartners.length > 0) {
+      throw Object.assign(new Error("ALL_TECHS_BUSY"), {
+        code: "ALL_TECHS_BUSY",
+        status: 409,
+        busyPartnerIds: busyPartners,
+      });
+    }
+
     for (const partnerId of uniquePartners) {
       for (const index of params.reserved) {
         const ref = params.db.doc(
           `technicians/${partnerId}/busySlots/${buildSlotDocId(params.dateKey, index)}`,
         );
-        const snap = await tx.get(ref);
-        if (!snap.exists) continue;
-        const row = snap.data() as Record<string, unknown>;
-        if (busySlotBlocksPartner(row, params.bookingId)) {
-          throw Object.assign(new Error("ALL_TECHS_BUSY"), { code: "ALL_TECHS_BUSY", status: 409 });
-        }
-      }
-    }
-
-    for (const partnerId of uniquePartners) {
-      for (const [i, index] of params.reserved.entries()) {
-        const ref = params.db.doc(
-          `technicians/${partnerId}/busySlots/${buildSlotDocId(params.dateKey, index)}`,
+        tx.set(
+          ref,
+          buildBusySlotPayload({
+            dateKey: params.dateKey,
+            slotIndex: index,
+            slotLabel: index === params.reserved[0] ? params.slotLabel : slotLabelFromIndex(index),
+            bookingId: params.bookingId,
+            existingRow: existingByKey.get(`${partnerId}:${index}`),
+            startMin: params.startMin,
+            endMin: params.endMin,
+            durationMinutes: params.durationMinutes,
+            bufferMinutes: sched.travelBufferMinutes,
+            createdAt: FieldValue.serverTimestamp(),
+          }),
         );
-        tx.set(ref, {
-          date: params.dateKey,
-          slot: index === params.reserved[0] ? params.slotLabel : slotLabelFromIndex(index),
-          slotIndex: index,
-          status: "busy",
-          reason: "booking",
-          bookingId: params.bookingId,
-          createdAt: FieldValue.serverTimestamp(),
-        });
       }
     }
 
@@ -235,6 +319,10 @@ export async function commitMultiCategoryAssignments(params: {
       scheduledSlotLabel: params.slotLabel,
       scheduledSlotIndex: params.reserved[0],
       reservedSlotIndices: params.reserved,
+      ...(params.startMin != null ? { scheduledStartMin: params.startMin } : {}),
+      ...(params.endMin != null ? { scheduledEndMin: params.endMin } : {}),
+      ...(params.durationMinutes != null ? { durationMinutes: params.durationMinutes } : {}),
+      travelBufferMinutes: sched.travelBufferMinutes,
     });
 
     result = {

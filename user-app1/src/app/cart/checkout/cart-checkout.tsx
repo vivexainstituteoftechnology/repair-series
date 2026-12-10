@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { deleteDoc, doc } from "firebase/firestore";
+import { releaseBusySlotForBooking } from "@/lib/booking/allocation";
 import {
   ArrowLeft,
   BookmarkCheck,
@@ -44,7 +46,9 @@ import {
 } from "@/lib/booking/saved-addresses";
 import {
   formatDateKeyLabel,
+  formatSlotStartTime,
   getDateOptions,
+  groupSlotsByTimeOfDay,
   type BookingSlotDef,
 } from "@/lib/booking/slots";
 import { loadTechnicians } from "@/lib/booking/slot-availability";
@@ -197,7 +201,11 @@ export function CartCheckoutClient() {
   const dateOptions = useMemo(() => getDateOptions(), []);
   const effectiveDate = dateKey || dateOptions[0]?.key || "";
 
-  const { allSlots, loading: slotsLoading, emptyReason } = useRealtimeAvailableSlots({
+  const {
+    availableSlots,
+    loading: slotsLoading,
+    emptyReason,
+  } = useRealtimeAvailableSlots({
     service: primaryService,
     dateKey: effectiveDate,
     lat: address.lat,
@@ -207,6 +215,19 @@ export function CartCheckoutClient() {
     requiredGroups: requiredCategoryGroups,
     refreshToken: slotRefreshToken,
   });
+
+  const slotPeriods = useMemo(
+    () => groupSlotsByTimeOfDay(availableSlots),
+    [availableSlots],
+  );
+
+  const effectiveSelectedSlot = useMemo(() => {
+    if (!selectedSlot) return null;
+    if (step === "slot" && !slotsLoading && !availableSlots.some((s) => s.id === selectedSlot.id)) {
+      return null;
+    }
+    return selectedSlot;
+  }, [selectedSlot, step, slotsLoading, availableSlots]);
 
   useEffect(() => {
     if (!db || items.length === 0) return;
@@ -227,6 +248,7 @@ export function CartCheckoutClient() {
     };
   }, [db, items]);
 
+  // Restore promo code applied on /cart
   useEffect(() => {
     if (promoRestoredRef.current || !db || orderSubtotal <= 0) return;
     promoRestoredRef.current = true;
@@ -412,7 +434,8 @@ export function CartCheckoutClient() {
     }
 
     const liveUser = getAuthClient()?.currentUser;
-    if (!db || !user || !liveUser || liveUser.uid !== user.uid || !selectedSlot || items.length === 0) {
+    const confirmedSlot = effectiveSelectedSlot;
+    if (!db || !user || !liveUser || liveUser.uid !== user.uid || !confirmedSlot || items.length === 0) {
       if (!user || !liveUser) {
         setError("Sign in required to confirm this booking.");
       }
@@ -421,6 +444,8 @@ export function CartCheckoutClient() {
 
     confirmLockRef.current = true;
     setSubmittingMode(preference);
+
+    const createdResults: Awaited<ReturnType<typeof createCustomerBooking>>[] = [];
 
     try {
       const customerName =
@@ -434,7 +459,6 @@ export function CartCheckoutClient() {
       if (!freshQuote) throw new Error("Could not confirm the booking amount.");
       const couponLineId = freshQuote.lines[0]?.lineId;
 
-      const createdResults: Awaited<ReturnType<typeof createCustomerBooking>>[] = [];
       let sharedTechId = "";
 
       for (const group of groups) {
@@ -457,13 +481,13 @@ export function CartCheckoutClient() {
               variationId: line.variationId,
               address,
               dateKey: effectiveDate,
-              slotId: selectedSlot.id,
-              slotIndex: selectedSlot.slotIndex,
-              scheduledSlotLabel: selectedSlot.label,
-              scheduledStartMin: selectedSlot.startMin,
-              scheduledEndMin: selectedSlot.endMin,
+              slotId: confirmedSlot.id,
+              slotIndex: confirmedSlot.slotIndex,
+              scheduledSlotLabel: confirmedSlot.label,
+              scheduledStartMin: confirmedSlot.startMin,
+              scheduledEndMin: confirmedSlot.endMin,
               durationMinutes: totalBookingDurationMinutes,
-              reservedSlotIndices: selectedSlot.touchedSlotIndices,
+              reservedSlotIndices: confirmedSlot.touchedSlotIndices,
             },
             promoCode:
               line.lineId === couponLineId && appliedCoupon?.valid
@@ -578,6 +602,25 @@ export function CartCheckoutClient() {
       });
       setSubmittingMode(null);
     } catch (e) {
+      if (createdResults.length > 0 && confirmedSlot) {
+        await Promise.all(
+          createdResults.map(async (created) => {
+            if (created.technicianId) {
+              await releaseBusySlotForBooking(db, {
+                id: created.bookingId,
+                technicianId: created.technicianId,
+                scheduledSlotDate: created.scheduledDate || effectiveDate,
+                scheduledSlotIndex: confirmedSlot.slotIndex,
+                reservedSlotIndices: confirmedSlot.touchedSlotIndices,
+              }).catch(() => undefined);
+            }
+            await Promise.all([
+              deleteDoc(doc(db, "bookings", created.bookingId)).catch(() => undefined),
+              deleteDoc(doc(db, "partnerAssignmentQueue", created.bookingId)).catch(() => undefined),
+            ]);
+          }),
+        );
+      }
       const msg = e instanceof Error ? e.message : "Checkout failed.";
       if (/no longer available|already passed/i.test(msg)) {
         setSelectedSlot(null);
@@ -631,6 +674,7 @@ export function CartCheckoutClient() {
 
   return (
     <div className="min-h-[80vh] bg-[#F8F6F4] pb-10">
+      {/* Guided Modal / Bottom Sheet */}
       {!successData ? (
         <div className="fixed inset-0 z-[80] flex items-end justify-center md:items-center md:p-6">
           <div
@@ -639,10 +683,12 @@ export function CartCheckoutClient() {
           />
 
           <div className="relative z-10 flex w-full max-h-[92vh] md:max-w-xl flex-col rounded-t-[28px] md:rounded-[28px] bg-white shadow-2xl overflow-hidden animate-in slide-in-from-bottom duration-300 md:fade-in md:zoom-in-95 motion-reduce:animate-none">
+            {/* Drag handle on mobile */}
             <div className="pt-2.5 pb-1 flex justify-center md:hidden shrink-0">
               <div className="w-11 h-1.5 rounded-full bg-slate-300" />
             </div>
 
+            {/* Sheet Top Bar */}
             <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 sm:px-6 py-3.5 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <button
@@ -680,6 +726,7 @@ export function CartCheckoutClient() {
               </Link>
             </div>
 
+            {/* Step Progress Indicator */}
             <div className="grid grid-cols-3 gap-1.5 bg-slate-50/70 px-4 sm:px-6 py-2 shrink-0 border-b border-slate-100">
               {(
                 [
@@ -709,6 +756,7 @@ export function CartCheckoutClient() {
               })}
             </div>
 
+            {/* Scrollable Body */}
             <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-5">
               {error ? (
                 <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs sm:text-sm font-medium text-red-700">
@@ -716,8 +764,12 @@ export function CartCheckoutClient() {
                 </div>
               ) : null}
 
+              {/* ============================================= */}
+              {/* STEP A: CHOOSE DELIVERY ADDRESS               */}
+              {/* ============================================= */}
               {step === "address" ? (
                 <div className="space-y-4">
+                  {/* Option Cards */}
                   <div className="grid gap-3 sm:grid-cols-2">
                     <button
                       type="button"
@@ -777,6 +829,7 @@ export function CartCheckoutClient() {
                     </button>
                   </div>
 
+                  {/* OPTION 1 VIEW: DETECTED CURRENT LOCATION + CONFIRM/EDIT */}
                   {addressMode === "current" ? (
                     <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
                       {locating ? (
@@ -865,6 +918,7 @@ export function CartCheckoutClient() {
                     </div>
                   ) : null}
 
+                  {/* OPTION 2 VIEW: SAVED ADDRESSES LIST */}
                   {addressMode === "saved" ? (
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
@@ -954,6 +1008,7 @@ export function CartCheckoutClient() {
                     </div>
                   ) : null}
 
+                  {/* ADD NEW ADDRESS SUB-FORM */}
                   {addressMode === "add" ? (
                     <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
                       <div className="flex items-center justify-between">
@@ -1034,6 +1089,9 @@ export function CartCheckoutClient() {
                 </div>
               ) : null}
 
+              {/* ============================================= */}
+              {/* STEP B: SELECT DATE & DURATION-BASED SLOTS    */}
+              {/* ============================================= */}
               {step === "slot" ? (
                 <div className="space-y-5">
                   <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">
@@ -1052,6 +1110,7 @@ export function CartCheckoutClient() {
                     </button>
                   </div>
 
+                  {/* Top Section: 7-Day Horizontal Date Slider */}
                   <div>
                     <div className="mb-2 flex items-center justify-between">
                       <span className="text-xs font-bold uppercase tracking-wide text-slate-500 flex items-center gap-1.5">
@@ -1115,86 +1174,89 @@ export function CartCheckoutClient() {
                     </div>
                   </div>
 
+                  {/* Bottom Section: Available Rolling Slots */}
                   <div>
                     <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                        Available Time Slots ({formatDateKeyLabel(effectiveDate)})
+                        Available Start Times ({formatDateKeyLabel(effectiveDate)})
                       </span>
-                      <div className="flex items-center gap-3 text-[10px] font-semibold text-slate-500">
-                        <span className="inline-flex items-center gap-1">
-                          <span className="size-2 rounded-full bg-emerald-500" /> Available
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <span className="size-2 rounded-full bg-slate-300" /> Booked / Past
-                        </span>
-                      </div>
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        15-min intervals · {totalBookingDurationMinutes} min service
+                      </span>
                     </div>
 
                     {slotsLoading ? (
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                        {Array.from({ length: 6 }).map((_, i) => (
+                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                        {Array.from({ length: 8 }).map((_, i) => (
                           <div
                             key={i}
-                            className="h-12 rounded-xl bg-slate-200/80 animate-shimmer"
+                            className="h-11 rounded-xl bg-slate-200/80 animate-shimmer"
                           />
                         ))}
                       </div>
-                    ) : allSlots.length > 0 ? (
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                        {allSlots.map((slot) => {
-                          const isAvailable = slot.availability === "available";
-                          const isSelected = selectedSlot?.id === slot.id;
-                          return (
-                            <button
-                              key={slot.id}
-                              type="button"
-                              disabled={!isAvailable}
-                              onClick={() => {
-                                if (!isAvailable) return;
-                                setSelectedSlot(slot);
-                                setError(null);
-                              }}
-                              className={`flex flex-col items-center justify-center rounded-xl border px-3 py-2.5 text-center transition-all ${
-                                isSelected
-                                  ? "border-[#C86A37] bg-[#FFF7ED] text-[#C86A37] ring-2 ring-[#C86A37]/25 shadow-xs"
-                                  : isAvailable
-                                    ? "border-slate-200 bg-white text-slate-900 hover:border-[#C86A37]/50 active:scale-95"
-                                    : "border-slate-100 bg-slate-100/70 text-slate-400 cursor-not-allowed"
-                              }`}
-                            >
-                              <span className="text-xs font-bold tabular-nums">
-                                {slot.label}
-                              </span>
-                              {!isAvailable ? (
-                                <span className="mt-0.5 text-[10px] font-semibold uppercase">
-                                  {slot.availability === "past"
-                                    ? "Passed"
-                                    : slot.availability === "booked"
-                                      ? "Booked"
-                                      : "Unavailable"}
-                                </span>
-                              ) : null}
-                            </button>
-                          );
-                        })}
+                    ) : slotPeriods.length > 0 ? (
+                      <div className="space-y-4">
+                        {slotPeriods.map((period) => (
+                          <div key={period.key}>
+                            <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                              {period.label}
+                            </div>
+                            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                              {period.slots.map((slot) => {
+                                const isSelected = effectiveSelectedSlot?.id === slot.id;
+                                const startLabel =
+                                  slot.startMin != null
+                                    ? formatSlotStartTime(slot.startMin)
+                                    : slot.shortLabel;
+                                return (
+                                  <button
+                                    key={slot.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedSlot(slot);
+                                      setError(null);
+                                    }}
+                                    className={`flex items-center justify-center rounded-xl border px-2.5 py-2.5 text-center transition-all active:scale-95 ${
+                                      isSelected
+                                        ? "border-[#C86A37] bg-[#FFF7ED] text-[#C86A37] ring-2 ring-[#C86A37]/25 shadow-xs font-extrabold"
+                                        : "border-slate-200 bg-white text-slate-900 hover:border-[#C86A37]/50 font-bold"
+                                    }`}
+                                  >
+                                    <span className="text-xs tabular-nums">
+                                      {startLabel}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                        {effectiveSelectedSlot ? (
+                          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#C86A37]/30 bg-[#FFF7ED] px-3.5 py-2.5 text-xs">
+                            <span className="font-semibold text-[#9a3412]">
+                              Service Window
+                            </span>
+                            <span className="font-extrabold text-[#C86A37] tabular-nums">
+                              {effectiveSelectedSlot.label} ({totalBookingDurationMinutes} min)
+                            </span>
+                          </div>
+                        ) : null}
                       </div>
                     ) : (
                       <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-sm text-slate-500">
                         {emptyReason || "No slots available for this day."}
                       </p>
                     )}
-
-                    {emptyReason && allSlots.length > 0 && !slotsLoading ? (
-                      <p className="mt-3 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs font-semibold text-amber-800">
-                        {emptyReason}
-                      </p>
-                    ) : null}
                   </div>
                 </div>
               ) : null}
 
-              {step === "confirm" && selectedSlot ? (
+              {/* ============================================= */}
+              {/* STEP C: CONFIRM YOUR BOOKING & PAYMENT        */}
+              {/* ============================================= */}
+              {step === "confirm" && effectiveSelectedSlot ? (
                 <div className="space-y-4">
+                  {/* 1. Service Details */}
                   <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
                     <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
                       Service Details
@@ -1238,6 +1300,7 @@ export function CartCheckoutClient() {
                     ) : null}
                   </div>
 
+                  {/* 2. Address & Schedule */}
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
                       <div className="flex items-center justify-between">
@@ -1261,11 +1324,12 @@ export function CartCheckoutClient() {
                         {formatDateKeyLabel(effectiveDate)}
                       </p>
                       <p className="mt-0.5 text-xs font-bold text-[#C86A37]">
-                        {selectedSlot.label} ({totalBookingDurationMinutes} mins)
+                        {effectiveSelectedSlot.label} ({totalBookingDurationMinutes} mins)
                       </p>
                     </div>
                   </div>
 
+                  {/* Promo Code */}
                   <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
                     <div className="flex items-center gap-2">
                       <Tag className="size-4 text-[#C86A37] shrink-0" />
@@ -1294,6 +1358,7 @@ export function CartCheckoutClient() {
                     ) : null}
                   </div>
 
+                  {/* 3. Billing Details */}
                   <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2 text-sm">
                     <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
                       Billing Summary
@@ -1345,6 +1410,7 @@ export function CartCheckoutClient() {
               ) : null}
             </div>
 
+            {/* Sticky Bottom Sheet Action Footer */}
             <div className="border-t border-slate-100 bg-white px-4 sm:px-6 py-3.5 pb-[calc(0.9rem+env(safe-area-inset-bottom,0px))] shrink-0">
               {step === "address" ? (
                 <button
@@ -1369,7 +1435,7 @@ export function CartCheckoutClient() {
               {step === "slot" ? (
                 <button
                   type="button"
-                  disabled={!selectedSlot}
+                  disabled={!effectiveSelectedSlot}
                   onClick={() => {
                     setError(null);
                     setStep("confirm");
@@ -1382,6 +1448,7 @@ export function CartCheckoutClient() {
 
               {step === "confirm" ? (
                 <div className="space-y-2">
+                  {/* Primary Button FIRST: Pay Now */}
                   <button
                     type="button"
                     disabled={submitting}
@@ -1400,6 +1467,7 @@ export function CartCheckoutClient() {
                     </span>
                   </button>
 
+                  {/* Secondary Button BELOW: Pay Later */}
                   <button
                     type="button"
                     disabled={submitting}

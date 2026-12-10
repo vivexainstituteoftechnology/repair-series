@@ -20,6 +20,10 @@ export type EnqueueAssignmentInput = {
   dateStr: string;
   slotIndex: number;
   slotLabel: string;
+  reservedSlotIndices?: number[];
+  startMin?: number;
+  endMin?: number;
+  durationMinutes?: number;
   categoryId: string;
   serviceTypeId?: string;
   serviceCategoryId?: string;
@@ -62,6 +66,12 @@ export async function enqueuePartnerAssignment(
       dateStr: String(input.dateStr || "").trim(),
       slotIndex: Number(input.slotIndex) || 1,
       slotLabel: String(input.slotLabel || "").trim(),
+      ...(Array.isArray(input.reservedSlotIndices) && input.reservedSlotIndices.length
+        ? { reservedSlotIndices: input.reservedSlotIndices.map(Number) }
+        : {}),
+      ...(input.startMin != null ? { startMin: Number(input.startMin) } : {}),
+      ...(input.endMin != null ? { endMin: Number(input.endMin) } : {}),
+      ...(input.durationMinutes != null ? { durationMinutes: Number(input.durationMinutes) } : {}),
       categoryId: String(input.categoryId || "").trim(),
       ...(input.serviceTypeId ? { serviceTypeId: String(input.serviceTypeId).trim() } : {}),
       ...(input.serviceCategoryId ? { serviceCategoryId: String(input.serviceCategoryId).trim() } : {}),
@@ -122,6 +132,12 @@ export async function processPartnerAssignmentQueue(
               dateStr: String(b.scheduledSlotDate || b.date || ""),
               slotIndex: Number(b.scheduledSlotIndex) || 1,
               slotLabel: String(b.scheduledSlotLabel || b.time || ""),
+              reservedSlotIndices: Array.isArray(b.reservedSlotIndices)
+                ? (b.reservedSlotIndices as number[])
+                : undefined,
+              startMin: b.scheduledStartMin != null ? Number(b.scheduledStartMin) : undefined,
+              endMin: b.scheduledEndMin != null ? Number(b.scheduledEndMin) : undefined,
+              durationMinutes: b.durationMinutes != null ? Number(b.durationMinutes) : undefined,
               categoryId: String(b.categoryId || ""),
               serviceTypeId: String(b.serviceTypeId || ""),
               serviceCategoryId: String(b.serviceCategoryId || ""),
@@ -205,6 +221,29 @@ export async function processPartnerAssignmentQueue(
         dateStr: String(data.dateStr || bookingData.scheduledSlotDate || bookingData.date || ""),
         slotIndex: Number(data.slotIndex || bookingData.scheduledSlotIndex) || 1,
         slotLabel: String(data.slotLabel || bookingData.scheduledSlotLabel || bookingData.time || ""),
+        reservedSlotIndices: Array.isArray(data.reservedSlotIndices)
+          ? (data.reservedSlotIndices as number[])
+          : Array.isArray(bookingData.reservedSlotIndices)
+            ? (bookingData.reservedSlotIndices as number[])
+            : undefined,
+        startMin:
+          data.startMin != null
+            ? Number(data.startMin)
+            : bookingData.scheduledStartMin != null
+              ? Number(bookingData.scheduledStartMin)
+              : undefined,
+        endMin:
+          data.endMin != null
+            ? Number(data.endMin)
+            : bookingData.scheduledEndMin != null
+              ? Number(bookingData.scheduledEndMin)
+              : undefined,
+        durationMinutes:
+          data.durationMinutes != null
+            ? Number(data.durationMinutes)
+            : bookingData.durationMinutes != null
+              ? Number(bookingData.durationMinutes)
+              : undefined,
         categoryId: String(data.categoryId || bookingData.categoryId || ""),
         serviceTypeId: data.serviceTypeId ? String(data.serviceTypeId) : undefined,
         serviceCategoryId: data.serviceCategoryId ? String(data.serviceCategoryId) : undefined,
@@ -227,7 +266,10 @@ export async function processPartnerAssignmentQueue(
     } catch (err) {
       const errCode = String((err as { code?: string }).code || "");
       const errMsg = String((err as Error)?.message || "Assignment failed");
-      const isCapacityIssue = errCode === "ALL_TECHS_BUSY" || errCode === "NO_ELIGIBLE_PARTNER";
+      const isCapacityIssue =
+        errCode === "ALL_TECHS_BUSY" ||
+        errCode === "NO_ELIGIBLE_PARTNER" ||
+        errCode === "DAILY_CAPACITY_REACHED";
 
       logAssignmentFailure({
         stage: "queue-worker",

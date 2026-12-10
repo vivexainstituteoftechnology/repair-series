@@ -7,8 +7,20 @@ import {
   requireApiCaller,
 } from "@/lib/server/auth";
 import { LIFECYCLE } from "@/lib/booking/lifecycle";
-import { getBusySlotDocumentId } from "@/lib/booking/slot-allocation";
-import { slotLabelFromIndex } from "@/lib/booking/technician-slots";
+import { resolveTechnicianWorkingWindowMin } from "@/lib/booking/scheduling";
+import {
+  buildSlotDocId,
+  getSlotIndicesForTimeWindow,
+  getWorkingHourSlotIndices,
+  slotLabelFromIndex,
+  slotStartHourFromIndex,
+} from "@/lib/booking/technician-slots";
+import {
+  buildBusySlotPayload,
+  countDistinctDailyBookingsFromRows,
+  doesBusySlotBlockWindow,
+} from "@/lib/server/assignment/busySlots";
+import { loadServerSchedulingSettings } from "@/lib/server/assignment/schedulingConfig";
 import { sendBookingNotification } from "@/lib/notifications/send";
 
 export const runtime = "nodejs";
@@ -39,6 +51,7 @@ export async function POST(req: NextRequest) {
     }
 
     const db = getAdminDb();
+    const scheduling = await loadServerSchedulingSettings(db);
     const bookingRef = db.doc(`bookings/${bookingId}`);
 
     let bookingSnapshotData: Record<string, unknown> = {};
@@ -90,21 +103,105 @@ export async function POST(req: NextRequest) {
 
       const partnerId = String(booking.technicianId || "").trim();
       const dateKey = String(reqObj.expectedReturnDate || "").trim();
-      const slotIndex = Number(reqObj.expectedReturnSlotIndex);
-      if (!partnerId || !dateKey || !Number.isInteger(slotIndex)) {
+      const rawStartMin = Number(reqObj.expectedReturnStartMin);
+      const rawEndMin = Number(reqObj.expectedReturnEndMin);
+      const rawSlotIndex = Number(reqObj.expectedReturnSlotIndex);
+
+      const startMin = Number.isFinite(rawStartMin)
+        ? rawStartMin
+        : Number.isInteger(rawSlotIndex) && rawSlotIndex >= 1
+          ? slotStartHourFromIndex(rawSlotIndex) * 60
+          : NaN;
+      const bookingDur =
+        Number(reqObj.expectedReturnDurationMinutes) > 0
+          ? Number(reqObj.expectedReturnDurationMinutes)
+          : Number(booking.durationMinutes) > 0
+            ? Number(booking.durationMinutes)
+            : 60;
+      const endMin = Number.isFinite(rawEndMin) && rawEndMin > startMin
+        ? rawEndMin
+        : Number.isFinite(startMin)
+          ? startMin + bookingDur
+          : NaN;
+
+      const reservedIndices =
+        Array.isArray(reqObj.expectedReturnReservedSlotIndices) &&
+        reqObj.expectedReturnReservedSlotIndices.length > 0
+          ? (reqObj.expectedReturnReservedSlotIndices as unknown[])
+              .map(Number)
+              .filter((n) => Number.isInteger(n) && n >= 1)
+          : Number.isFinite(startMin) && Number.isFinite(endMin)
+            ? getSlotIndicesForTimeWindow(startMin, endMin)
+            : Number.isInteger(rawSlotIndex)
+              ? [rawSlotIndex]
+              : [];
+
+      const slotIndex = reservedIndices[0] ?? rawSlotIndex;
+      if (
+        !partnerId ||
+        !dateKey ||
+        !Number.isFinite(startMin) ||
+        !Number.isFinite(endMin) ||
+        !reservedIndices.length
+      ) {
         throw Object.assign(new Error("Invalid return slot metadata on pause request."), {
           status: 400,
         });
       }
 
-      const slotDocId = getBusySlotDocumentId(dateKey, slotIndex);
-      const slotRef = db.doc(`technicians/${partnerId}/busySlots/${slotDocId}`);
-      const slotSnap = await tx.get(slotRef);
-      if (slotSnap.exists && String(slotSnap.data()?.status || "").toLowerCase() === "busy") {
-        const existingBid = String(slotSnap.data()?.bookingId || "");
-        if (existingBid && existingBid !== bookingId) {
+      const techRef = db.doc(`technicians/${partnerId}`);
+      const allDayIndices = [...new Set([
+        ...getWorkingHourSlotIndices(
+          Math.min(8, scheduling.workingHours.startHour),
+          Math.max(18, scheduling.workingHours.endHour),
+        ),
+        ...reservedIndices,
+      ])];
+      const dayRefs = allDayIndices.map((idx) =>
+        db.doc(`technicians/${partnerId}/busySlots/${buildSlotDocId(dateKey, idx)}`),
+      );
+      const [techSnap, ...daySnaps] = await tx.getAll(techRef, ...dayRefs);
+      const techData = techSnap.exists ? (techSnap.data() as Record<string, unknown>) : undefined;
+      const partnerWin = resolveTechnicianWorkingWindowMin(techData, scheduling.workingHours);
+      if (startMin < partnerWin.startMin || endMin > partnerWin.endMin) {
+        throw Object.assign(
+          new Error("The requested return slot falls outside partner working hours."),
+          { status: 409 },
+        );
+      }
+
+      const rowByIndex = new Map<number, Record<string, unknown> | undefined>();
+      const dayRows: Array<Record<string, unknown> | undefined> = [];
+      for (let i = 0; i < allDayIndices.length; i++) {
+        const snapRow = daySnaps[i];
+        const row = snapRow.exists ? (snapRow.data() as Record<string, unknown>) : undefined;
+        rowByIndex.set(allDayIndices[i], row);
+        dayRows.push(row);
+      }
+
+      if (
+        scheduling.maximumDailyBookings > 0 &&
+        countDistinctDailyBookingsFromRows(dayRows, bookingId) >= scheduling.maximumDailyBookings
+      ) {
+        throw Object.assign(
+          new Error("Partner has reached maximum daily booking capacity on that date."),
+          { status: 409 },
+        );
+      }
+
+      for (const row of dayRows) {
+        if (
+          doesBusySlotBlockWindow(
+            row,
+            bookingId,
+            startMin,
+            endMin,
+            scheduling.travelBufferMinutes,
+            scheduling.travelBufferMinutes,
+          )
+        ) {
           throw Object.assign(
-            new Error("The requested return slot is no longer available. Ask partner to select another slot."),
+            new Error("The requested return slot overlaps an existing booking. Ask partner to select another slot."),
             { status: 409 },
           );
         }
@@ -118,6 +215,8 @@ export async function POST(req: NextRequest) {
         damagedPartImageUrl: String(reqObj.damagedPartImageUrl || ""),
         expectedReturnDate: dateKey,
         expectedReturnSlotIndex: slotIndex,
+        expectedReturnStartMin: startMin,
+        expectedReturnEndMin: endMin,
         expectedReturnSlotLabel: slotLabel,
         pausedAt: nowIso,
         status: "Paused",
@@ -126,15 +225,25 @@ export async function POST(req: NextRequest) {
       const prevHistory = Array.isArray(booking.pauseHistory) ? [...booking.pauseHistory] : [];
       prevHistory.push(pauseEntry);
 
-      tx.set(slotRef, {
-        date: dateKey,
-        slot: slotLabel,
-        slotIndex,
-        status: "busy",
-        reason: "paused_return",
-        bookingId,
-        createdAt: FieldValue.serverTimestamp(),
-      });
+      for (const idx of reservedIndices) {
+        const ref = db.doc(`technicians/${partnerId}/busySlots/${buildSlotDocId(dateKey, idx)}`);
+        tx.set(
+          ref,
+          buildBusySlotPayload({
+            dateKey,
+            slotIndex: idx,
+            slotLabel: idx === slotIndex ? slotLabel : slotLabelFromIndex(idx),
+            bookingId,
+            existingRow: rowByIndex.get(idx),
+            startMin,
+            endMin,
+            durationMinutes: endMin - startMin,
+            bufferMinutes: scheduling.travelBufferMinutes,
+            reason: "paused_return",
+            createdAt: FieldValue.serverTimestamp(),
+          }),
+        );
+      }
 
       tx.update(bookingRef, {
         status: "Paused",

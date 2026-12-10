@@ -1,8 +1,12 @@
 "use client";
 
-import { collection, onSnapshot } from "firebase/firestore";
+import { collection, doc, onSnapshot } from "firebase/firestore";
 import { useEffect, useMemo, useState } from "react";
 import type { BookingSlotDef } from "@/lib/booking/slots";
+import {
+  normalizeSchedulingSettings,
+  type SchedulingSettings,
+} from "@/lib/booking/scheduling";
 import {
   computeDurationSlotsAvailability,
   techMatchesCategory,
@@ -85,6 +89,7 @@ export function useRealtimeAvailableSlots(params: {
 
     let allTechnicians: Awaited<ReturnType<typeof loadTechnicians>> = [];
     const busyByTech: Record<string, BusySlotEntry[]> = {};
+    let scheduling: SchedulingSettings = normalizeSchedulingSettings(undefined);
     const categoryId = service ? getServiceCategoryId(service) : requiredGroups?.[0]?.categoryId || "";
     const serviceTypeId = service ? String(service.serviceTypeId || "").trim() : "";
     const serviceCategoryId = service ? String(service.serviceCategoryId || "").trim() : "";
@@ -103,6 +108,7 @@ export function useRealtimeAvailableSlots(params: {
         radiusKm: 0,
         allTechnicians,
         busyByTech,
+        scheduling,
       });
       logSlotDebug(debug);
       let nextReason: string | null = null;
@@ -122,6 +128,23 @@ export function useRealtimeAvailableSlots(params: {
         emptyReason: nextReason,
       });
     };
+
+    unsubs.push(
+      onSnapshot(
+        doc(db, "settings", "scheduling"),
+        (snap) => {
+          scheduling = normalizeSchedulingSettings(
+            snap.exists() ? (snap.data() as Record<string, unknown>) : undefined,
+          );
+          if (allTechnicians.length > 0) {
+            recompute();
+          }
+        },
+        () => {
+          scheduling = normalizeSchedulingSettings(undefined);
+        },
+      ),
+    );
 
     (async () => {
       try {

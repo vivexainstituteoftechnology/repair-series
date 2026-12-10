@@ -10,7 +10,9 @@ import { parseDurationMinutes } from "@/lib/booking/duration";
 import { evaluateReschedule, slotStartMsFromBooking } from "@/lib/booking/cancellationPolicy";
 import {
   formatDateKeyLabel,
+  formatSlotStartTime,
   getDateOptions,
+  groupSlotsByTimeOfDay,
   type BookingSlotDef,
 } from "@/lib/booking/slots";
 import { useRealtimeAvailableSlots } from "@/hooks/use-realtime-available-slots";
@@ -68,7 +70,7 @@ export function BookingReschedulePanel({ booking, bookingId }: Props) {
     Number(bookingRecord.durationMinutes) ||
     parseDurationMinutes(service?.duration, 60);
 
-  const { availableSlots, allSlots, loading: slotsLoading } = useRealtimeAvailableSlots({
+  const { availableSlots, loading: slotsLoading } = useRealtimeAvailableSlots({
     service,
     dateKey: effectiveDate,
     lat: Number.isFinite(lat) ? lat : null,
@@ -80,7 +82,8 @@ export function BookingReschedulePanel({ booking, bookingId }: Props) {
 
   if (!isUpcomingStatus) return null;
 
-  const visibleSlots = allSlots.filter((s) => s.availability !== "past");
+  const groupedAvailable = groupSlotsByTimeOfDay(availableSlots);
+  const slotGroups = groupedAvailable;
 
   const onSave = async () => {
     if (!db || !user || !slot || saving) return;
@@ -193,47 +196,48 @@ export function BookingReschedulePanel({ booking, bookingId }: Props) {
             <div className="flex items-center gap-2 py-2 text-sm text-[#64748b]">
               <Loader2 className="size-4 animate-spin text-[#C86A37]" /> Finding open {durationMinutes}-min slots…
             </div>
-          ) : visibleSlots.length === 0 ? (
+          ) : slotGroups.length === 0 ? (
             <p className="rounded-xl bg-slate-50 p-3 text-xs font-medium text-[#64748b]">
-              No remaining slots for this day. Try another date.
+              No available slots for this day. Try another date above.
             </p>
           ) : (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {visibleSlots.map((s) => {
-                const isAvail = s.availability === "available";
-                const isSelected = slot?.id === s.id;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    disabled={!isAvail}
-                    onClick={() => isAvail && setSlot(s)}
-                    className={[
-                      "rounded-xl border px-2.5 py-2 text-left text-xs font-bold transition-all",
-                      !isAvail
-                        ? "cursor-not-allowed border-slate-100 bg-slate-50 text-slate-400 line-through"
-                        : isSelected
-                          ? "border-[#C86A37] bg-[#C86A37] text-white shadow-xs"
-                          : "border-slate-200 bg-white text-slate-800 hover:border-[#C86A37]/40 hover:bg-[#FFF7ED]/50",
-                    ].join(" ")}
-                  >
-                    <div>{s.label}</div>
-                    {!isAvail ? (
-                      <div className="mt-0.5 text-[10px] font-medium no-underline">
-                        {s.availability === "booked" ? "Booked" : "Unavailable"}
-                      </div>
-                    ) : null}
-                  </button>
-                );
-              })}
+            <div className="space-y-3">
+              {slotGroups.map((group) => (
+                <div key={group.key}>
+                  <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                    {group.label}
+                  </p>
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                    {group.slots.map((s) => {
+                      const isSelected = slot?.id === s.id;
+                      const startLabel =
+                        s.startMin != null ? formatSlotStartTime(s.startMin) : s.shortLabel;
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => setSlot(s)}
+                          className={[
+                            "rounded-xl border px-2 py-2 text-center text-xs font-bold tabular-nums transition-all active:scale-95",
+                            isSelected
+                              ? "border-[#C86A37] bg-[#C86A37] text-white shadow-xs"
+                              : "border-slate-200 bg-white text-slate-800 hover:border-[#C86A37]/40 hover:bg-[#FFF7ED]/50",
+                          ].join(" ")}
+                        >
+                          <div>{startLabel}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+              {slot ? (
+                <div className="rounded-xl border border-[#C86A37]/30 bg-[#FFF7ED] px-3 py-2 text-xs font-semibold text-[#9a3412]">
+                  Selected: <span className="font-extrabold">{slot.label}</span> ({durationMinutes} min service window)
+                </div>
+              ) : null}
             </div>
           )}
-
-          {availableSlots.length === 0 && !slotsLoading && visibleSlots.length > 0 ? (
-            <p className="text-xs font-medium text-amber-700">
-              All upcoming slots for this day are booked. Choose another date above.
-            </p>
-          ) : null}
 
           <div className="flex flex-wrap gap-2 pt-1">
             <Button

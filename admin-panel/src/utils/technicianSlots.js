@@ -58,6 +58,51 @@ export function buildSlotDocId(dateKey, slotIndex) {
   return `${dateKey}_${slotIndex}`
 }
 
+export function formatMinuteRangeLabel(startMin, endMin) {
+  const fmt = (mins) => {
+    const h24 = Math.floor(mins / 60) % 24
+    const m = mins % 60
+    const suffix = h24 >= 12 ? 'PM' : 'AM'
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12
+    return `${h12}:${String(m).padStart(2, '0')} ${suffix}`
+  }
+  const fmtNoMeridian = (mins) => {
+    const h24 = Math.floor(mins / 60) % 24
+    const m = mins % 60
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12
+    return `${h12}:${String(m).padStart(2, '0')}`
+  }
+  const sMeridian = startMin >= 720 ? 'PM' : 'AM'
+  const eMeridian = endMin >= 720 ? 'PM' : 'AM'
+  if (sMeridian === eMeridian) {
+    return `${fmtNoMeridian(startMin)}–${fmt(endMin)}`
+  }
+  return `${fmt(startMin)}–${fmt(endMin)}`
+}
+
+/**
+ * Extracts IST dateKey, startMin, endMin, slotLabel, and hourly slot descriptors for a booking Date + duration.
+ * @param {Date} startDate
+ * @param {number} durationMinutes
+ */
+export function getIndiaBookingTimeWindow(startDate, durationMinutes = 60) {
+  const p = partsFromDateInTz(startDate, TIMEZONE)
+  const hour = p.h === 24 ? 0 : p.h
+  const startMin = hour * 60 + p.min
+  const duration = Number(durationMinutes) > 0 ? Math.round(Number(durationMinutes)) : 60
+  const endMin = startMin + duration
+  const dateKey = dateKeyFromIndiaParts(p)
+  const descriptors = getSlotDescriptorsForBookingWindow(startDate, duration)
+  return {
+    dateKey,
+    startMin,
+    endMin,
+    durationMinutes: duration,
+    slotLabel: formatMinuteRangeLabel(startMin, endMin),
+    descriptors,
+  }
+}
+
 /**
  * Next ISO wall-clock instant in IST on/after `ms` at the start of the next full hour in IST.
  * @param {number} ms

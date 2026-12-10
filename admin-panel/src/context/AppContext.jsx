@@ -55,7 +55,10 @@ import { geocodeAddressString } from '../services/geocode'
 import { playNewBookingSiren, preloadAlertSounds } from '../utils/alertSounds'
 import { formatBookingAddressForDisplay, normalizeBookingAddressForStorage } from '../utils/bookingAddress'
 import { getBookingLatLng, getTechnicianLatLng, haversineDistanceKm, parseCoord, parseCoordLng } from '../utils/geo'
-import { getSlotDescriptorsForBookingWindow, TIMEZONE } from '../utils/technicianSlots'
+import {
+  getIndiaBookingTimeWindow,
+  TIMEZONE,
+} from '../utils/technicianSlots'
 import { releaseBusySlotsForBooking, verifyBusySlotsFree } from '../services/technicianBusySlots'
 import {
   applyTechnicianEarningToBatch,
@@ -824,18 +827,23 @@ export function AppProvider({ children }) {
     const scheduling = normalizeSchedulingSettings(
       (await fetchDoc('settings', 'scheduling')) || {},
     )
-    const descriptors = getSlotDescriptorsForBookingWindow(
-      startDate,
-      duration + scheduling.travelBufferMinutes,
-    )
-    if (!descriptors.length) {
-      throw new Error('Booking time falls outside schedulable hourly slots (08:00–22:00 IST).')
+    const win = getIndiaBookingTimeWindow(startDate, duration)
+    const workStartMin = scheduling.workingHours.startHour * 60
+    const workEndMin = scheduling.workingHours.endHour * 60
+    if (
+      !win.descriptors.length ||
+      win.startMin < workStartMin ||
+      win.endMin > workEndMin
+    ) {
+      throw new Error(
+        `Booking time falls outside configured working hours (${scheduling.workingHours.startHour}:00–${scheduling.workingHours.endHour}:00 IST).`,
+      )
     }
     if (
       technicianDailyBookingCount(
         data.bookings,
         technicianId,
-        localDateKey(startDate),
+        win.dateKey,
         bookingId,
       ) >= scheduling.maximumDailyBookings
     ) {
@@ -846,10 +854,13 @@ export function AppProvider({ children }) {
         bookingId,
         mode: 'specific',
         technicianId,
-        dateStr: localDateKey(startDate),
-        slotIndex: descriptors[0].slotIndex,
-        slotLabel: descriptors[0].slotLabel,
-        reservedSlotIndices: descriptors.map((slot) => slot.slotIndex),
+        dateStr: win.dateKey,
+        slotIndex: win.descriptors[0].slotIndex,
+        slotLabel: win.slotLabel,
+        reservedSlotIndices: win.descriptors.map((slot) => slot.slotIndex),
+        startMin: win.startMin,
+        endMin: win.endMin,
+        durationMinutes: win.durationMinutes,
       })
       await updateDocFields('bookings', bookingId, {
         travelBufferMinutes: scheduling.travelBufferMinutes,
@@ -906,7 +917,9 @@ export function AppProvider({ children }) {
       }
       const terminal = ['Completed', 'Cancelled', 'Canceled'].includes(status)
       if (terminal && techId) {
-        await releaseBusySlotsForBooking(techId, bookingId)
+        await releaseBusySlotsForBooking(techId, bookingId, {
+          dateKey: booking?.scheduledSlotDate || booking?.scheduleDateKey || booking?.date,
+        })
       }
     })
     toast.success('Booking updated.')
@@ -977,12 +990,17 @@ export function AppProvider({ children }) {
     const scheduling = normalizeSchedulingSettings(
       (await fetchDoc('settings', 'scheduling')) || {},
     )
-    const descriptors = getSlotDescriptorsForBookingWindow(
-      startDate,
-      duration + scheduling.travelBufferMinutes,
-    )
-    if (!descriptors.length) {
-      throw new Error('Booking time falls outside schedulable hourly slots (08:00–22:00 IST).')
+    const win = getIndiaBookingTimeWindow(startDate, duration)
+    const workStartMin = scheduling.workingHours.startHour * 60
+    const workEndMin = scheduling.workingHours.endHour * 60
+    if (
+      !win.descriptors.length ||
+      win.startMin < workStartMin ||
+      win.endMin > workEndMin
+    ) {
+      throw new Error(
+        `Booking time falls outside configured working hours (${scheduling.workingHours.startHour}:00–${scheduling.workingHours.endHour}:00 IST).`,
+      )
     }
 
     const techId = booking.technicianId ? String(booking.technicianId) : ''
@@ -991,7 +1009,16 @@ export function AppProvider({ children }) {
         scheduledAt: Timestamp.fromDate(startDate),
         dateTime: startDate.toISOString(),
         travelBufferMinutes: scheduling.travelBufferMinutes,
-        reservedSlotIndices: descriptors.map((slot) => slot.slotIndex),
+        scheduledSlotDate: win.dateKey,
+        scheduledSlotIndex: win.descriptors[0].slotIndex,
+        scheduledSlotLabel: win.slotLabel,
+        scheduledStartMin: win.startMin,
+        scheduledEndMin: win.endMin,
+        durationMinutes: win.durationMinutes,
+        reservedSlotIndices: win.descriptors.map((slot) => slot.slotIndex),
+        date: win.dateKey,
+        time: win.slotLabel,
+        slot: win.slotLabel,
         serviceEndsAt: Timestamp.fromMillis(startDate.getTime() + duration * 60_000),
         availabilityEndsAt: Timestamp.fromMillis(
           startDate.getTime() + (duration + scheduling.travelBufferMinutes) * 60_000,
@@ -1002,10 +1029,13 @@ export function AppProvider({ children }) {
           bookingId,
           mode: 'specific',
           technicianId: techId,
-          dateStr: descriptors[0].dateKey,
-          slotIndex: descriptors[0].slotIndex,
-          slotLabel: descriptors[0].slotLabel,
-          reservedSlotIndices: descriptors.map((slot) => slot.slotIndex),
+          dateStr: win.dateKey,
+          slotIndex: win.descriptors[0].slotIndex,
+          slotLabel: win.slotLabel,
+          reservedSlotIndices: win.descriptors.map((slot) => slot.slotIndex),
+          startMin: win.startMin,
+          endMin: win.endMin,
+          durationMinutes: win.durationMinutes,
         })
       }
     })
@@ -1208,15 +1238,25 @@ export function AppProvider({ children }) {
       const scheduling = normalizeSchedulingSettings(
         (await fetchDoc('settings', 'scheduling')) || {},
       )
-      const descriptors = getSlotDescriptorsForBookingWindow(
-        scheduledAtDate,
-        durationMinutes + scheduling.travelBufferMinutes,
-      )
-      if (!descriptors.length) {
-        throw new Error('Booking time falls outside schedulable hourly slots (08:00–22:00 IST).')
+      const win = getIndiaBookingTimeWindow(scheduledAtDate, durationMinutes)
+      const workStartMin = scheduling.workingHours.startHour * 60
+      const workEndMin = scheduling.workingHours.endHour * 60
+      if (
+        !win.descriptors.length ||
+        win.startMin < workStartMin ||
+        win.endMin > workEndMin
+      ) {
+        throw new Error(
+          `Booking time falls outside configured working hours (${scheduling.workingHours.startHour}:00–${scheduling.workingHours.endHour}:00 IST).`,
+        )
       }
 
       const bookingLatLng = { lat, lng }
+      const windowOpts = {
+        startMin: win.startMin,
+        endMin: win.endMin,
+        travelBufferMinutes: scheduling.travelBufferMinutes,
+      }
 
       if (booking.technicianId) {
         const pickTech = data.technicians.find((t) => t.id === booking.technicianId)
@@ -1231,7 +1271,7 @@ export function AppProvider({ children }) {
         if (!technicianMatchesServiceCategory(pickTech, service)) {
           throw new Error('Selected technician’s category must match this service’s category.')
         }
-        const v = await verifyBusySlotsFree(booking.technicianId, descriptors, null)
+        const v = await verifyBusySlotsFree(booking.technicianId, win.descriptors, null, windowOpts)
         if (!v.ok) throw new Error(v.message || 'Technician is not available for this time slot.')
       }
 
@@ -1261,12 +1301,12 @@ export function AppProvider({ children }) {
             technicianDailyBookingCount(
               data.bookings,
               tech.id,
-              localDateKey(scheduledAtDate),
+              win.dateKey,
             ) >= scheduling.maximumDailyBookings
           ) {
             continue
           }
-          const v = await verifyBusySlotsFree(tech.id, descriptors, null)
+          const v = await verifyBusySlotsFree(tech.id, win.descriptors, null, windowOpts)
           if (v.ok) return { technicianId: tech.id, assigned: true, status: 'Assigned' }
         }
         return { technicianId: null, assigned: false, status: 'Pending' }
@@ -1295,15 +1335,23 @@ export function AppProvider({ children }) {
         address: normalizedAddr,
         notes: booking.notes || '',
         scheduledAt: Timestamp.fromDate(scheduledAtDate),
-        durationMinutes,
+        scheduledSlotDate: win.dateKey,
+        scheduledSlotIndex: win.descriptors[0].slotIndex,
+        scheduledSlotLabel: win.slotLabel,
+        scheduledStartMin: win.startMin,
+        scheduledEndMin: win.endMin,
+        date: win.dateKey,
+        time: win.slotLabel,
+        slot: win.slotLabel,
+        durationMinutes: win.durationMinutes,
         travelBufferMinutes: scheduling.travelBufferMinutes,
-        reservedSlotIndices: descriptors.map((slot) => slot.slotIndex),
+        reservedSlotIndices: win.descriptors.map((slot) => slot.slotIndex),
         serviceEndsAt: Timestamp.fromMillis(
-          scheduledAtDate.getTime() + durationMinutes * 60_000,
+          scheduledAtDate.getTime() + win.durationMinutes * 60_000,
         ),
         availabilityEndsAt: Timestamp.fromMillis(
           scheduledAtDate.getTime() +
-            (durationMinutes + scheduling.travelBufferMinutes) * 60_000,
+            (win.durationMinutes + scheduling.travelBufferMinutes) * 60_000,
         ),
         amount: servicePrice,
         visitingCharge,
@@ -1326,10 +1374,13 @@ export function AppProvider({ children }) {
             bookingId: newBookingId,
             mode: 'specific',
             technicianId: autoAssigned.technicianId,
-            dateStr: descriptors[0].dateKey,
-            slotIndex: descriptors[0].slotIndex,
-            slotLabel: descriptors[0].slotLabel,
-            reservedSlotIndices: descriptors.map((slot) => slot.slotIndex),
+            dateStr: win.dateKey,
+            slotIndex: win.descriptors[0].slotIndex,
+            slotLabel: win.slotLabel,
+            reservedSlotIndices: win.descriptors.map((slot) => slot.slotIndex),
+            startMin: win.startMin,
+            endMin: win.endMin,
+            durationMinutes: win.durationMinutes,
           })
         } catch (err) {
           await removeDoc('bookings', newBookingId)

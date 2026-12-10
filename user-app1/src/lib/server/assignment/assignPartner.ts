@@ -8,7 +8,19 @@ import {
   isSlotPastForDate,
   rankPartnersByDistance,
 } from "@/lib/booking/slot-allocation";
-import { buildSlotDocId, slotLabelFromIndex } from "@/lib/booking/technician-slots";
+import {
+  DEFAULT_SCHEDULING_SETTINGS,
+  resolveTechnicianWorkingWindowMin,
+  type SchedulingSettings,
+} from "@/lib/booking/scheduling";
+import {
+  buildSlotDocId,
+  getSlotIndicesForTimeWindow,
+  getWorkingHourSlotIndices,
+  slotLabelFromIndex,
+  slotStartHourFromIndex,
+} from "@/lib/booking/technician-slots";
+import { isTimeWindowPastForDate } from "@/lib/booking/slots";
 import { getBookingLatLng } from "@/lib/geo";
 import type { TechnicianDoc } from "@/lib/booking/types";
 import {
@@ -17,10 +29,17 @@ import {
   shouldUseMultiCategoryEngine,
 } from "@/lib/server/assignment/multiCategoryAssignment";
 import { normalizeBookingItems } from "@/lib/server/assignment/bookingItems";
-import { busySlotBlocksPartner } from "@/lib/server/assignment/busySlots";
+import {
+  buildBusySlotPayload,
+  countDistinctDailyBookingsFromRows,
+  doesBusySlotBlockWindow,
+  releaseBookingBusySlotsTransactional,
+} from "@/lib/server/assignment/busySlots";
+import { loadServerSchedulingSettings } from "@/lib/server/assignment/schedulingConfig";
 import { logAssignment, logAssignmentFailure } from "@/lib/server/assignment/assignmentLog";
 import { sendBookingNotification } from "@/lib/notifications/send";
 import { partnerAutoAcceptedLifecycleFields } from "@/lib/booking/lifecycle";
+import { syncChatBookingAssignment } from "@/lib/server/chat-sync";
 
 export type AssignMode = "nearest" | "specific" | "unassign";
 
@@ -33,6 +52,9 @@ export type AssignPartnerInput = {
   slotIndex?: number;
   slotLabel?: string;
   reservedSlotIndices?: number[];
+  startMin?: number;
+  endMin?: number;
+  durationMinutes?: number;
   categoryId?: string;
   serviceTypeId?: string;
   serviceCategoryId?: string;
@@ -70,14 +92,23 @@ async function notifyPartnerAssigned(bookingId: string, booking: Record<string, 
       bookingCode: String(booking.bookingCode || ""),
       audience: "both",
     });
-    await sendBookingNotification({
-      eventType: "accepted",
+    const db = await getAdminDbVerified();
+    const [freshBookingSnap, techSnap] = await Promise.all([
+      db.doc(`bookings/${bookingId}`).get().catch(() => null),
+      db.doc(`technicians/${techId}`).get().catch(() => null),
+    ]);
+    const freshBooking = (freshBookingSnap?.data() || booking) as Record<string, unknown>;
+    const techData = (techSnap?.data() || {}) as Record<string, unknown>;
+    void syncChatBookingAssignment({
       bookingId,
-      customerId: String(booking.customerId || ""),
-      technicianId: techId,
-      serviceName: String(booking.serviceName || ""),
-      bookingCode: String(booking.bookingCode || ""),
-      audience: "both",
+      customerId: String(freshBooking.customerId || booking.customerId || ""),
+      customerName: String(freshBooking.customerName || booking.customerName || "Customer"),
+      customerPhone: String(freshBooking.customerPhone || booking.customerPhone || ""),
+      partnerId: techId,
+      partnerName: String(techData.name || freshBooking.technicianName || "Partner"),
+      partnerPhone: technicianPhone(techData) || String(freshBooking.technicianPhone || ""),
+      serviceName: String(freshBooking.serviceName || booking.serviceName || ""),
+      bookingStatus: String(freshBooking.status || "Assigned"),
     });
   } catch (err) {
     logAssignmentFailure({
@@ -107,14 +138,47 @@ async function releaseSlotsForBooking(
   dateKey: string,
   indices: number[],
 ) {
-  if (!technicianId || !indices.length) return;
-  for (const index of indices) {
-    const ref = db.doc(`technicians/${technicianId}/busySlots/${buildSlotDocId(dateKey, index)}`);
-    const snap = await ref.get();
-    if (!snap.exists) continue;
-    if (String(snap.data()?.bookingId ?? "") === bookingId) {
-      await ref.delete();
+  await releaseBookingBusySlotsTransactional(db, {
+    technicianId,
+    bookingId,
+    dateStr: dateKey,
+    slotIndices: indices,
+  });
+}
+
+async function releasePreviousBookingSlotsAfterCommit(
+  db: Firestore,
+  params: {
+    bookingId: string;
+    booking: Record<string, unknown>;
+    prevDateKey: string;
+    prevIndices: number[];
+    newTechIds: string[];
+    newDateKey: string;
+    newReserved: number[];
+  },
+) {
+  const { bookingId, booking, prevDateKey, prevIndices, newTechIds, newDateKey, newReserved } = params;
+  const prevPrimary = String(booking.technicianId || "").trim();
+  const prevSet = new Set<string>(prevPrimary ? [prevPrimary] : []);
+  if (Array.isArray(booking.partnerAssignments)) {
+    for (const row of booking.partnerAssignments as Array<{ partnerId?: string }>) {
+      const pid = String(row?.partnerId || "").trim();
+      if (pid) prevSet.add(pid);
     }
+  }
+  const newTechSet = new Set(newTechIds.filter(Boolean));
+  for (const prevTech of prevSet) {
+    const indicesToRelease =
+      prevDateKey === newDateKey && newTechSet.has(prevTech)
+        ? prevIndices.filter((idx) => !newReserved.includes(idx))
+        : prevIndices;
+    if (prevDateKey === newDateKey && newTechSet.has(prevTech) && indicesToRelease.length === 0) {
+      continue;
+    }
+    await releaseSlotsForBooking(db, prevTech, bookingId, prevDateKey, indicesToRelease).catch(
+      () => undefined,
+    );
   }
 }
 
@@ -123,8 +187,11 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
   if (!bookingId) fail("Missing bookingId", 400, "INVALID_REQUEST");
 
   const db = await getAdminDbVerified();
+  const [bookingSnap, scheduling] = await Promise.all([
+    db.doc(`bookings/${bookingId}`).get(),
+    loadServerSchedulingSettings(db),
+  ]);
   const bookingRef = db.doc(`bookings/${bookingId}`);
-  const bookingSnap = await bookingRef.get();
   if (!bookingSnap.exists) fail("Booking not found", 404, "NOT_FOUND");
   const booking = (bookingSnap.data() || {}) as Record<string, unknown>;
   assertBookingAccess(input.caller, booking);
@@ -134,31 +201,69 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
     fail(`Cannot change assignment while booking status is ${booking.status}.`, 409, "UNSAFE_STATUS");
   }
 
-  const dateKey =
-    String(input.dateStr || booking.scheduledSlotDate || booking.scheduleDateKey || booking.date || "").trim();
+  const prevDateKey = String(
+    booking.scheduledSlotDate || booking.scheduleDateKey || booking.date || "",
+  ).trim();
+  const prevSlotIdx = Number(booking.scheduledSlotIndex ?? booking.scheduleSlotIndex ?? 0);
+  const prevIndices = slotIds(
+    prevDateKey,
+    prevSlotIdx,
+    Array.isArray(booking.reservedSlotIndices)
+      ? (booking.reservedSlotIndices as number[])
+      : undefined,
+  );
+
+  const dateKey = String(input.dateStr || prevDateKey || "").trim();
   const slotIndex = Number(
     input.slotIndex ?? booking.scheduledSlotIndex ?? booking.scheduleSlotIndex ?? 0,
   );
   const slotLabel =
     String(input.slotLabel || booking.scheduledSlotLabel || "").trim() ||
     (slotIndex ? slotLabelFromIndex(slotIndex) : "");
+  const rawDuration = Number(input.durationMinutes ?? booking.durationMinutes ?? 60);
+  const durationMinutes = Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : 60;
+  const startMinRaw = input.startMin ?? booking.scheduledStartMin;
+  const endMinRaw = input.endMin ?? booking.scheduledEndMin;
+  const startMin =
+    startMinRaw != null && Number.isFinite(Number(startMinRaw))
+      ? Number(startMinRaw)
+      : slotIndex >= 1
+        ? slotStartHourFromIndex(slotIndex) * 60
+        : undefined;
+  const endMin =
+    endMinRaw != null && Number.isFinite(Number(endMinRaw))
+      ? Number(endMinRaw)
+      : startMin != null
+        ? startMin + durationMinutes
+        : undefined;
+  const windowIndices =
+    startMin != null && endMin != null
+      ? getSlotIndicesForTimeWindow(startMin, endMin)
+      : [];
   const reserved = slotIds(
     dateKey,
     slotIndex,
-    input.reservedSlotIndices ||
-      (Array.isArray(booking.reservedSlotIndices)
-        ? (booking.reservedSlotIndices as number[])
-        : undefined),
+    windowIndices.length
+      ? windowIndices
+      : input.reservedSlotIndices ||
+          (Array.isArray(booking.reservedSlotIndices)
+            ? (booking.reservedSlotIndices as number[])
+            : undefined),
   );
 
   if (input.mode === "unassign") {
     if (input.caller.role !== "admin" && input.caller.role !== "internal") {
       fail("Not allowed", 403, "FORBIDDEN");
     }
-    const prevTech = String(booking.technicianId || "").trim();
-    if (prevTech && dateKey) {
-      await releaseSlotsForBooking(db, prevTech, bookingId, dateKey, reserved.length ? reserved : [slotIndex]);
-    }
+    await releasePreviousBookingSlotsAfterCommit(db, {
+      bookingId,
+      booking,
+      prevDateKey: prevDateKey || dateKey,
+      prevIndices: prevIndices.length ? prevIndices : reserved,
+      newTechIds: [],
+      newDateKey: dateKey,
+      newReserved: [],
+    });
     await bookingRef.update({
       technicianId: null,
       technicianName: "",
@@ -166,6 +271,15 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
       status: "New",
       reservedSlotIndices: [],
       updatedAt: FieldValue.serverTimestamp(),
+    });
+    void syncChatBookingAssignment({
+      bookingId,
+      customerId: String(booking.customerId || ""),
+      customerName: String(booking.customerName || "Customer"),
+      customerPhone: String(booking.customerPhone || ""),
+      partnerId: null,
+      serviceName: String(booking.serviceName || ""),
+      bookingStatus: "New",
     });
     return {
       success: true,
@@ -177,8 +291,26 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
   }
 
   if (!dateKey || !reserved.length) fail("Missing schedule slot", 400, "INVALID_REQUEST");
-  if (isPastDateKey(dateKey) || reserved.some((index) => isSlotPastForDate(dateKey, index))) {
+  const isSlotPastCheck =
+    startMin != null
+      ? isTimeWindowPastForDate(dateKey, startMin)
+      : reserved.some((index) => isSlotPastForDate(dateKey, index));
+  if (isPastDateKey(dateKey) || isSlotPastCheck) {
     fail("This time slot has already passed.", 409, "PAST_SLOT");
+  }
+
+  const globalWorkStartMin = scheduling.workingHours.startHour * 60;
+  const globalWorkEndMin = scheduling.workingHours.endHour * 60;
+  if (
+    startMin != null &&
+    endMin != null &&
+    (startMin < globalWorkStartMin || endMin > globalWorkEndMin || endMin <= startMin)
+  ) {
+    fail(
+      `Selected time slot falls outside working hours (${scheduling.workingHours.startHour}:00-${scheduling.workingHours.endHour}:00).`,
+      400,
+      "OUTSIDE_WORKING_HOURS",
+    );
   }
 
   if (input.mode === "specific") {
@@ -194,6 +326,12 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
       slotLabel,
       slotIndex: reserved[0]!,
       reserved,
+      startMin,
+      endMin,
+      durationMinutes,
+      scheduling,
+      prevDateKey: prevDateKey || dateKey,
+      prevIndices,
     });
   }
 
@@ -224,20 +362,6 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
       "",
   ).trim();
   if (!categoryId) fail("Missing booking category", 400, "INVALID_REQUEST");
-
-  const prevTech = String(booking.technicianId || "").trim();
-  if (prevTech) {
-    await releaseSlotsForBooking(db, prevTech, bookingId, dateKey, reserved);
-  }
-  const priorAssignments = Array.isArray(booking.partnerAssignments)
-    ? (booking.partnerAssignments as { partnerId?: string }[])
-    : [];
-  for (const row of priorAssignments) {
-    const pid = String(row?.partnerId || "").trim();
-    if (pid && pid !== prevTech) {
-      await releaseSlotsForBooking(db, pid, bookingId, dateKey, reserved);
-    }
-  }
 
   const techSnap = await db.collection("technicians").get();
   const technicians = techSnap.docs.map((docSnap) => ({
@@ -277,10 +401,23 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
           dateKey,
           slotLabel,
           reserved,
+          startMin,
+          endMin,
+          durationMinutes,
+          scheduling,
         });
         if (!committed?.primaryTechnicianId) {
           throw Object.assign(new Error("ALL_TECHS_BUSY"), { code: "ALL_TECHS_BUSY", status: 409 });
         }
+        await releasePreviousBookingSlotsAfterCommit(db, {
+          bookingId,
+          booking,
+          prevDateKey: prevDateKey || dateKey,
+          prevIndices,
+          newTechIds: committed.partnerAssignments.map((p) => p.partnerId),
+          newDateKey: dateKey,
+          newReserved: reserved,
+        });
         logAssignment({
           stage: "multi-success",
           bookingId,
@@ -299,14 +436,17 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
       } catch (err) {
         const code = String((err as { code?: string }).code || "");
         if (code !== "ALL_TECHS_BUSY") throw err;
-        for (const row of plan) {
-          if (row.partnerId) excludeList.push(row.partnerId);
+        const busyIds = Array.isArray((err as { busyPartnerIds?: string[] }).busyPartnerIds)
+          ? (err as { busyPartnerIds: string[] }).busyPartnerIds
+          : plan.map((r) => r.partnerId);
+        for (const pid of busyIds) {
+          if (pid && !excludeList.includes(pid)) excludeList.push(pid);
         }
         logAssignmentFailure({
           stage: "multi-busy-retry",
           bookingId,
           attempt,
-          excludedPartners: plan.map((r) => r.partnerId),
+          excludedPartners: busyIds,
         });
       }
     }
@@ -349,29 +489,80 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
     slotIndices: reserved,
   });
 
+  const dayIndices = [
+    ...new Set([
+      ...getWorkingHourSlotIndices(
+        Math.min(8, scheduling.workingHours.startHour),
+        Math.max(18, scheduling.workingHours.endHour),
+      ),
+      ...reserved,
+    ]),
+  ];
+
   const assigned = await db.runTransaction(async (tx): Promise<AssignPartnerResult | null> => {
     for (const tech of eligible) {
-      const busyRefs = reserved.map((index) =>
+      if (startMin != null && endMin != null) {
+        const techWindow = resolveTechnicianWorkingWindowMin(
+          tech as unknown as Record<string, unknown>,
+          scheduling.workingHours,
+        );
+        if (startMin < techWindow.startMin || endMin > techWindow.endMin) {
+          continue;
+        }
+      }
+
+      const dayRefs = dayIndices.map((index) =>
         db.doc(`technicians/${tech.id}/busySlots/${buildSlotDocId(dateKey, index)}`),
       );
-      const busySnaps = await Promise.all(busyRefs.map((ref) => tx.get(ref)));
+      const daySnaps = await tx.getAll(...dayRefs);
+      const rowByIndex = new Map<number, Record<string, unknown> | undefined>();
+      const dayRows: Array<Record<string, unknown> | undefined> = [];
+      let blocked = false;
+      for (let i = 0; i < dayIndices.length; i++) {
+        const idx = dayIndices[i]!;
+        const snap = daySnaps[i];
+        const row = snap.exists ? (snap.data() as Record<string, unknown>) : undefined;
+        rowByIndex.set(idx, row);
+        dayRows.push(row);
+        if (
+          doesBusySlotBlockWindow(
+            row,
+            bookingId,
+            startMin,
+            endMin,
+            scheduling.travelBufferMinutes,
+            scheduling.travelBufferMinutes,
+          )
+        ) {
+          blocked = true;
+        }
+      }
+      if (blocked) continue;
+
       if (
-        busySnaps.some((snap) =>
-          busySlotBlocksPartner(snap.data() as Record<string, unknown>, bookingId),
-        )
+        scheduling.maximumDailyBookings > 0 &&
+        countDistinctDailyBookingsFromRows(dayRows, bookingId) >= scheduling.maximumDailyBookings
       ) {
         continue;
       }
-      for (const [i, ref] of busyRefs.entries()) {
-        tx.set(ref, {
-          date: dateKey,
-          slot: reserved[i] === reserved[0] ? slotLabel : slotLabelFromIndex(reserved[i]!),
-          slotIndex: reserved[i],
-          status: "busy",
-          reason: "booking",
-          bookingId,
-          createdAt: FieldValue.serverTimestamp(),
-        });
+
+      for (const index of reserved) {
+        const ref = db.doc(`technicians/${tech.id}/busySlots/${buildSlotDocId(dateKey, index)}`);
+        tx.set(
+          ref,
+          buildBusySlotPayload({
+            dateKey,
+            slotIndex: index,
+            slotLabel: index === reserved[0] ? slotLabel : slotLabelFromIndex(index),
+            bookingId,
+            existingRow: rowByIndex.get(index),
+            startMin,
+            endMin,
+            durationMinutes,
+            bufferMinutes: scheduling.travelBufferMinutes,
+            createdAt: FieldValue.serverTimestamp(),
+          }),
+        );
       }
       const phone = technicianPhone(tech as unknown as Record<string, unknown>);
       const lineItems = normalizeBookingItems(booking);
@@ -384,6 +575,10 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
         scheduledSlotLabel: slotLabel,
         scheduledSlotIndex: reserved[0],
         reservedSlotIndices: reserved,
+        ...(startMin != null ? { scheduledStartMin: startMin } : {}),
+        ...(endMin != null ? { scheduledEndMin: endMin } : {}),
+        durationMinutes,
+        travelBufferMinutes: scheduling.travelBufferMinutes,
         ...partnerAutoAcceptedLifecycleFields(),
         assignmentOfferedAt: FieldValue.serverTimestamp(),
         assignmentRespondedAt: FieldValue.serverTimestamp(),
@@ -424,6 +619,16 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
     });
     fail("ALL_TECHS_BUSY", 409, "ALL_TECHS_BUSY");
   }
+
+  await releasePreviousBookingSlotsAfterCommit(db, {
+    bookingId,
+    booking,
+    prevDateKey: prevDateKey || dateKey,
+    prevIndices,
+    newTechIds: assigned.technicianId ? [assigned.technicianId] : [],
+    newDateKey: dateKey,
+    newReserved: reserved,
+  });
   logAssignment({
     stage: "success",
     bookingId,
@@ -471,44 +676,106 @@ async function lockSpecificTechnician(params: {
   slotLabel: string;
   slotIndex: number;
   reserved: number[];
+  startMin?: number;
+  endMin?: number;
+  durationMinutes?: number;
+  scheduling?: SchedulingSettings;
+  prevDateKey?: string;
+  prevIndices?: number[];
 }): Promise<AssignPartnerResult> {
-  const { db, bookingId, booking, technicianId, dateKey, slotLabel, slotIndex, reserved } = params;
-  const prevTech = String(booking.technicianId || "").trim();
-  if (prevTech && prevTech !== technicianId) {
-    await releaseSlotsForBooking(db, prevTech, bookingId, dateKey, reserved);
-  }
+  const {
+    db,
+    bookingId,
+    booking,
+    technicianId,
+    dateKey,
+    slotLabel,
+    slotIndex,
+    reserved,
+    startMin,
+    endMin,
+    durationMinutes,
+    scheduling = DEFAULT_SCHEDULING_SETTINGS,
+    prevDateKey = dateKey,
+    prevIndices = reserved,
+  } = params;
 
   const techRef = db.doc(`technicians/${technicianId}`);
   const bookingRef = db.doc(`bookings/${bookingId}`);
   let technicianName = "";
+  const dayIndices = [
+    ...new Set([
+      ...getWorkingHourSlotIndices(
+        Math.min(8, scheduling.workingHours.startHour),
+        Math.max(18, scheduling.workingHours.endHour),
+      ),
+      ...reserved,
+    ]),
+  ];
 
   await db.runTransaction(async (tx) => {
-    const techSnap = await tx.get(techRef);
+    const dayRefs = dayIndices.map((index) =>
+      db.doc(`technicians/${technicianId}/busySlots/${buildSlotDocId(dateKey, index)}`),
+    );
+    const [techSnap, ...daySnaps] = await tx.getAll(techRef, ...dayRefs);
     if (!techSnap.exists) fail("Technician profile missing.", 404, "NOT_FOUND");
     const tech = (techSnap.data() || {}) as Record<string, unknown>;
     if (!isPartnerAssignable(tech)) fail("This technician cannot be assigned.", 409, "NOT_ASSIGNABLE");
     technicianName = String(tech.name ?? "").trim() || "";
-    const busyRefs = reserved.map((index) =>
-      db.doc(`technicians/${technicianId}/busySlots/${buildSlotDocId(dateKey, index)}`),
-    );
-    const busySnaps = await Promise.all(busyRefs.map((ref) => tx.get(ref)));
-    for (const snap of busySnaps) {
-      if (!snap.exists) continue;
-      const row = snap.data() as Record<string, unknown>;
-      if (busySlotBlocksPartner(row, bookingId)) {
+
+    if (startMin != null && endMin != null) {
+      const partnerWin = resolveTechnicianWorkingWindowMin(tech, scheduling.workingHours);
+      if (startMin < partnerWin.startMin || endMin > partnerWin.endMin) {
+        fail("Selected time slot falls outside this technician's working hours.", 409, "OUTSIDE_WORKING_HOURS");
+      }
+    }
+
+    const rowByIndex = new Map<number, Record<string, unknown> | undefined>();
+    const dayRows: Array<Record<string, unknown> | undefined> = [];
+    for (let i = 0; i < dayIndices.length; i++) {
+      const idx = dayIndices[i]!;
+      const snap = daySnaps[i];
+      const row = snap.exists ? (snap.data() as Record<string, unknown>) : undefined;
+      rowByIndex.set(idx, row);
+      dayRows.push(row);
+      if (
+        doesBusySlotBlockWindow(
+          row,
+          bookingId,
+          startMin,
+          endMin,
+          scheduling.travelBufferMinutes,
+          scheduling.travelBufferMinutes,
+        )
+      ) {
         fail("ALL_TECHS_BUSY", 409, "ALL_TECHS_BUSY");
       }
     }
-    for (const [i, ref] of busyRefs.entries()) {
-      tx.set(ref, {
-        date: dateKey,
-        slot: reserved[i] === slotIndex ? slotLabel : slotLabelFromIndex(reserved[i]!),
-        slotIndex: reserved[i],
-        status: "busy",
-        reason: "booking",
-        bookingId,
-        createdAt: FieldValue.serverTimestamp(),
-      });
+
+    if (
+      scheduling.maximumDailyBookings > 0 &&
+      countDistinctDailyBookingsFromRows(dayRows, bookingId) >= scheduling.maximumDailyBookings
+    ) {
+      fail("Technician has reached maximum daily booking capacity.", 409, "DAILY_CAPACITY_REACHED");
+    }
+
+    for (const index of reserved) {
+      const ref = db.doc(`technicians/${technicianId}/busySlots/${buildSlotDocId(dateKey, index)}`);
+      tx.set(
+        ref,
+        buildBusySlotPayload({
+          dateKey,
+          slotIndex: index,
+          slotLabel: index === slotIndex ? slotLabel : slotLabelFromIndex(index),
+          bookingId,
+          existingRow: rowByIndex.get(index),
+          startMin,
+          endMin,
+          durationMinutes,
+          bufferMinutes: scheduling.travelBufferMinutes,
+          createdAt: FieldValue.serverTimestamp(),
+        }),
+      );
     }
     const phone = technicianPhone(tech);
     tx.update(bookingRef, {
@@ -520,11 +787,25 @@ async function lockSpecificTechnician(params: {
       scheduledSlotLabel: slotLabel,
       scheduledSlotIndex: slotIndex,
       reservedSlotIndices: reserved,
+      ...(startMin != null ? { scheduledStartMin: startMin } : {}),
+      ...(endMin != null ? { scheduledEndMin: endMin } : {}),
+      ...(durationMinutes != null ? { durationMinutes } : {}),
+      travelBufferMinutes: scheduling.travelBufferMinutes,
       ...partnerAutoAcceptedLifecycleFields(),
       assignmentOfferedAt: FieldValue.serverTimestamp(),
       assignmentRespondedAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
+  });
+
+  await releasePreviousBookingSlotsAfterCommit(db, {
+    bookingId,
+    booking,
+    prevDateKey,
+    prevIndices,
+    newTechIds: [technicianId],
+    newDateKey: dateKey,
+    newReserved: reserved,
   });
 
   const result = {

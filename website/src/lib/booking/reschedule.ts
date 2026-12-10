@@ -13,7 +13,7 @@ import {
 } from "@/lib/booking/assign-api";
 import { getAuthClient } from "@/lib/firebase/auth";
 import { isPastDateKey, isSlotPast, resolveBookingSlot } from "@/lib/booking/slots";
-import { slotLabelFromIndex } from "@/lib/booking/technician-slots";
+import { scheduledAtFromMinutesIst, slotLabelFromIndex } from "@/lib/booking/technician-slots";
 import { getServiceCategoryId } from "@/lib/booking/slot-availability";
 import { loadService } from "@/lib/services/helpers";
 import { evaluateReschedule, slotStartMsFromBooking } from "@/lib/booking/cancellationPolicy";
@@ -109,21 +109,26 @@ export async function rescheduleBooking(
         ? slot.touchedSlotIndices
         : [slot.slotIndex];
 
-  const scheduledAtDate = scheduledAtFromLocalSlot(params.dateKey, slot.startHour, startMin);
+  const istScheduled = scheduledAtFromMinutesIst(params.dateKey, startMin);
+  const scheduledAtDate = !Number.isNaN(istScheduled.getTime())
+    ? istScheduled
+    : scheduledAtFromLocalSlot(params.dateKey, slot.startHour, startMin);
   if (Number.isNaN(scheduledAtDate.getTime())) {
     throw new Error("Invalid booking date.");
   }
 
   const slotLabel = slot.label || slotLabelFromIndex(slot.slotIndex);
   const previousTechId = String(data.technicianId || "").trim();
-  const previousSlot = {
-    id: data.id,
-    technicianId: data.technicianId,
-    scheduledSlotDate: data.scheduledSlotDate,
-    scheduledSlotIndex: data.scheduledSlotIndex,
-    reservedSlotIndices: data.reservedSlotIndices,
-  };
+  const prevDateStr = String(
+    data.scheduledSlotDate || data.scheduleDateKey || data.date || "",
+  ).trim();
+  const prevIndices = Array.isArray(data.reservedSlotIndices)
+    ? (data.reservedSlotIndices as unknown[]).map(Number).filter((n) => Number.isFinite(n) && n >= 1)
+    : data.scheduledSlotIndex != null && Number.isFinite(Number(data.scheduledSlotIndex))
+      ? [Number(data.scheduledSlotIndex)]
+      : [];
 
+  let newlyAssignedTechId = "";
   try {
     const serviceId = String(data.serviceId || "").trim();
     const service = serviceId ? await loadService(db, serviceId) : null;
@@ -135,7 +140,7 @@ export async function rescheduleBooking(
 
     if (previousTechId && status === "Assigned") {
       try {
-        await assignSpecificPartnerForBooking({
+        const res = await assignSpecificPartnerForBooking({
           bookingId,
           technicianId: previousTechId,
           dateStr: params.dateKey,
@@ -149,11 +154,12 @@ export async function rescheduleBooking(
           serviceTypeId: serviceTypeId || undefined,
           serviceCategoryId: serviceCategoryId || undefined,
         });
+        newlyAssignedTechId = String(res.technicianId || previousTechId).trim();
       } catch (e) {
         const err = e as Error & { code?: string };
         if (err.code !== "ALL_TECHS_BUSY") throw e;
         if (!categoryId) throw e;
-        await assignNearestPartnerForBooking({
+        const res = await assignNearestPartnerForBooking({
           bookingId,
           dateStr: params.dateKey,
           slotIndex: slot.slotIndex,
@@ -168,12 +174,13 @@ export async function rescheduleBooking(
           userLat,
           userLng,
         });
+        newlyAssignedTechId = String(res.technicianId || "").trim();
       }
     } else {
       if (!categoryId) {
         throw new Error("Service not found for reschedule.");
       }
-      await assignNearestPartnerForBooking({
+      const res = await assignNearestPartnerForBooking({
         bookingId,
         dateStr: params.dateKey,
         slotIndex: slot.slotIndex,
@@ -188,10 +195,16 @@ export async function rescheduleBooking(
         userLat,
         userLng,
       });
+      newlyAssignedTechId = String(res.technicianId || "").trim();
     }
   } catch (e) {
     const err = e as Error & { code?: string };
-    if (err.code === "ALL_TECHS_BUSY" || err.code === "PAST_SLOT") {
+    if (
+      err.code === "ALL_TECHS_BUSY" ||
+      err.code === "PAST_SLOT" ||
+      err.code === "OUTSIDE_WORKING_HOURS" ||
+      err.code === "DAILY_CAPACITY_REACHED"
+    ) {
       throw new Error(
         "This slot is no longer available. Please select another slot.",
       );
@@ -222,10 +235,27 @@ export async function rescheduleBooking(
     rescheduledAt: serverTimestamp(),
   });
 
-  try {
-    await releaseBusySlotForBooking(db, previousSlot);
-  } catch {
-    /* old slot release is best-effort after new slot is reserved */
+  // Only clean up previous indices that do not collide with the newly locked slots on the same technician & date
+  const isSameTechSameDate =
+    Boolean(previousTechId) &&
+    previousTechId === newlyAssignedTechId &&
+    prevDateStr === params.dateKey;
+  const nonOverlappingOldIndices = isSameTechSameDate
+    ? prevIndices.filter((idx) => !reservedSlotIndices.includes(idx))
+    : prevIndices;
+
+  if (previousTechId && prevDateStr && nonOverlappingOldIndices.length > 0) {
+    try {
+      await releaseBusySlotForBooking(db, {
+        id: data.id,
+        technicianId: previousTechId,
+        scheduledSlotDate: prevDateStr,
+        scheduledSlotIndex: nonOverlappingOldIndices[0],
+        reservedSlotIndices: nonOverlappingOldIndices,
+      });
+    } catch {
+      /* server assignment already released old slots cleanly */
+    }
   }
 
   // Send reschedule notifications to customer & partner (best-effort)

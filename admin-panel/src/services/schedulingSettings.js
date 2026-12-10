@@ -1,8 +1,8 @@
 import { subscribeDoc, upsertDoc } from './firestore'
 
 export const DEFAULT_SCHEDULING_SETTINGS = Object.freeze({
-  travelBufferMinutes: 30,
-  slotIntervalMinutes: 60,
+  travelBufferMinutes: 0,
+  slotIntervalMinutes: 15,
   maximumDailyBookings: 8,
   workingHours: Object.freeze({ startHour: 8, endHour: 18 }),
 })
@@ -12,17 +12,23 @@ function positive(value, fallback) {
   return Number.isFinite(number) && number > 0 ? number : fallback
 }
 
+function nonNegative(value, fallback) {
+  const number = Number(value)
+  return Number.isFinite(number) && number >= 0 ? number : fallback
+}
+
 export function normalizeSchedulingSettings(raw = {}) {
   const hours = raw.workingHours || {}
-  const startHour = positive(hours.startHour, DEFAULT_SCHEDULING_SETTINGS.workingHours.startHour)
+  const startHour = nonNegative(hours.startHour, DEFAULT_SCHEDULING_SETTINGS.workingHours.startHour)
   const endHour = positive(hours.endHour, DEFAULT_SCHEDULING_SETTINGS.workingHours.endHour)
   return {
-    travelBufferMinutes: Math.round(
-      positive(raw.travelBufferMinutes, DEFAULT_SCHEDULING_SETTINGS.travelBufferMinutes),
+    travelBufferMinutes: Math.min(
+      240,
+      Math.round(
+        nonNegative(raw.travelBufferMinutes, DEFAULT_SCHEDULING_SETTINGS.travelBufferMinutes),
+      ),
     ),
-    slotIntervalMinutes: Math.round(
-      positive(raw.slotIntervalMinutes, DEFAULT_SCHEDULING_SETTINGS.slotIntervalMinutes),
-    ),
+    slotIntervalMinutes: 15,
     maximumDailyBookings: Math.round(
       positive(raw.maximumDailyBookings, DEFAULT_SCHEDULING_SETTINGS.maximumDailyBookings),
     ),

@@ -24,15 +24,46 @@ export const PARTNER_DAY_SLOTS: ScheduleSlotDef[] = [
   { slotIndex: 10, label: "05:00 PM - 06:00 PM", shortLabel: "5-6 PM", startHour: 17, isPeak: false },
 ];
 
+export interface BookedWindowRecord {
+  bookingId?: string;
+  startMin?: number;
+  endMin?: number;
+  durationMinutes?: number;
+  bufferMinutes?: number;
+}
+
 export interface BusySlotRecord {
   id: string;
   date: string;
   slotIndex: number;
   status: string;
   bookingId?: string;
+  bookedWindows?: BookedWindowRecord[];
   source?: string;
   reason?: string;
   durationHours?: number;
+}
+
+export function hasCustomerBookingInSlot(record?: BusySlotRecord | null): boolean {
+  if (!record) return false;
+  if (Boolean(record.bookingId)) return true;
+  return Array.isArray(record.bookedWindows) && record.bookedWindows.length > 0;
+}
+
+function fmtMinsShort(mins: number): string {
+  const h24 = Math.floor(mins / 60) % 24;
+  const m = mins % 60;
+  const suffix = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${String(m).padStart(2, "0")} ${suffix}`;
+}
+
+export function formatBookedWindowsSummary(record?: BusySlotRecord | null): string {
+  const windows = Array.isArray(record?.bookedWindows) ? record!.bookedWindows! : [];
+  const formatted = windows
+    .filter((w) => Number.isFinite(Number(w?.startMin)) && Number.isFinite(Number(w?.endMin)))
+    .map((w) => `${fmtMinsShort(Number(w.startMin))} - ${fmtMinsShort(Number(w.endMin))}`);
+  return formatted.join(", ");
 }
 
 export function formatDateKey(d: Date): string {
@@ -115,6 +146,19 @@ export function subscribePartnerBusySlots(
           slotIndex,
           status: status || "busy",
           bookingId: d.bookingId ? String(d.bookingId) : undefined,
+          bookedWindows: Array.isArray(d.bookedWindows)
+            ? d.bookedWindows.map((w: any) => ({
+                bookingId: w?.bookingId ? String(w.bookingId) : undefined,
+                startMin: Number.isFinite(Number(w?.startMin)) ? Number(w.startMin) : undefined,
+                endMin: Number.isFinite(Number(w?.endMin)) ? Number(w.endMin) : undefined,
+                durationMinutes: Number.isFinite(Number(w?.durationMinutes))
+                  ? Number(w.durationMinutes)
+                  : undefined,
+                bufferMinutes: Number.isFinite(Number(w?.bufferMinutes))
+                  ? Number(w.bufferMinutes)
+                  : undefined,
+              }))
+            : undefined,
           source: d.source ? String(d.source) : undefined,
           reason: d.reason ? String(d.reason) : undefined,
           durationHours:

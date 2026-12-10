@@ -266,7 +266,10 @@ export async function processPartnerAssignmentQueue(
     } catch (err) {
       const errCode = String((err as { code?: string }).code || "");
       const errMsg = String((err as Error)?.message || "Assignment failed");
-      const isCapacityIssue = errCode === "ALL_TECHS_BUSY" || errCode === "NO_ELIGIBLE_PARTNER";
+      const isCapacityIssue =
+        errCode === "ALL_TECHS_BUSY" ||
+        errCode === "NO_ELIGIBLE_PARTNER" ||
+        errCode === "DAILY_CAPACITY_REACHED";
 
       logAssignmentFailure({
         stage: "queue-worker",

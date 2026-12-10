@@ -193,6 +193,10 @@ export function extractBookingDateKey(booking: BookingDoc): string {
 }
 
 export function extractBookingStartMinutes(booking: BookingDoc): number {
+  const explicitStart = Number(booking.scheduledStartMin);
+  if (Number.isFinite(explicitStart) && explicitStart >= 0 && explicitStart < 24 * 60) {
+    return Math.round(explicitStart);
+  }
   const raw = String(
     booking.scheduledTime ||
       booking.scheduledSlotLabel ||
@@ -201,7 +205,9 @@ export function extractBookingStartMinutes(booking: BookingDoc): number {
       booking.time ||
       "",
   ).trim();
-  const ampmMatch = /(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i.exec(raw);
+  const firstSegment = raw.split(/[–-]/)[0]?.trim() || raw;
+  const trailingMeridian = /(AM|PM)\s*$/i.exec(raw)?.[1]?.toUpperCase();
+  const ampmMatch = /(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i.exec(firstSegment);
   if (ampmMatch) {
     let h = Number(ampmMatch[1]);
     const m = Number(ampmMatch[2] || 0);
@@ -210,20 +216,33 @@ export function extractBookingStartMinutes(booking: BookingDoc): number {
     if (mer === "AM" && h === 12) h = 0;
     return h * 60 + m;
   }
-  const h24 = /(\d{1,2}):(\d{2})/.exec(raw);
+  const h24 = /(\d{1,2}):(\d{2})/.exec(firstSegment);
   if (h24) {
     let h = Number(h24[1]);
     const m = Number(h24[2]);
-    // Service hours are 8 AM..6 PM; "1:00 - 2:00" .. "5:00 - 6:00" represent PM
-    if (h >= 1 && h <= 6) h += 12;
+    if (trailingMeridian) {
+      if (trailingMeridian === "PM" && h < 12) h += 12;
+      if (trailingMeridian === "AM" && h === 12) h = 0;
+    } else if (h >= 1 && h <= 6) {
+      // Service hours are 8 AM..6 PM; "1:00 - 2:00" .. "5:00 - 6:00" represent PM
+      h += 12;
+    }
     return h * 60 + m;
   }
   const idx = Number(booking.scheduledSlotIndex || (booking as any).scheduleSlotIndex || 0);
-  if (idx >= 1 && idx <= 10) return (7 + idx) * 60;
+  if (idx >= 1 && idx <= 16) return (7 + idx) * 60;
   return 24 * 60;
 }
 
 export function formatProminentBookingTime(booking: BookingDoc): string {
+  const explicitStart = Number(booking.scheduledStartMin);
+  if (Number.isFinite(explicitStart) && explicitStart >= 0 && explicitStart < 24 * 60) {
+    const h = Math.floor(explicitStart / 60);
+    const m = String(explicitStart % 60).padStart(2, "0");
+    const ampm = h >= 12 ? "PM" : "AM";
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}:${m} ${ampm}`;
+  }
   const raw = String(
     booking.scheduledTime ||
       booking.scheduledSlotLabel ||
@@ -236,13 +255,15 @@ export function formatProminentBookingTime(booking: BookingDoc): string {
     const mins = extractBookingStartMinutes(booking);
     if (mins < 24 * 60) {
       const h = Math.floor(mins / 60);
+      const m = String(mins % 60).padStart(2, "0");
       const ampm = h >= 12 ? "PM" : "AM";
       const h12 = h % 12 === 0 ? 12 : h % 12;
-      return `${h12}:00 ${ampm}`;
+      return `${h12}:${m} ${ampm}`;
     }
     return "09:00 AM";
   }
-  const firstSegment = raw.split("-")[0]?.trim() || raw;
+  const firstSegment = raw.split(/[–-]/)[0]?.trim() || raw;
+  const trailingMeridian = /(AM|PM)\s*$/i.exec(raw)?.[1]?.toUpperCase();
   const ampmMatch = /^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$/i.exec(firstSegment);
   if (ampmMatch) {
     const h = Number(ampmMatch[1]);
@@ -253,7 +274,12 @@ export function formatProminentBookingTime(booking: BookingDoc): string {
   if (h24) {
     let h = Number(h24[1]);
     const m = h24[2];
-    if (h >= 1 && h <= 6) h += 12;
+    if (trailingMeridian) {
+      if (trailingMeridian === "PM" && h < 12) h += 12;
+      if (trailingMeridian === "AM" && h === 12) h = 0;
+    } else if (h >= 1 && h <= 6) {
+      h += 12;
+    }
     const ampm = h >= 12 ? "PM" : "AM";
     const h12 = h % 12 === 0 ? 12 : h % 12;
     return `${h12}:${m} ${ampm}`;

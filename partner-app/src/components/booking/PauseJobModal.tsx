@@ -51,6 +51,15 @@ interface PauseJobModalProps {
   onSuccess?: () => void;
 }
 
+interface FreeReturnSlotOption {
+  id?: string;
+  slotIndex: number;
+  startMin?: number;
+  endMin?: number;
+  label: string;
+  slotDocId?: string;
+}
+
 export const PauseJobModal: React.FC<PauseJobModalProps> = ({
   visible,
   bookingId,
@@ -62,8 +71,8 @@ export const PauseJobModal: React.FC<PauseJobModalProps> = ({
   const [notes, setNotes] = useState("");
   const [damagedUrl, setDamagedUrl] = useState("");
   const [selectedDate, setSelectedDate] = useState(dates[0]?.key || "");
-  const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
-  const [freeSlots, setFreeSlots] = useState<Array<{ slotIndex: number; label: string }>>([]);
+  const [selectedSlot, setSelectedSlot] = useState<FreeReturnSlotOption | null>(null);
+  const [freeSlots, setFreeSlots] = useState<FreeReturnSlotOption[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -108,7 +117,11 @@ export const PauseJobModal: React.FC<PauseJobModalProps> = ({
         notes: notes.trim() || undefined,
         damagedPartImageUrl: damagedUrl,
         expectedReturnDate: selectedDate,
-        expectedReturnSlotIndex: selectedSlot,
+        expectedReturnSlotIndex: selectedSlot.slotIndex,
+        expectedReturnSlotId: selectedSlot.id,
+        expectedReturnStartMin: selectedSlot.startMin,
+        expectedReturnEndMin: selectedSlot.endMin,
+        expectedReturnSlotLabel: selectedSlot.label,
       });
       Alert.alert(
         "Pause Request Sent",
@@ -211,11 +224,17 @@ export const PauseJobModal: React.FC<PauseJobModalProps> = ({
           ) : (
             <View style={styles.slotsGrid}>
               {freeSlots.map((slot) => {
-                const active = selectedSlot === slot.slotIndex;
+                const slotKey =
+                  slot.id || `${slot.slotIndex}_${slot.startMin ?? ""}_${slot.label}`;
+                const selectedKey = selectedSlot
+                  ? selectedSlot.id ||
+                    `${selectedSlot.slotIndex}_${selectedSlot.startMin ?? ""}_${selectedSlot.label}`
+                  : "";
+                const active = selectedKey === slotKey;
                 return (
                   <TouchableOpacity
-                    key={slot.slotIndex}
-                    onPress={() => setSelectedSlot(slot.slotIndex)}
+                    key={slotKey}
+                    onPress={() => setSelectedSlot(slot)}
                     style={[styles.slotChip, active && styles.slotChipActive]}
                   >
                     <Text style={[styles.slotChipText, active && styles.slotChipTextActive]}>
