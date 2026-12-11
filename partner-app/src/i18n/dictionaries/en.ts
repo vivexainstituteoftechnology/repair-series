@@ -62,6 +62,8 @@ export const EN_TRANSLATIONS = {
   "home.inProgressNow": "In Progress Now",
   "home.pausedAwaiting": "Paused Job Awaiting Resume",
   "home.nextUpcoming": "Next Upcoming Job",
+  "home.todaysBookings": "Today's Bookings ({{count}})",
+  "home.noBookingsToday": "No Bookings Scheduled Today",
   "home.viewAll": "View All",
   "home.noActiveBooking": "No Active Booking Right Now",
   "home.blockedHoursToday": "{{count}} hour(s) marked unavailable today. Manage slots in Calendar.",

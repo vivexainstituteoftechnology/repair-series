@@ -23,9 +23,15 @@ import { navigateToRoute } from "../../navigation/navigationRef";
 import {
   BusySlotRecord,
   formatDateKey,
+  hasCustomerBookingInSlot,
   subscribePartnerBusySlots,
 } from "../../services/calendarService";
 import { computePartnerTargetReport } from "../../services/partnerMetrics";
+import { BookingDoc } from "../../types/booking";
+import {
+  extractBookingDateKey,
+  extractBookingStartMinutes,
+} from "../../utils/bookingDisplay";
 
 function getFormattedToday(localeTag: string): string {
   try {
@@ -86,10 +92,63 @@ export const DashboardScreen = ({ navigation }: any) => {
 
   const todayKey = formatDateKey(new Date());
   const todayBusySlots = busySlotsByDate[todayKey] || {};
-  const todayBlockedCount = Object.values(todayBusySlots).filter((s) => !s.bookingId).length;
+  const todayBlockedCount = Object.values(todayBusySlots).filter(
+    (s) => !hasCustomerBookingInSlot(s),
+  ).length;
   const availableSlotsToday = Math.max(0, 10 - Object.keys(todayBusySlots).length);
 
-  const currentJob = activeJobs[0] || pausedJobs[0] || upcomingJobs[0];
+  const partnerCoords = useMemo(() => {
+    const raw = (partnerDoc || {}) as Record<string, any>;
+    const lat = Number(raw.location?.latitude ?? raw.location?.lat ?? raw.latitude ?? raw.lat);
+    const lng = Number(raw.location?.longitude ?? raw.location?.lng ?? raw.longitude ?? raw.lng);
+    return Number.isFinite(lat) && Number.isFinite(lng) ? { latitude: lat, longitude: lng } : null;
+  }, [partnerDoc]);
+
+  const todaysBookings = useMemo(() => {
+    const activeIds = new Set(activeJobs.map((b) => b.id));
+    const pausedIds = new Set(pausedJobs.map((b) => b.id));
+    const incomingIds = new Set(incomingRequests.map((b) => b.id));
+    const priorityRank = (b: BookingDoc): number => {
+      const st = String(b.status || "").toLowerCase();
+      const lc = String(b.lifecycleStatus || "").toUpperCase();
+      if (st === "completed" || lc === "COMPLETED") return 4;
+      if (activeIds.has(b.id)) return 0;
+      if (pausedIds.has(b.id)) return 1;
+      if (incomingIds.has(b.id)) return 2;
+      return 3;
+    };
+
+    const byId = new Map<string, BookingDoc>();
+    for (const b of bookings) {
+      const st = String(b.status || "").toLowerCase();
+      const asgn = String(b.assignmentStatus || "").toUpperCase();
+      if (st === "cancelled" || asgn === "DECLINED" || asgn === "UNRESPONDED") {
+        continue;
+      }
+      const bookingDate = extractBookingDateKey(b);
+      const pauseReturnDate = String((b as any).currentPause?.expectedReturnDate || "").trim();
+      if (bookingDate === todayKey || pauseReturnDate === todayKey) {
+        byId.set(b.id, b);
+      }
+    }
+
+    return Array.from(byId.values()).sort((a, b) => {
+      const pa = priorityRank(a);
+      const pb = priorityRank(b);
+      if (pa !== pb) return pa - pb;
+      return extractBookingStartMinutes(a) - extractBookingStartMinutes(b);
+    });
+  }, [bookings, activeJobs, pausedJobs, incomingRequests, todayKey]);
+
+  const nextFutureJob = useMemo(() => {
+    const todayIds = new Set(todaysBookings.map((b) => b.id));
+    return (
+      activeJobs.find((b) => !todayIds.has(b.id)) ||
+      pausedJobs.find((b) => !todayIds.has(b.id)) ||
+      upcomingJobs.find((b) => !todayIds.has(b.id)) ||
+      null
+    );
+  }, [todaysBookings, activeJobs, pausedJobs, upcomingJobs]);
   const completedCount = Math.max(
     completedJobs.length,
     Number(partnerDoc?.completedBookings || 0),
@@ -334,31 +393,31 @@ export const DashboardScreen = ({ navigation }: any) => {
           ))}
         </View>
 
-        {/* Priority / Current Job */}
+        {/* All Today's Bookings */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>
-            {activeJobs.length > 0
-              ? t("home.inProgressNow")
-              : pausedJobs.length > 0
-                ? t("home.pausedAwaiting")
-                : t("home.nextUpcoming")}
+            {t("home.todaysBookings", { count: todaysBookings.length })}
           </Text>
           <TouchableOpacity onPress={() => navigation.navigate("Jobs")}>
             <Text style={styles.sectionLink}>{t("home.viewAll")}</Text>
           </TouchableOpacity>
         </View>
 
-        {currentJob ? (
-          <BookingCard
-            booking={currentJob}
-            onPress={() =>
-              navigation.navigate("JobDetail", { bookingId: currentJob.id })
-            }
-          />
+        {todaysBookings.length > 0 ? (
+          todaysBookings.map((job) => (
+            <BookingCard
+              key={job.id}
+              booking={job}
+              partnerCoords={partnerCoords}
+              onPress={() => navigation.navigate("JobDetail", { bookingId: job.id })}
+              onAccept={() => void acceptBooking(job.id)}
+              onDecline={() => void declineBooking(job.id)}
+            />
+          ))
         ) : (
           <View style={styles.emptyJobCard}>
             <Ionicons name="checkmark-done-circle-outline" size={32} color={COLORS.primarySoft} />
-            <Text style={styles.emptyJobTitle}>{t("home.noActiveBooking")}</Text>
+            <Text style={styles.emptyJobTitle}>{t("home.noBookingsToday")}</Text>
             <Text style={styles.emptyJobText}>
               {todayBlockedCount > 0
                 ? t("home.blockedHoursToday", { count: todayBlockedCount })
@@ -366,6 +425,19 @@ export const DashboardScreen = ({ navigation }: any) => {
             </Text>
           </View>
         )}
+
+        {todaysBookings.length === 0 && nextFutureJob ? (
+          <>
+            <View style={[styles.sectionHeader, { marginTop: SPACING.md }]}>
+              <Text style={styles.sectionTitle}>{t("home.nextUpcoming")}</Text>
+            </View>
+            <BookingCard
+              booking={nextFutureJob}
+              partnerCoords={partnerCoords}
+              onPress={() => navigation.navigate("JobDetail", { bookingId: nextFutureJob.id })}
+            />
+          </>
+        ) : null}
       </ScrollView>
     </View>
   );

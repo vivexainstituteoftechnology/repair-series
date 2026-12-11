@@ -166,6 +166,7 @@ export function extractBookingDateKey(booking: BookingDoc): string {
     booking.scheduledSlotDate,
     (booking as any).scheduleDateKey,
     booking.scheduledDate,
+    (booking as any).bookingDate,
     booking.date,
   ];
   for (const raw of candidates) {
@@ -180,7 +181,20 @@ export function extractBookingDateKey(booking: BookingDoc): string {
       return `${y}-${m}-${day}`;
     }
   }
-  const sec = Number((booking as any).scheduledAt?.seconds || booking.createdAt?.seconds || 0);
+  const scheduledDateObj = (booking as any).scheduledAt?.toDate?.();
+  if (scheduledDateObj instanceof Date && !Number.isNaN(scheduledDateObj.getTime())) {
+    const y = scheduledDateObj.getFullYear();
+    const m = String(scheduledDateObj.getMonth() + 1).padStart(2, "0");
+    const day = String(scheduledDateObj.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+  const sec = Number(
+    (booking as any).scheduledAt?.seconds ||
+      (booking as any).scheduledAt?._seconds ||
+      booking.createdAt?.seconds ||
+      (booking as any).createdAt?._seconds ||
+      0,
+  );
   if (sec > 0) {
     const d = new Date(sec * 1000);
     const y = d.getFullYear();
