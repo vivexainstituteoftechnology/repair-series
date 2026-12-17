@@ -4,6 +4,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { requireApiCaller } from "@/lib/server/auth";
 import { assertActivePartnerAccount } from "@/lib/server/partner-auth";
+import { notifyAdmins, notifyUser } from "@/lib/notifications/admin-notify";
 
 export const runtime = "nodejs";
 
@@ -79,6 +80,29 @@ export async function POST(req: NextRequest) {
       createdAt: FieldValue.serverTimestamp(),
     };
     await requestRef.set(payload);
+
+    await Promise.all([
+      notifyUser({
+        collection: "technicians",
+        uid: partnerId,
+        eventType: "payout_requested",
+        type: "payment",
+        title: "Payout Request Submitted",
+        body: `Your payout request for ₹${amountRupees.toLocaleString("en-IN")} has been submitted for admin review.`,
+        link: "/earnings",
+        dedupeKey: `partner_payout_req_${requestRef.id}`,
+      }).catch(() => undefined),
+      notifyAdmins({
+        eventType: "payout_requested",
+        category: "payout",
+        title: "New Partner Payout Request",
+        body: `Partner requested ₹${amountRupees.toLocaleString("en-IN")} payout.`,
+        technicianId: partnerId,
+        payoutRequestId: requestRef.id,
+        link: "/payouts",
+        dedupeKey: `admin_payout_req_${requestRef.id}`,
+      }).catch(() => undefined),
+    ]);
 
     return jsonWithCors(req, {
       ok: true,

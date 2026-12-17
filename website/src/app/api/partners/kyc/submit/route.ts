@@ -4,6 +4,7 @@ import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { requireApiCaller } from "@/lib/server/auth";
 import { sendBookingNotification } from "@/lib/notifications/send";
+import { notifyAdmins } from "@/lib/notifications/admin-notify";
 import {
   PartnerKycData,
   validateKycSubmission,
@@ -209,14 +210,24 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "submit") {
-      void sendBookingNotification({
-        eventType: "kyc_submitted",
-        technicianId: partnerId,
-        techTitle: "KYC Submitted for Review",
-        techBody: "Your KYC application is now under review. We'll notify you once verified.",
-        audience: "technician",
-        force: true,
-      }).catch(() => undefined);
+      await Promise.all([
+        sendBookingNotification({
+          eventType: "kyc_submitted",
+          technicianId: partnerId,
+          techTitle: "KYC Submitted for Review",
+          techBody: "Your KYC application is now under review. We'll notify you once verified.",
+          audience: "technician",
+          force: true,
+        }).catch(() => undefined),
+        notifyAdmins({
+          eventType: "kyc_submitted",
+          category: "partner",
+          title: "New Partner KYC Submitted",
+          body: `${kycPayload.personal.legalName || partnerId} submitted KYC documents for verification.`,
+          technicianId: partnerId,
+          link: "/technicians",
+        }).catch(() => undefined),
+      ]);
     }
 
     // Sync subdocuments for legacy queries (bankDetails, aadhaar)

@@ -9,6 +9,7 @@ import {
   logSafeFirebaseAdminFailure,
 } from "@/lib/firebase/adminErrors";
 import { logAssignmentFailure } from "@/lib/server/assignment/assignmentLog";
+import { notifyAdmins } from "@/lib/notifications/admin-notify";
 
 export async function handleAssignPost(req: NextRequest) {
   try {
@@ -50,6 +51,18 @@ export async function handleAssignPost(req: NextRequest) {
       userLng: body.userLng,
       excludeTechnicianIds: body.excludeTechnicianIds,
     });
+    if (result?.success && result?.technicianId && body.bookingId) {
+      await notifyAdmins({
+        eventType: "assigned",
+        category: "booking",
+        title: `New Booking Assigned (${String(body.bookingId).slice(0, 8)})`,
+        body: `Partner assigned for ${body.dateStr || "scheduled"} ${body.slotLabel || "slot"}.`,
+        bookingId: String(body.bookingId),
+        technicianId: String(result.technicianId),
+        link: "/bookings",
+        dedupeKey: `admin_assigned_${body.bookingId}_${result.technicianId}`,
+      }).catch(() => undefined);
+    }
     return jsonWithCors(req, result);
   } catch (err) {
     const serverCreds = adminCredentialFailure(err);

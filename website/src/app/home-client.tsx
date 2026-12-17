@@ -505,44 +505,7 @@ export function HomePageClient() {
             </div>
           ) : null}
 
-          {/* SECTION 4: Wall Panels Exclusive Studio Feature Banner */}
-          <section className="my-10 rounded-3xl overflow-hidden border border-slate-200/90 bg-gradient-to-r from-[#240308] via-[#540D17] to-[#7E1926] p-8 sm:p-14 min-h-[360px] sm:min-h-[400px] flex flex-col justify-center text-white shadow-xl relative">
-            <div className="absolute right-0 top-0 w-1/2 h-full opacity-20 pointer-events-none">
-              <img
-                src="https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800&auto=format&fit=crop&q=80"
-                alt=""
-                className="size-full object-cover"
-              />
-            </div>
-            <div className="relative z-10 max-w-xl">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-[#FDBA74] backdrop-blur-md mb-3 border border-white/15">
-                <Sparkles className="size-3.5 text-[#FB923C]" />
-                <span>RepairSeries Studio · Designer Wall Panels</span>
-              </div>
-              <h2 className="text-2xl sm:text-4xl font-black tracking-tight leading-tight">
-                Transform your home with luxury wall panels & louvers
-              </h2>
-              <p className="mt-2.5 text-xs sm:text-sm text-slate-200 leading-relaxed font-medium">
-                Charcoal louvers, fluted acoustic panels, and custom TV unit paneling. Book a free doorstep design consultation with actual material swatches.
-              </p>
-              <div className="mt-6 flex flex-wrap items-center gap-3">
-                <Link
-                  href="/wall-panel"
-                  className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-xs sm:text-sm font-extrabold text-[#7E1926] hover:bg-slate-100 transition-transform active:scale-95 shadow-md"
-                >
-                  <span>Explore 50+ Wall Designs</span>
-                  <ArrowRight className="size-4" />
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => setIsWallPanelModalOpen(true)}
-                  className="inline-flex items-center gap-2 rounded-xl bg-white/10 border border-white/20 px-4 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-white/20 transition-colors cursor-pointer"
-                >
-                  <span>Book Consultation – ₹49</span>
-                </button>
-              </div>
-            </div>
-          </section>
+
 
           {/* SECTION 5: Why Choose RepairSeries ("The RepairSeries Promise") */}
           <section className="py-12 border-t border-slate-200/80">
@@ -669,36 +632,7 @@ export function HomePageClient() {
             </div>
           </section>
 
-          {/* SECTION 8: FAQs Accordion */}
-          <section className="py-10 border-t border-slate-200/80">
-            <div className="text-center max-w-xl mx-auto mb-8">
-              <h2 className="text-xl sm:text-2xl font-black text-slate-900">
-                Frequently Asked Questions
-              </h2>
-              <p className="text-xs sm:text-sm font-semibold text-slate-500 mt-1">
-                Everything you need to know about our repair and maintenance services
-              </p>
-            </div>
 
-            <div className="max-w-2xl mx-auto space-y-3">
-              {(dynamicFaqs.length > 0 ? dynamicFaqs : faqs).map((faq, idx) => (
-                <details
-                  key={idx}
-                  className="group rounded-2xl border border-slate-200/80 bg-white p-4 transition-all [&_summary::-webkit-details-marker]:hidden"
-                >
-                  <summary className="flex cursor-pointer items-center justify-between font-extrabold text-sm text-slate-900 group-open:text-[#C86A37]">
-                    <span>{faq.q}</span>
-                    <span className="transition-transform duration-200 group-open:rotate-180 text-slate-400">
-                      ▼
-                    </span>
-                  </summary>
-                  <p className="mt-3 text-xs sm:text-sm font-semibold text-slate-600 leading-relaxed border-t border-slate-100 pt-3">
-                    {faq.a}
-                  </p>
-                </details>
-              ))}
-            </div>
-          </section>
         </Container>
       </div>
 

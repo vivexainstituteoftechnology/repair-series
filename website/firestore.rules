@@ -164,6 +164,39 @@ service cloud.firestore {
       allow write: if isActiveAdmin();
     }
 
+    // Notification inboxes, broadcasts, delivery diagnostics & outbox
+    match /customers/{uid}/notifications/{notifId} {
+      allow read: if isOwner(uid) || isActiveAdmin();
+      allow update: if (isOwner(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt'])) || isActiveAdmin();
+      allow create, delete: if isActiveAdmin();
+    }
+
+    match /technicians/{techId}/notifications/{notifId} {
+      allow read: if isOwner(techId) || isActiveAdmin();
+      allow update: if (isOwner(techId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt'])) || isActiveAdmin();
+      allow create, delete: if isActiveAdmin();
+    }
+
+    match /adminUsers/{uid}/notifications/{notifId} {
+      allow read: if isOwner(uid) || isActiveAdmin();
+      allow update: if ((isOwner(uid) && isActiveAdmin()) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt'])) || isActiveAdmin();
+      allow create, delete: if isActiveAdmin();
+    }
+
+    match /adminNotifications/{docId} {
+      allow read, write: if isActiveAdmin();
+    }
+
+    match /broadcastNotifications/{docId} {
+      allow read: if request.auth != null;
+      allow write: if isActiveAdmin();
+    }
+
+    match /notificationDeliveries/{docId} {
+      allow read: if isActiveAdmin();
+      allow write: if false;
+    }
+
     // Server-only notification outbox
     match /bookingNotificationOutbox/{docId} {
       allow read, write: if isActiveAdmin();

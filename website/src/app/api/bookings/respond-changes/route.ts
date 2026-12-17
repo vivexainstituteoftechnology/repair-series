@@ -272,8 +272,9 @@ export async function POST(req: NextRequest) {
     });
 
     if (!alreadyResolved) {
+      const eventType = decision === "approved" ? "add_on_approved" : "add_on_rejected";
       await sendBookingNotification({
-        eventType: decision === "approved" ? "add_on_approved" : "add_on_rejected",
+        eventType,
         bookingId,
         customerId: String(bookingDataSnapshot.customerId || ""),
         technicianId: String(bookingDataSnapshot.technicianId || ""),
@@ -281,6 +282,17 @@ export async function POST(req: NextRequest) {
         bookingCode: String(bookingDataSnapshot.bookingCode || ""),
         audience: "technician",
         force: true,
+      }).catch(() => undefined);
+      const { notifyAdmins } = await import("@/lib/notifications/admin-notify");
+      await notifyAdmins({
+        eventType,
+        category: "booking",
+        title: `Add-On ${decision === "approved" ? "Approved" : "Rejected"} (${String(bookingDataSnapshot.bookingCode || bookingId.slice(0, 8))})`,
+        body: `Customer ${decision === "approved" ? "approved" : "rejected"} add-on update for ${String(bookingDataSnapshot.serviceName || "booking")}.`,
+        bookingId,
+        customerId: String(bookingDataSnapshot.customerId || ""),
+        technicianId: String(bookingDataSnapshot.technicianId || ""),
+        link: "/bookings",
       }).catch(() => undefined);
     }
 

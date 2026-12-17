@@ -745,4 +745,18 @@ export const PartnerApi = {
       data: bookingId ? { bookingId } : {},
       requireAuth: true,
     }),
+
+  // Push Notification Token Registration
+  registerPushToken: (data: {
+    token: string;
+    tokenType?: "fcm" | "expo";
+    platform?: string;
+    device?: string;
+    permission?: string;
+  }) =>
+    apiRequest<{ ok: boolean }>("/api/notifications/register-token", {
+      method: "POST",
+      data: { role: "partner", ...data },
+      requireAuth: true,
+    }),
 };

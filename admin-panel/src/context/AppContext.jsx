@@ -50,6 +50,14 @@ import { normalizeSchedulingSettings } from '../services/schedulingSettings'
 import { parseAdditionalServiceCsvRow } from '../services/additionalServiceCsvImport'
 import { parseServiceCsvRow } from '../services/serviceCsvImport'
 import { enqueueBookingNotification } from '../services/bookingNotifications'
+import {
+  getAdminNotificationPermission,
+  playFallbackAdminChime,
+  registerAdminWebPush,
+  setupAdminAudioUnlock,
+  showAdminBrowserNotification,
+  subscribeAdminForegroundPush,
+} from '../services/adminPush'
 import { assignPartner, freezeBookingEconomics, recordPartnerWalletPayout } from '../services/websiteApi'
 import { geocodeAddressString } from '../services/geocode'
 import { playNewBookingSiren, preloadAlertSounds } from '../utils/alertSounds'
@@ -285,7 +293,21 @@ export function AppProvider({ children }) {
   const [platformSettings, setPlatformSettings] = useState(null)
   const [rankingSettings, setRankingSettings] = useState(null)
   const [appSettings, setAppSettings] = useState(null)
+  const [adminNotifications, setAdminNotifications] = useState([])
+  const [adminAlertSoundEnabled, setAdminAlertSoundEnabled] = useState(() => {
+    try {
+      return localStorage.getItem('repair-series-admin-sound') !== '0'
+    } catch {
+      return true
+    }
+  })
+  const [adminNotificationPermission, setAdminNotificationPermission] = useState(() =>
+    getAdminNotificationPermission(),
+  )
+  const adminAlertSoundEnabledRef = useRef(adminAlertSoundEnabled)
+  adminAlertSoundEnabledRef.current = adminAlertSoundEnabled
   const bookingsBootstrapped = useRef(false)
+  const adminNotifsBootstrapped = useRef(false)
   const profileUnsubRef = useRef(null)
 
   useEffect(() => {
@@ -295,7 +317,75 @@ export function AppProvider({ children }) {
   }, [theme])
 
   useEffect(() => {
-    if (session?.id) preloadAlertSounds()
+    if (!session?.id) return undefined
+    preloadAlertSounds()
+    setupAdminAudioUnlock()
+    setAdminNotificationPermission(getAdminNotificationPermission())
+
+    if (getAdminNotificationPermission() === 'granted') {
+      void registerAdminWebPush({ promptPermission: false })
+    }
+
+    let unsubFg = () => {}
+    void subscribeAdminForegroundPush((payload) => {
+      toast.info(payload.body ? `${payload.title}: ${payload.body}` : payload.title)
+      if (adminAlertSoundEnabledRef.current) {
+        playNotificationBeep()
+        playFallbackAdminChime()
+      }
+    }).then((unsub) => {
+      if (typeof unsub === 'function') unsubFg = unsub
+    })
+
+    return () => {
+      unsubFg()
+    }
+  }, [session?.id])
+
+  useEffect(() => {
+    if (!isFirebaseConfigured || !db || !session?.id) {
+      setAdminNotifications([])
+      adminNotifsBootstrapped.current = false
+      return undefined
+    }
+
+    const unsub = subscribeCollection(
+      'adminNotifications',
+      (rows, changes) => {
+        setAdminNotifications(rows)
+        if (adminNotifsBootstrapped.current && Array.isArray(changes)) {
+          changes.forEach((change) => {
+            if (change.type !== 'added') return
+            const row = change.doc.data() || {}
+            if (row.read === true) return
+            const alertKey = `admin-notif-${change.doc.id}`
+            if (wasSoundPlayed(alertKey)) return
+            markSoundPlayed(alertKey)
+            const title = row.title || 'Admin Alert'
+            const body = row.body || ''
+            toast.info(body ? `${title}: ${body}` : title)
+            if (adminAlertSoundEnabledRef.current) {
+              playNotificationBeep()
+              playFallbackAdminChime()
+            }
+            void showAdminBrowserNotification({
+              title,
+              body,
+              link: row.link || '/notifications',
+              tag: alertKey,
+            })
+          })
+        } else {
+          adminNotifsBootstrapped.current = true
+        }
+      },
+      () => {
+        // Non-fatal if firestore rules disallow adminNotifications yet
+      },
+      { orderByField: 'createdAt', orderDirection: 'desc', limit: 60 },
+    )
+
+    return () => unsub?.()
   }, [session?.id])
 
   useEffect(() => {
@@ -525,18 +615,71 @@ export function AppProvider({ children }) {
               }
             }
             if (bookingsBootstrapped.current) {
-              changes
-                .filter((change) => change.type === 'added')
-                .forEach((change) => {
-                  const booking = change.doc.data()
-                  const bookingStatus = booking.status || 'New'
-                  if (bookingStatus !== 'New') return
-                  const id = change.doc.id
-                  const soundKey = `booking-new-${id}`
-                  if (!wasSoundPlayed(soundKey)) {
-                    markSoundPlayed(soundKey)
+              changes.forEach((change) => {
+                const booking = change.doc.data()
+                const id = change.doc.id
+                const code = booking.bookingCode || id.slice(-6).toUpperCase()
+                if (change.type === 'modified') {
+                  if (String(booking.status || '') === 'Cancelled') {
+                    const cancelKey = `booking-cancelled-${id}`
+                    if (!wasSoundPlayed(cancelKey)) {
+                      markSoundPlayed(cancelKey)
+                      if (adminAlertSoundEnabledRef.current) {
+                        playNotificationBeep()
+                        playFallbackAdminChime()
+                      }
+                      toast.warning(`Booking ${code} was cancelled`)
+                      void showAdminBrowserNotification({
+                        title: `Booking Cancelled (${code})`,
+                        body: `${booking.serviceName || 'Booking'} was cancelled.`,
+                        link: '/bookings',
+                        tag: cancelKey,
+                      })
+                    }
+                  }
+                  if (booking.pauseRequest?.status === 'PENDING') {
+                    const pauseKey = `booking-pause-${id}-${booking.pauseRequest?.requestedAt || ''}`
+                    if (!wasSoundPlayed(pauseKey)) {
+                      markSoundPlayed(pauseKey)
+                      if (adminAlertSoundEnabledRef.current) {
+                        playNotificationBeep()
+                        playFallbackAdminChime()
+                      }
+                      toast.info(`Pause request on ${code}`)
+                    }
+                  }
+                  if (
+                    booking.extrasApprovalRequest?.status === 'PENDING' ||
+                    booking.addOnRequest?.status === 'PENDING'
+                  ) {
+                    const addonKey = `booking-addon-${id}-${booking.extrasApprovalRequest?.requestedAt || booking.addOnRequest?.requestedAt || ''}`
+                    if (!wasSoundPlayed(addonKey)) {
+                      markSoundPlayed(addonKey)
+                      if (adminAlertSoundEnabledRef.current) {
+                        playNotificationBeep()
+                        playFallbackAdminChime()
+                      }
+                      toast.info(`Add-on approval needed on ${code}`)
+                    }
+                  }
+                  return
+                }
+                if (change.type !== 'added') return
+                const bookingStatus = booking.status || 'New'
+                if (!['New', 'Pending', 'Assigned'].includes(bookingStatus)) return
+                const soundKey = `booking-new-${id}`
+                if (!wasSoundPlayed(soundKey)) {
+                  markSoundPlayed(soundKey)
+                  if (adminAlertSoundEnabledRef.current) {
                     playNewBookingSiren()
                   }
+                  void showAdminBrowserNotification({
+                    title: `New Booking (${code})`,
+                    body: `${booking.serviceName || 'Service booking'} · ${bookingStatus}`,
+                    link: '/bookings',
+                    tag: soundKey,
+                  })
+                }
                   const addrLine = formatBookingAddressForDisplay(booking.address)
                   const addrShort = addrLine === '—' ? '' : addrLine.slice(0, 48)
                   toast.info('New booking', {
@@ -1401,6 +1544,7 @@ export function AppProvider({ children }) {
         if (autoAssigned.assigned) {
           await enqueueBookingNotification({
             customerId: booking.customerId,
+            technicianId: autoAssigned.technicianId,
             bookingId: newBookingId,
             eventType: 'assigned',
             serviceName: booking.serviceName || '',
@@ -3079,8 +3223,67 @@ export function AppProvider({ children }) {
     }
   }, [data.bookings])
 
+  const markAdminNotificationRead = async (notifId) => {
+    if (!notifId) return
+    setAdminNotifications((prev) =>
+      prev.map((row) => (row.id === notifId ? { ...row, read: true } : row)),
+    )
+    try {
+      await updateDocFields('adminNotifications', notifId, { read: true })
+    } catch {
+      // ignore optimistic write error
+    }
+  }
+
+  const markAllAdminNotificationsRead = async () => {
+    const unread = adminNotifications.filter((n) => !n.read)
+    if (!unread.length) return
+    setAdminNotifications((prev) => prev.map((row) => ({ ...row, read: true })))
+    await Promise.all(
+      unread.slice(0, 40).map((row) =>
+        updateDocFields('adminNotifications', row.id, { read: true }).catch(() => undefined),
+      ),
+    )
+  }
+
+  const toggleAdminAlertSound = () => {
+    setAdminAlertSoundEnabled((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem('repair-series-admin-sound', next ? '1' : '0')
+      } catch {
+        // ignore
+      }
+      return next
+    })
+  }
+
+  const enableAdminPushNotifications = async () => {
+    const res = await registerAdminWebPush({ promptPermission: true })
+    setAdminNotificationPermission(getAdminNotificationPermission())
+    if (res.status === 'granted' || res.status === 'vapid_missing') {
+      toast.success('Admin desktop notifications enabled.')
+    } else if (res.status === 'denied') {
+      toast.error('Notifications blocked in browser settings.')
+    }
+    return res
+  }
+
+  const unreadAdminNotificationsCount = useMemo(
+    () => adminNotifications.filter((n) => !n.read).length,
+    [adminNotifications],
+  )
+
   const value = {
     ...data,
+    adminNotifications,
+    unreadAdminNotificationsCount,
+    markAdminNotificationRead,
+    markAllAdminNotificationsRead,
+    adminAlertSoundEnabled,
+    toggleAdminAlertSound,
+    adminNotificationPermission,
+    enableAdminPushNotifications,
     platformSettings,
     rankingSettings,
     appSettings,

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { HeaderLocationDropdown } from "@/components/header/header-location";
 import { HeaderCartButton } from "@/components/header/header-cart";
+import { HeaderNotificationBell } from "@/components/header/header-notifications";
 import { HeaderSearch } from "@/components/header/header-search";
 
 export function MobileGlobalHeader() {
@@ -75,10 +76,11 @@ export function MobileGlobalHeader() {
               : "max-h-12 opacity-100 translate-y-0"
           }`}
         >
-          <div className="shrink-0 max-w-[calc(100%-54px)]">
+          <div className="shrink-0 max-w-[calc(100%-96px)]">
             <HeaderLocationDropdown variant={variant} />
           </div>
-          <div className="shrink-0">
+          <div className="flex shrink-0 items-center gap-2">
+            <HeaderNotificationBell variant={variant} />
             <HeaderCartButton variant={variant} />
           </div>
         </div>

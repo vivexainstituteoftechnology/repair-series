@@ -4,6 +4,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { requireApiCaller } from "@/lib/server/auth";
 import { istDateKey } from "@/lib/payments/partnerWallet";
+import { notifyAdmins } from "@/lib/notifications/admin-notify";
 
 export const runtime = "nodejs";
 
@@ -58,6 +59,17 @@ export async function POST(req: NextRequest) {
       },
       { merge: true },
     );
+
+    await notifyAdmins({
+      eventType: "settlement_submitted",
+      category: "settlement",
+      title: "Cash Settlement Submitted",
+      body: `Partner submitted ₹${(amountPaise / 100).toLocaleString("en-IN")} settlement proof for ${settlementDate}.`,
+      technicianId: partnerId,
+      link: "/settlements",
+      data: { submissionId, settlementId, settlementDate },
+      dedupeKey: `admin_settlement_${submissionId}`,
+    }).catch(() => undefined);
 
     return jsonWithCors(req, { ok: true, submissionId });
   } catch (err) {

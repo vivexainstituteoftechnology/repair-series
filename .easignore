@@ -1,0 +1,19 @@
+# Exclude unrelated sibling apps from EAS Build archives
+/admin-panel
+/chat-platform
+/refrence-image
+/user-app1
+/website
+
+# Exclude dependencies and caches
+node_modules
+**/.expo
+**/dist
+**/web-build
+*.tsbuildinfo
+*.apk
+
+# Exclude Windows-generated native folders so EAS runs clean Linux Prebuild (CNG)
+/partner-app/android
+/partner-app/ios
+/partner-app/.kotlin

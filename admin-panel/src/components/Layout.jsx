@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { AdminNotificationBell } from './AdminNotificationBell'
 import {
   Bell,
   CalendarCheck,
@@ -476,18 +477,7 @@ export function AdminLayout({ children }) {
               </div>
 
               {/* Notification icon */}
-              <NavLink
-                to="/notifications"
-                className="relative rounded-2xl border border-slate-300 bg-white p-2.5 text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-black dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                title="Notifications"
-              >
-                <Bell className="size-4.5" />
-                {metrics?.pendingBookings > 0 ? (
-                  <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-primary-600 text-[10px] font-bold text-white ring-2 ring-white dark:ring-slate-900">
-                    {metrics.pendingBookings}
-                  </span>
-                ) : null}
-              </NavLink>
+              <AdminNotificationBell />
 
               {/* User Dropdown */}
               <div className="relative">

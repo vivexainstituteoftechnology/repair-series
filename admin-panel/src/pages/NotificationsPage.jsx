@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Badge, Button, Card, Field, Input, PageHeader, Textarea } from '../components/ui'
+import { AdminBroadcastSection } from '../components/AdminBroadcastSection'
 import { useApp } from '../context/useApp'
 import { isFirebaseConfigured } from '../firebase/config'
 import { createDoc, subscribeCollection } from '../services/firestore'
@@ -141,46 +142,10 @@ export function NotificationsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Notifications"
-        description="Booking pushes are sent immediately by the website API. This page shows fallback outbox items and optional broadcasts."
+        description="Real-time admin alerts, live push broadcasts, and fallback notification outbox."
       />
 
-      <Card className="space-y-4 p-5 sm:p-6">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white">Broadcast</h2>
-          <p className="mt-1 text-sm font-medium text-slate-700 dark:text-slate-300">
-            Writes to <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-200">broadcastNotifications</code>.
-            Broadcasts are stored for admins to review. They are not sent by a cron job.
-          </p>
-        </div>
-        <form className="space-y-4" onSubmit={onBroadcast}>
-          <Field label="Title">
-            <Input
-              value={form.title}
-              onChange={(e) => setForm((c) => ({ ...c, title: e.target.value }))}
-              placeholder="Announcement title"
-              required
-            />
-          </Field>
-          <Field label="Body">
-            <Textarea
-              value={form.body}
-              onChange={(e) => setForm((c) => ({ ...c, body: e.target.value }))}
-              placeholder="Message body"
-              required
-            />
-          </Field>
-          <Field label="Segment note (optional)">
-            <Input
-              value={form.segmentNote}
-              onChange={(e) => setForm((c) => ({ ...c, segmentNote: e.target.value }))}
-              placeholder="e.g. All customers in Aligarh / inactive 30 days"
-            />
-          </Field>
-          <Button type="submit" disabled={saving}>
-            {saving ? 'Queuing…' : 'Queue broadcast'}
-          </Button>
-        </form>
-      </Card>
+      <AdminBroadcastSection />
 
       <Card className="space-y-3 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">

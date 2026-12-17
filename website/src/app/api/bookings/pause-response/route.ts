@@ -260,8 +260,9 @@ export async function POST(req: NextRequest) {
     });
 
     if (!alreadyResolved) {
+      const eventType = decision === "approve" ? "job_pause_approved" : "job_pause_rejected";
       await sendBookingNotification({
-        eventType: decision === "approve" ? "job_pause_approved" : "job_pause_rejected",
+        eventType,
         bookingId,
         customerId: String(bookingSnapshotData.customerId || ""),
         technicianId: String(bookingSnapshotData.technicianId || ""),
@@ -269,6 +270,17 @@ export async function POST(req: NextRequest) {
         bookingCode: String(bookingSnapshotData.bookingCode || ""),
         audience: "technician",
         force: true,
+      }).catch(() => undefined);
+      const { notifyAdmins } = await import("@/lib/notifications/admin-notify");
+      await notifyAdmins({
+        eventType,
+        category: "booking",
+        title: `Pause ${decision === "approve" ? "Approved" : "Rejected"} (${String(bookingSnapshotData.bookingCode || bookingId.slice(0, 8))})`,
+        body: `Customer ${decision === "approve" ? "approved" : "rejected"} pause request for ${String(bookingSnapshotData.serviceName || "booking")}.`,
+        bookingId,
+        customerId: String(bookingSnapshotData.customerId || ""),
+        technicianId: String(bookingSnapshotData.technicianId || ""),
+        link: "/bookings",
       }).catch(() => undefined);
     }
 

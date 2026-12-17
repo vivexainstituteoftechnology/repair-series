@@ -4,6 +4,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { requireApiCaller } from "@/lib/server/auth";
 import { processRazorpayRefund } from "@/lib/payments/razorpay";
+import { notifyUser } from "@/lib/notifications/admin-notify";
 
 export const runtime = "nodejs";
 
@@ -94,6 +95,21 @@ export async function POST(req: NextRequest) {
       },
       updatedAt: FieldValue.serverTimestamp(),
     });
+
+    const customerId = String(booking.customerId || "").trim();
+    if (customerId) {
+      await notifyUser({
+        collection: "customers",
+        uid: customerId,
+        eventType: "refund_processed",
+        type: "payment",
+        bookingId,
+        title: "Refund Processed",
+        body: `Your refund of ₹${refundAmount.toLocaleString("en-IN")} for booking ${String(booking.bookingCode || bookingId.slice(0, 8))} has been initiated.`,
+        link: `/dashboard/bookings?bookingId=${encodeURIComponent(bookingId)}`,
+        dedupeKey: `cust_refund_${bookingId}_${refundResult.refundId}`,
+      }).catch(() => undefined);
+    }
 
     return jsonWithCors(req, {
       ok: true,

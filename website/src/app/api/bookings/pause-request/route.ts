@@ -215,6 +215,18 @@ export async function POST(req: NextRequest) {
       force: true,
     }).catch(() => undefined);
 
+    const { notifyAdmins } = await import("@/lib/notifications/admin-notify");
+    await notifyAdmins({
+      eventType: "job_pause_requested",
+      category: "booking",
+      title: `Pause Request (${String(booking.bookingCode || bookingId.slice(0, 8))})`,
+      body: `Partner requested pause for ${String(booking.serviceName || "booking")} until ${expectedReturnDate} (${slotLabel}).`,
+      bookingId,
+      customerId: String(booking.customerId || ""),
+      technicianId: partnerId,
+      link: "/bookings",
+    }).catch(() => undefined);
+
     return jsonWithCors(req, {
       ok: true,
       pauseRequest,

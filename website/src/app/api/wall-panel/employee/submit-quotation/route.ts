@@ -52,11 +52,15 @@ export async function POST(req: NextRequest) {
 
     const db = getAdminDb();
     const bookingRef = db.doc(`wallPanelBookings/${bookingId}`);
+    let customerId = "";
+    let bookingCode = bookingId.slice(0, 8);
 
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(bookingRef);
       if (!snap.exists) throw Object.assign(new Error("Booking not found"), { status: 404 });
       const data = snap.data() || {};
+      customerId = String(data.customerId || "");
+      bookingCode = String(data.bookingCode || bookingCode);
       await assertAssignedWallPanelEmployee(caller, String(data.assignedEmployeeId || ""));
       assertWallPanelTransition(String(data.status), "QUOTATION_PENDING_CUSTOMER");
       tx.update(bookingRef, {
@@ -70,6 +74,32 @@ export async function POST(req: NextRequest) {
         updatedAt: FieldValue.serverTimestamp(),
       });
     });
+
+    const { notifyAdmins, notifyUser } = await import("@/lib/notifications/admin-notify");
+    await Promise.all([
+      customerId
+        ? notifyUser({
+            collection: "customers",
+            uid: customerId,
+            eventType: "wall_panel_quotation",
+            type: "wall_panel",
+            title: `Quotation Ready (${bookingCode})`,
+            body: `Your Wall Panel quotation of ₹${total.toLocaleString("en-IN")} is ready for review.`,
+            link: "/dashboard/bookings",
+            data: { wallPanelBookingId: bookingId, bookingCode },
+            dedupeKey: `wp_quote_${bookingId}_${total}`,
+          }).catch(() => undefined)
+        : Promise.resolve(),
+      notifyAdmins({
+        eventType: "wall_panel_quotation",
+        category: "wall_panel",
+        title: `Wall Panel Quotation Submitted (${bookingCode})`,
+        body: `Quotation of ₹${total.toLocaleString("en-IN")} submitted by specialist.`,
+        customerId: customerId || undefined,
+        wallPanelBookingId: bookingId,
+        link: "/wall-panels",
+      }).catch(() => undefined),
+    ]);
 
     return jsonWithCors(req, { ok: true, bookingId, totalRupees: total });
   } catch (err) {

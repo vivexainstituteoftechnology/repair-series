@@ -4,6 +4,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { requireApiCaller } from "@/lib/server/auth";
 import type { WallPanelAddress } from "@/lib/wall-panel/types";
+import { notifyAdmins, notifyUser } from "@/lib/notifications/admin-notify";
 
 export const runtime = "nodejs";
 
@@ -71,6 +72,30 @@ export async function POST(req: NextRequest) {
       updatedAt: FieldValue.serverTimestamp(),
     };
     await ref.set(payload);
+
+    await Promise.all([
+      notifyUser({
+        collection: "customers",
+        uid: caller.uid,
+        eventType: "wall_panel_created",
+        type: "wall_panel",
+        title: "Wall Panel Consultation Booked",
+        body: `Your consultation (${payload.bookingCode}) for ${scheduledDate} (${scheduledSlotLabel}) is confirmed.`,
+        link: "/dashboard/bookings",
+        data: { wallPanelBookingId: ref.id, bookingCode: payload.bookingCode },
+        dedupeKey: `wp_created_${ref.id}`,
+      }).catch(() => undefined),
+      notifyAdmins({
+        eventType: "wall_panel_created",
+        category: "wall_panel",
+        title: `New Wall Panel Consultation (${payload.bookingCode})`,
+        body: `${payload.customerName || "Customer"} scheduled consultation for ${scheduledDate} (${scheduledSlotLabel}).`,
+        customerId: caller.uid,
+        wallPanelBookingId: ref.id,
+        link: "/wall-panels",
+        dedupeKey: `admin_wp_created_${ref.id}`,
+      }).catch(() => undefined),
+    ]);
 
     return jsonWithCors(req, { ok: true, bookingId: ref.id, bookingCode: payload.bookingCode });
   } catch (err) {

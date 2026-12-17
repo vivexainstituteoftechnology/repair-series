@@ -133,5 +133,19 @@ export async function recordAdminPartnerPayout(
     posted = true;
   });
 
+  if (posted) {
+    const { notifyUser } = await import("@/lib/notifications/admin-notify");
+    await notifyUser({
+      collection: "technicians",
+      uid: partnerId,
+      eventType: "payout_processed",
+      type: "payment",
+      title: "Payout Sent",
+      body: `₹${(amountPaise / 100).toLocaleString("en-IN")} has been settled via ${input.paymentMethod.replace(/_/g, " ")}.`,
+      link: "/earnings",
+      dedupeKey: `partner_payout_done_${idempotencyKey}`,
+    }).catch(() => undefined);
+  }
+
   return { balancePaise: resultBalance, posted };
 }

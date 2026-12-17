@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Container } from "@/components/container";
 import { HeaderCartButton } from "@/components/header/header-cart";
 import { HeaderLocationDropdown } from "@/components/header/header-location";
+import { HeaderNotificationBell } from "@/components/header/header-notifications";
 import { HeaderSearch } from "@/components/header/header-search";
 
 export function SiteHeader() {
@@ -59,8 +60,9 @@ export function SiteHeader() {
           <HeaderSearch />
         </div>
 
-        {/* Right: Cart & Auth Profile */}
-        <div className="flex shrink-0 items-center gap-3">
+        {/* Right: Notifications & Cart */}
+        <div className="flex shrink-0 items-center gap-2.5">
+          <HeaderNotificationBell />
           <HeaderCartButton />
         </div>
       </Container>

@@ -194,7 +194,7 @@ export async function POST(req: NextRequest) {
         ? "Your Repair Series Partner account is now active. Go online to receive bookings."
         : remarks || "Please open the Partner App to review your account status.";
 
-    void sendBookingNotification({
+    await sendBookingNotification({
       eventType: notifyEvent,
       technicianId: partnerId,
       techTitle: notifyTitle,

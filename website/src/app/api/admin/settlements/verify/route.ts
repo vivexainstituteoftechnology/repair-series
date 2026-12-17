@@ -4,6 +4,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { requireApiCaller } from "@/lib/server/auth";
 import { assertAdminPanelCaller } from "@/lib/server/adminAccess";
+import { notifyUser } from "@/lib/notifications/admin-notify";
 
 export const runtime = "nodejs";
 
@@ -45,6 +46,18 @@ export async function POST(req: NextRequest) {
         verifiedAt: FieldValue.serverTimestamp(),
         verifiedBy: caller.uid,
       });
+      if (sub.partnerId) {
+        await notifyUser({
+          collection: "technicians",
+          uid: String(sub.partnerId),
+          eventType: "settlement_rejected",
+          type: "payment",
+          title: "Cash Settlement Rejected",
+          body: String(body.rejectionReason || "").trim() || "Your cash settlement submission was rejected by admin.",
+          link: "/earnings",
+          dedupeKey: `partner_settlement_rej_${submissionId}`,
+        }).catch(() => undefined);
+      }
       return jsonWithCors(req, { ok: true, rejected: true });
     }
 
@@ -120,6 +133,17 @@ export async function POST(req: NextRequest) {
         processedAt: FieldValue.serverTimestamp(),
       });
     });
+
+    await notifyUser({
+      collection: "technicians",
+      uid: partnerId,
+      eventType: "settlement_verified",
+      type: "payment",
+      title: "Cash Settlement Verified",
+      body: `Your ₹${(amountPaise / 100).toLocaleString("en-IN")} cash settlement has been verified and credited.`,
+      link: "/earnings",
+      dedupeKey: `partner_settlement_ok_${submissionId}`,
+    }).catch(() => undefined);
 
     return jsonWithCors(req, { ok: true, verified: true });
   } catch (err) {

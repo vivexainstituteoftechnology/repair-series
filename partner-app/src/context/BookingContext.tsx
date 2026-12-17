@@ -18,6 +18,7 @@ import { PartnerApi } from "../services/apiClient";
 import { useAuth } from "./AuthContext";
 import { BookingDoc, BookingLifecycleStatus } from "../types/booking";
 import { shouldDedupeJobAlert } from "../services/notificationService";
+import { PartnerNotificationBridge } from "../hooks/usePartnerNotifications";
 import {
   startActiveTravelTracking,
   stopActiveTravelTracking,
@@ -444,6 +445,7 @@ export const BookingProvider: React.FC<{ children: React.ReactNode }> = ({
         refreshBookings,
       }}
     >
+      <PartnerNotificationBridge />
       {children}
     </BookingContext.Provider>
   );

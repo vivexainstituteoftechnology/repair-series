@@ -275,6 +275,18 @@ export async function POST(req: NextRequest) {
       force: true,
     }).catch(() => undefined);
 
+    const { notifyAdmins } = await import("@/lib/notifications/admin-notify");
+    await notifyAdmins({
+      eventType: "add_on_approval_needed",
+      category: "booking",
+      title: `Add-On Proposal (${String(booking.bookingCode || bookingId.slice(0, 8))})`,
+      body: `Partner proposed updates for ${String(booking.serviceName || "booking")} (New total: ₹${simulatedFinance.finalAmount}).`,
+      bookingId,
+      customerId: String(booking.customerId || ""),
+      technicianId: String(booking.technicianId || ""),
+      link: "/bookings",
+    }).catch(() => undefined);
+
     return jsonWithCors(req, {
       ok: true,
       extrasApprovalRequest,

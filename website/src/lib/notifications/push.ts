@@ -47,7 +47,7 @@ type ExpoTicket = {
   details?: { error?: string };
 };
 
-async function sendExpoPush(
+export async function sendExpoPush(
   messages: Array<Record<string, unknown>>,
 ): Promise<{ sent: number; invalid: string[] }> {
   if (!messages.length) return { sent: 0, invalid: [] };
@@ -68,14 +68,20 @@ async function sendExpoPush(
   }
   const tickets = Array.isArray(json.data) ? json.data : json.data ? [json.data] : [];
   const invalid: string[] = [];
+  let sentCount = 0;
   tickets.forEach((ticket, i) => {
-    const err = String(ticket?.details?.error || "");
-    if (ticket?.status === "error" && (err === "DeviceNotRegistered" || err === "InvalidCredentials")) {
+    if (ticket?.status === "ok") {
+      sentCount += 1;
+      return;
+    }
+    const err = String(ticket?.details?.error || ticket?.message || "unknown");
+    console.warn("[push] Expo ticket error:", err, ticket?.message || "");
+    if (ticket?.status === "error" && err === "DeviceNotRegistered") {
       const to = String(messages[i]?.to || "");
       if (to) invalid.push(to);
     }
   });
-  const sent = tickets.filter((t) => t?.status !== "error").length || messages.length - invalid.length;
+  const sent = tickets.length > 0 ? sentCount : 0;
   return { sent: Math.max(0, sent), invalid };
 }
 

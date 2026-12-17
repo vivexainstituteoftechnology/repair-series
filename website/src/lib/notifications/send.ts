@@ -96,9 +96,13 @@ export function parseNotifyInput(body: Record<string, unknown>): NotifyInput {
   };
 }
 
-function deliveryDocId(input: NotifyInput): string {
+export function deliveryDocId(input: NotifyInput): string {
   const scope = input.bookingId || `${input.customerId || "x"}_${input.technicianId || "x"}`;
-  return `${scope}__${input.eventType}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 180);
+  const techSuffix =
+    input.bookingId && input.technicianId && input.eventType === "assigned"
+      ? `__${input.technicianId}`
+      : "";
+  return `${scope}__${input.eventType}${techSuffix}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 180);
 }
 
 async function alreadyDelivered(input: NotifyInput): Promise<boolean> {

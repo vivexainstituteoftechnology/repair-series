@@ -11,7 +11,7 @@ import { useBookings } from "../../context/BookingContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { Header } from "../../components/common/Header";
-import { EmptyState } from "../../components/common/EmptyState";
+import { PartnerLiveNotificationsList } from "../../components/alerts/PartnerLiveNotificationsList";
 
 interface AlertItem {
   id: string;
@@ -170,13 +170,7 @@ export const AlertsScreen = ({ navigation }: any) => {
           );
         }}
         contentContainerStyle={styles.listContent}
-        ListEmptyComponent={
-          <EmptyState
-            icon="notifications-off-outline"
-            title="No Notifications"
-            subtitle="You're all caught up! New job assignments, customer updates and earnings will alert here."
-          />
-        }
+        ListHeaderComponent={<PartnerLiveNotificationsList />}
       />
     </View>
   );

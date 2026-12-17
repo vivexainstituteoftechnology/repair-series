@@ -136,14 +136,44 @@ export async function registerForPushNotificationsAsync(
       return null;
     }
 
+    let nativeFcmToken: string | null = null;
+    let expoToken: string | null = null;
+    if (Platform.OS !== "web") {
+      const deviceToken = await Notifications.getDevicePushTokenAsync().catch((err) => {
+        console.warn("[partner-push] getDevicePushTokenAsync failed:", err?.message || err);
+        return null;
+      });
+      nativeFcmToken = deviceToken?.data ? String(deviceToken.data).trim() : null;
+    }
     try {
-      const tokenResponse = await Notifications.getExpoPushTokenAsync();
-      token = tokenResponse.data;
-    } catch {
-      if (Platform.OS !== "web") {
-        const deviceToken = await Notifications.getDevicePushTokenAsync().catch(() => null);
-        token = deviceToken?.data ? String(deviceToken.data) : null;
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const projectId: string =
+        require("../../app.json")?.expo?.extra?.eas?.projectId ||
+        "6f39e4d9-bbb2-4148-a7c0-f797073c4049";
+      const tokenResponse = await Notifications.getExpoPushTokenAsync({ projectId });
+      expoToken = tokenResponse?.data ? String(tokenResponse.data).trim() : null;
+    } catch (err: any) {
+      console.warn("[partner-push] getExpoPushTokenAsync failed:", err?.message || err);
+    }
+    token = nativeFcmToken || expoToken;
+    try {
+      const { PartnerApi } = await import("./apiClient");
+      if (nativeFcmToken) {
+        await PartnerApi.registerPushToken({
+          token: nativeFcmToken,
+          tokenType: "fcm",
+          platform: Platform.OS,
+        }).catch(() => undefined);
       }
+      if (expoToken) {
+        await PartnerApi.registerPushToken({
+          token: expoToken,
+          tokenType: "expo",
+          platform: Platform.OS,
+        }).catch(() => undefined);
+      }
+    } catch {
+      // ignore if offline or unauthenticated
     }
 
     if (token && partnerId) {

@@ -23,11 +23,15 @@ export async function POST(req: NextRequest) {
     const bookingRef = db.doc(`wallPanelBookings/${bookingId}`);
     const otp = generateWallPanelOtp();
     const expires = otpExpiryDate(30);
+    let customerId = "";
+    let bookingCode = bookingId.slice(0, 8);
 
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(bookingRef);
       if (!snap.exists) throw Object.assign(new Error("Booking not found"), { status: 404 });
       const data = snap.data() || {};
+      customerId = String(data.customerId || "");
+      bookingCode = String(data.bookingCode || bookingCode);
       await assertAssignedWallPanelEmployee(caller, String(data.assignedEmployeeId || ""));
       const status = String(data.status || "");
       if (status !== "QUOTATION_ACCEPTED" && status !== "DELIVERY_IN_PROGRESS" && status !== "DELIVERY_OTP_PENDING") {
@@ -41,6 +45,21 @@ export async function POST(req: NextRequest) {
         updatedAt: FieldValue.serverTimestamp(),
       });
     });
+
+    if (customerId) {
+      const { notifyUser } = await import("@/lib/notifications/admin-notify");
+      await notifyUser({
+        collection: "customers",
+        uid: customerId,
+        eventType: "wall_panel_delivery_otp",
+        type: "wall_panel",
+        title: `Wall Panel Delivery Verification (${bookingCode})`,
+        body: "Your Wall Panel order is ready for completion. Open Repair Series to share your delivery OTP.",
+        link: "/dashboard/bookings",
+        data: { wallPanelBookingId: bookingId, bookingCode },
+        dedupeKey: `wp_delivery_otp_${bookingId}`,
+      }).catch(() => undefined);
+    }
 
     return jsonWithCors(req, { ok: true, bookingId, message: "Delivery OTP sent to customer" });
   } catch (err) {

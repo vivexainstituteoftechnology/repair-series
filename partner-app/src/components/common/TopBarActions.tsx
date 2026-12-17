@@ -6,6 +6,7 @@ import { COLORS, RADIUS } from "../../config/theme";
 import { useBookings } from "../../context/BookingContext";
 import { useWallet } from "../../context/WalletContext";
 import { navigateToRoute } from "../../navigation/navigationRef";
+import { usePartnerNotifications } from "../../hooks/usePartnerNotifications";
 
 interface TopBarActionsProps {
   showCalendar?: boolean;
@@ -23,9 +24,10 @@ export const TopBarActions: React.FC<TopBarActionsProps> = ({
   const navigation = useNavigation<any>();
   const { incomingRequests, pausedJobs } = useBookings();
   const { wallet } = useWallet();
+  const { unreadCount: unreadInboxCount } = usePartnerNotifications();
   const pendingDues = wallet?.todayCashDueRupees || 0;
   const unreadAlertsCount =
-    incomingRequests.length + pausedJobs.length + (pendingDues > 0 ? 1 : 0);
+    unreadInboxCount + incomingRequests.length + pausedJobs.length + (pendingDues > 0 ? 1 : 0);
 
   return (
     <View style={styles.row}>

@@ -194,10 +194,15 @@ export async function ensureNativePushRegistered(uid: string): Promise<void> {
   activeUid = cleanUid;
 
   await initializeNativePushListeners();
+  // Allow native Capacitor PushNotifications bridge listeners to finish binding before register()
+  await new Promise((resolve) => setTimeout(resolve, 150));
 
   try {
     let perm = await PushNotifications.checkPermissions();
-    if (perm.receive === "prompt" && !permissionPromptedInSession) {
+    if (
+      (perm.receive === "prompt" || perm.receive === "prompt-with-rationale") &&
+      !permissionPromptedInSession
+    ) {
       permissionPromptedInSession = true;
       perm = await PushNotifications.requestPermissions();
     }
