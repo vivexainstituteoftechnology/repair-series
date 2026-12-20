@@ -441,21 +441,21 @@ export function HeroMarketplace({
                     </div>
 
                     {/* Top Badge */}
-                    <div className="relative z-10 flex items-center justify-between">
-                      <span className="rounded-full bg-white/15 backdrop-blur-md px-3 py-1 text-xs font-black tracking-wider uppercase text-white border border-white/20">
+                    <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 min-w-0">
+                      <span className="max-w-full rounded-full bg-white/15 backdrop-blur-md px-3 py-1 text-xs font-black tracking-wider uppercase text-white border border-white/20 break-words">
                         {slide.badge}
                       </span>
-                      <span className="rounded-md bg-white/20 px-2.5 py-0.5 text-xs sm:text-sm font-mono font-bold text-white border border-white/20">
+                      <span className="rounded-md bg-white/20 px-2.5 py-0.5 text-xs sm:text-sm font-mono font-bold text-white border border-white/20 shrink-0">
                         {slide.code}
                       </span>
                     </div>
 
                     {/* Middle Copy */}
-                    <div className="relative z-10 my-2">
-                      <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight leading-tight text-white drop-shadow-xs">
+                    <div className="relative z-10 my-2 min-w-0 max-w-full">
+                      <h2 className="w-full min-w-0 max-w-full text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight leading-tight text-white drop-shadow-xs break-words [overflow-wrap:anywhere]">
                         {slide.title}
                       </h2>
-                      <p className="mt-1.5 text-xs sm:text-sm lg:text-base font-semibold text-white/90">
+                      <p className="mt-1.5 w-full min-w-0 max-w-full text-xs sm:text-sm lg:text-base font-semibold text-white/90 break-words [overflow-wrap:anywhere]">
                         {slide.subtitle}
                       </p>
                     </div>

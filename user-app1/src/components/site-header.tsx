@@ -28,8 +28,9 @@ export function SiteHeader() {
   };
 
   return (
-    <header className="sticky top-0 z-50 hidden border-b border-slate-200/80 bg-white/95 backdrop-blur-md md:block transition-all">
-      <Container className="flex h-[76px] items-center justify-between gap-4 lg:gap-6">
+    <>
+      <header className="fixed top-0 left-0 right-0 z-[1000] hidden border-b border-slate-200/80 bg-white/95 backdrop-blur-md md:block transition-[background-color,box-shadow] duration-200 [transform:translateZ(0)] will-change-transform">
+        <Container className="flex h-[76px] items-center justify-between gap-4 lg:gap-6">
         {/* Left: Brand Logo & Location Pill */}
         <div className="flex items-center gap-4 lg:gap-6 shrink-0">
           <Link
@@ -66,6 +67,8 @@ export function SiteHeader() {
           <HeaderCartButton />
         </div>
       </Container>
-    </header>
+      </header>
+      <div className="hidden md:block h-[77px] shrink-0" aria-hidden="true" />
+    </>
   );
 }

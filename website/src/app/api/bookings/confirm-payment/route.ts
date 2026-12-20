@@ -59,12 +59,26 @@ export async function POST(req: NextRequest) {
       if (String(pr.method ?? "").toLowerCase() !== "rs_app") {
         throw Object.assign(new Error("Unsupported payment method"), { status: 400 });
       }
+      const curStatus = String(data.status || "").toLowerCase();
+      const curLifecycle = String(data.lifecycleStatus || "").toUpperCase();
+      if (curStatus === "visit only" || curStatus === "visit_only" || curLifecycle === "VISIT_ONLY") {
+        throw Object.assign(
+          new Error("Booking is already closed as Visit Only. Normal completion is not allowed."),
+          { status: 409 },
+        );
+      }
       const earStatus = String(
         (data.extrasApprovalRequest as { status?: string } | undefined)?.status ?? "",
       ).toLowerCase();
-      if (earStatus === "pending" || String(data.lifecycleStatus || "").toUpperCase() === "ADDITIONAL_APPROVAL") {
+      if (earStatus === "pending" || curLifecycle === "ADDITIONAL_APPROVAL") {
         throw Object.assign(
           new Error("Cannot confirm completion payment while a service or spare parts approval request is pending."),
+          { status: 409 },
+        );
+      }
+      if (earStatus === "rejected") {
+        throw Object.assign(
+          new Error("Customer rejected the quote. Send a new quote or close as Visit Only."),
           { status: 409 },
         );
       }

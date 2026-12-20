@@ -58,8 +58,21 @@ export async function POST(req: NextRequest) {
     requirePartnerBookingAccess(caller, booking);
 
     const status = String(booking.status || "").toLowerCase();
-    if (status === "cancelled" || status === "visit only" || status === "visit_only") {
-      return jsonWithCors(req, { error: `Cannot complete a ${status} booking.` }, { status: 400 });
+    const curLifecycle = String(booking.lifecycleStatus || "").toUpperCase();
+    if (
+      status === "cancelled" ||
+      status === "visit only" ||
+      status === "visit_only" ||
+      curLifecycle === LIFECYCLE.VISIT_ONLY
+    ) {
+      return jsonWithCors(
+        req,
+        {
+          error: `Cannot complete a ${status || "closed"} booking.`,
+          code: curLifecycle === LIFECYCLE.VISIT_ONLY ? "BOOKING_VISIT_ONLY_CLOSED" : undefined,
+        },
+        { status: 400 },
+      );
     }
     if (status === "paused") {
       return jsonWithCors(req, { error: "Resume this paused job before completing it." }, { status: 400 });
@@ -67,7 +80,6 @@ export async function POST(req: NextRequest) {
 
     const approvalReq = booking.extrasApprovalRequest as { status?: string } | undefined;
     const approvalStatus = String(approvalReq?.status || "").toLowerCase();
-    const curLifecycle = String(booking.lifecycleStatus || "").toUpperCase();
     if (approvalStatus === "pending" || curLifecycle === LIFECYCLE.ADDITIONAL_APPROVAL) {
       return jsonWithCors(
         req,
@@ -75,6 +87,17 @@ export async function POST(req: NextRequest) {
           error:
             "Cannot complete booking while a service or spare parts approval request is pending customer response.",
           code: "PENDING_CUSTOMER_APPROVAL",
+        },
+        { status: 409 },
+      );
+    }
+    if (approvalStatus === "rejected") {
+      return jsonWithCors(
+        req,
+        {
+          error:
+            "Customer rejected the proposed quote. Send a new quote or close the booking as Visit Only.",
+          code: "QUOTE_REJECTED_DECISION_REQUIRED",
         },
         { status: 409 },
       );

@@ -36,12 +36,25 @@ export async function POST(req: NextRequest) {
 
     requirePartnerBookingAccess(caller, booking);
 
+    const curStatus = String(booking.status || "").toLowerCase();
+    const curLifecycle = String(booking.lifecycleStatus || "").toUpperCase();
+    if (curStatus === "visit only" || curStatus === "visit_only" || curLifecycle === "VISIT_ONLY") {
+      return jsonWithCors(
+        req,
+        {
+          error: "Booking is already closed as Visit Only. Normal completion is not allowed.",
+          code: "BOOKING_VISIT_ONLY_CLOSED",
+        },
+        { status: 409 },
+      );
+    }
+
     const approvalStatus = String(
       (booking.extrasApprovalRequest as { status?: string } | undefined)?.status || "",
     ).toLowerCase();
     if (
       approvalStatus === "pending" ||
-      String(booking.lifecycleStatus || "").toUpperCase() === "ADDITIONAL_APPROVAL"
+      curLifecycle === "ADDITIONAL_APPROVAL"
     ) {
       return jsonWithCors(
         req,
@@ -49,6 +62,17 @@ export async function POST(req: NextRequest) {
           error:
             "Cannot collect final payment or complete booking while a service or spare parts approval request is pending customer response.",
           code: "PENDING_CUSTOMER_APPROVAL",
+        },
+        { status: 409 },
+      );
+    }
+    if (approvalStatus === "rejected") {
+      return jsonWithCors(
+        req,
+        {
+          error:
+            "Customer rejected the proposed quote. Send a new quote or close the booking as Visit Only.",
+          code: "QUOTE_REJECTED_DECISION_REQUIRED",
         },
         { status: 409 },
       );

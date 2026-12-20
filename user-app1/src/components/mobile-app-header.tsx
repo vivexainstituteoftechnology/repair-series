@@ -79,10 +79,11 @@ export function MobileAppHeader() {
   };
 
   return (
-    <header
-      className="sticky top-0 z-40 flex h-[calc(3.5rem+env(safe-area-inset-top,0px))] items-center justify-between border-b border-[#E8E4E0] bg-white/95 px-2 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md md:hidden"
-      aria-label="Mobile application header"
-    >
+    <>
+      <header
+        className="fixed top-0 left-0 right-0 z-[1000] flex h-[calc(3.5rem+env(safe-area-inset-top,0px))] items-center justify-between border-b border-[#E8E4E0] bg-white/95 px-2 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md md:hidden [transform:translateZ(0)] will-change-transform"
+        aria-label="Mobile application header"
+      >
       <div className="flex items-center gap-1 min-w-0">
         <button
           type="button"
@@ -121,6 +122,11 @@ export function MobileAppHeader() {
           </Link>
         )}
       </div>
-    </header>
+      </header>
+      <div
+        className="h-[calc(3.5rem+env(safe-area-inset-top,0px))] shrink-0 md:hidden"
+        aria-hidden="true"
+      />
+    </>
   );
 }

@@ -642,14 +642,6 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
                       onPress={() => setServicesModalVisible(true)}
                       style={{ flex: 1 }}
                     />
-                    <Button
-                      title="Close as Visit Only"
-                      variant="outline"
-                      size="sm"
-                      loading={closingVisitOnly}
-                      onPress={handleCloseVisitOnly}
-                      style={{ flex: 1 }}
-                    />
                   </View>
                 ) : null}
               </>
@@ -963,6 +955,15 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
                   Job completion is blocked until the customer approves or rejects your quote.
                 </Text>
               </View>
+            ) : extrasApprovalStatus === "rejected" ? (
+              <SlideToAction
+                title="Slide to Close as Visit Only"
+                subtitle="Charge visit fee only (₹0 company commission)"
+                loading={closingVisitOnly}
+                onComplete={handleCloseVisitOnly}
+                trackColor={COLORS.dangerDark}
+                iconName="close-circle"
+              />
             ) : (
               <SlideToAction
                 title={t("jobDetail.slideCompleteJob")}

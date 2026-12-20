@@ -331,7 +331,7 @@ function HomeBannerBlock({
               replayKey={`${b.id}-${activeIndex}`}
               priority={bIdx === 0}
               className={`w-full ${isFullWidth ? "rounded-none" : "rounded-2xl"} overflow-hidden`}
-              style={isFitWidth ? { width: "100%", minHeight: "220px" } : { height }}
+              style={isFitWidth ? { width: "100%", minHeight: "220px" } : { minHeight: height }}
             />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element

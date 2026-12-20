@@ -61,37 +61,43 @@ export function MobileGlobalHeader() {
   const variant = showSolidBackground ? "onTheme" : "default";
 
   return (
-    <header
-      className={`md:hidden sticky top-0 z-40 w-full transition-colors duration-200 ease-out select-none will-change-transform ${
-        showSolidBackground
-          ? "bg-[#C45508] border-b border-[#A84706] shadow-md"
-          : "bg-transparent border-b border-transparent shadow-none"
-      }`}
-      aria-label="Mobile Navigation Header"
-    >
-      <div className="px-3.5 pt-2 pb-2.5 flex flex-col gap-1.5">
-        {/* Row 1: Location Selector (Left) + Cart Button (Right) - collapses on downward scroll */}
-        <div
-          className={`flex items-center justify-between gap-3 transition-[max-height,opacity,transform] duration-200 ease-out origin-top ${
-            isScrollingDown
-              ? "max-h-0 opacity-0 -translate-y-2 pointer-events-none overflow-hidden my-0"
-              : "max-h-12 opacity-100 translate-y-0"
-          }`}
-        >
-          <div className="shrink-0 max-w-[calc(100%-96px)]">
-            <HeaderLocationDropdown variant={variant} />
+    <>
+      <header
+        className={`md:hidden fixed top-0 left-0 right-0 z-[1000] w-full transition-[transform,background-color,box-shadow] duration-200 ease-out select-none will-change-transform ${
+          showSolidBackground
+            ? "bg-[#C45508] border-b border-[#A84706] shadow-md"
+            : "bg-transparent border-b border-transparent shadow-none"
+        }`}
+        style={{
+          transform: isScrollingDown
+            ? "translate3d(0, -40px, 0)"
+            : "translate3d(0, 0, 0)",
+        }}
+        aria-label="Mobile Navigation Header"
+      >
+        <div className="px-3.5 pt-2 pb-2.5 flex flex-col gap-1.5">
+          {/* Row 1: Location Selector (Left) + Cart Button (Right) - fades on downward scroll without layout shift */}
+          <div
+            className={`flex items-center justify-between gap-3 h-9 transition-opacity duration-200 ease-out ${
+              isScrollingDown ? "opacity-0 pointer-events-none" : "opacity-100"
+            }`}
+          >
+            <div className="shrink-0 max-w-[calc(100%-96px)]">
+              <HeaderLocationDropdown variant={variant} />
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <HeaderNotificationBell variant={variant} />
+              <HeaderCartButton variant={variant} />
+            </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <HeaderNotificationBell variant={variant} />
-            <HeaderCartButton variant={variant} />
-          </div>
-        </div>
 
-        {/* Row 2: Full-width Search Bar - Always stays fixed at top during downward scroll */}
-        <div className="w-full">
-          <HeaderSearch variant={variant} />
+          {/* Row 2: Full-width Search Bar - Always stays pinned at top during downward scroll */}
+          <div className="w-full">
+            <HeaderSearch variant={variant} />
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
+      <div className="md:hidden h-[96px] shrink-0" aria-hidden="true" />
+    </>
   );
 }

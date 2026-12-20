@@ -218,7 +218,7 @@ export function DynamicBannerSlide({
       return (
         <h2
           key={`title-${index}`}
-          className={`font-black tracking-tight leading-tight transition-all duration-300 whitespace-pre-line break-words ${
+          className={`w-full max-w-full min-w-0 font-black tracking-tight leading-tight transition-all duration-300 whitespace-pre-line break-words [overflow-wrap:anywhere] ${
             activeSettings ? "" : "text-xl sm:text-2xl md:text-3xl lg:text-4xl"
           }`}
           style={{
@@ -250,7 +250,7 @@ export function DynamicBannerSlide({
       return (
         <p
           key={`tagline-${index}`}
-          className={`font-medium transition-all duration-300 whitespace-pre-line break-words ${
+          className={`w-full max-w-full min-w-0 font-medium transition-all duration-300 whitespace-pre-line break-words [overflow-wrap:anywhere] ${
             activeSettings ? "" : "text-xs sm:text-sm md:text-base"
           }`}
           style={{
@@ -279,7 +279,7 @@ export function DynamicBannerSlide({
       const isSmall = activeSettings?.buttonSize === "sm";
       const isLarge = activeSettings?.buttonSize === "lg";
 
-      const btnClasses = `inline-flex items-center gap-1.5 font-bold transition-all shadow-md active:scale-95 ${btnRadius} ${
+      const btnClasses = `inline-flex max-w-full items-center gap-1.5 font-bold transition-all shadow-md active:scale-95 whitespace-normal text-center ${btnRadius} ${
         isSmall
           ? "px-3 py-1.5 text-xs"
           : isLarge
@@ -408,17 +408,17 @@ export function DynamicBannerSlide({
       {/* Content Overlay */}
       {hasOverlayContent ? (
         <div
-          className={`relative z-10 size-full flex flex-col p-4 sm:p-6 md:p-8 lg:p-10 ${vAlignClass}`}
+          className={`relative z-10 w-full min-h-full min-w-0 flex flex-col p-4 sm:p-6 md:p-8 lg:p-10 ${vAlignClass}`}
         >
           <div
-            className={`flex flex-col ${hAlignClass} transition-all duration-300`}
+            className={`w-full min-w-0 max-w-full flex flex-col ${hAlignClass} transition-all duration-300`}
             style={{
               gap: `${styling.contentGap ?? 12}px`,
               maxWidth: activeSettings?.maxWidth
-                ? `${activeSettings.maxWidth}px`
+                ? `min(100%, ${activeSettings.maxWidth}px)`
                 : styling.maxWidth
-                ? `${styling.maxWidth}px`
-                : "650px",
+                ? `min(100%, ${styling.maxWidth}px)`
+                : "min(100%, 650px)",
               width: "100%",
             }}
           >
