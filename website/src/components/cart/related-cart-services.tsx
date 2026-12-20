@@ -67,7 +67,7 @@ export function RelatedCartServices() {
   return (
     <section
       aria-label="Recommended related services"
-      className="rounded-2xl border border-orange-100 bg-white p-4 shadow-xs"
+      className="min-w-0 overflow-hidden rounded-2xl border border-orange-100 bg-white p-3.5 sm:p-4 shadow-xs"
     >
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -81,7 +81,7 @@ export function RelatedCartServices() {
         </span>
       </div>
 
-      <div className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-2 no-scrollbar">
+      <div className="-mx-1 flex snap-x snap-mandatory gap-2.5 sm:gap-3 overflow-x-auto px-1 pb-2 no-scrollbar">
         {suggestions.map((service) => {
           const title = String(service.name ?? service.title ?? "Service").trim();
           const img = serviceImageOf(service);
@@ -89,7 +89,7 @@ export function RelatedCartServices() {
           return (
             <div
               key={service.id}
-              className="flex w-[158px] shrink-0 snap-start flex-col justify-between rounded-2xl border border-slate-200/80 bg-[#FDFCFB] p-2.5 shadow-2xs transition hover:border-[#C86A37]/40 sm:w-[172px]"
+              className="flex w-[148px] shrink-0 snap-start flex-col justify-between rounded-2xl border border-slate-200/80 bg-[#FDFCFB] p-2.5 shadow-2xs transition hover:border-[#C86A37]/40 sm:w-[172px]"
             >
               <button
                 type="button"

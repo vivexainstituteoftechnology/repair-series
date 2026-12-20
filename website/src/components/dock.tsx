@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Wrench, CalendarCheck, Layers, UserRound } from "lucide-react";
+import { Home, Sparkles, CalendarCheck, Layers, UserRound } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 
 interface DockItem {
@@ -21,12 +21,13 @@ const DOCK_ITEMS: DockItem[] = [
     matches: (pathname) => pathname === "/" || pathname.startsWith("/service-areas"),
   },
   {
-    name: "Services",
-    href: "/services",
-    icon: Wrench,
+    name: "Cleaning",
+    href: "/cleaning",
+    icon: Sparkles,
     matches: (pathname) =>
-      pathname === "/services" ||
-      pathname.startsWith("/services/") ||
+      pathname === "/cleaning" ||
+      pathname.startsWith("/cleaning/") ||
+      pathname.startsWith("/services") ||
       pathname.startsWith("/categories") ||
       pathname.startsWith("/category") ||
       pathname.startsWith("/search"),
@@ -73,17 +74,25 @@ export default function Dock() {
       if (!ticking) {
         window.requestAnimationFrame(() => {
           const currentScrollY = window.scrollY;
+          let nextHidden = false;
           if (window.innerWidth < 1024) {
             if (currentScrollY <= 40) {
-              setHiddenOnScroll({ path: pathname, hidden: false });
+              nextHidden = false;
             } else if (currentScrollY > lastScrollY.current + threshold) {
-              setHiddenOnScroll({ path: pathname, hidden: true });
+              nextHidden = true;
             } else if (currentScrollY < lastScrollY.current - threshold) {
-              setHiddenOnScroll({ path: pathname, hidden: false });
+              nextHidden = false;
+            } else {
+              lastScrollY.current = currentScrollY;
+              ticking = false;
+              return;
             }
-          } else {
-            setHiddenOnScroll({ path: pathname, hidden: false });
           }
+          setHiddenOnScroll((prev) =>
+            prev.path === pathname && prev.hidden === nextHidden
+              ? prev
+              : { path: pathname, hidden: nextHidden },
+          );
           lastScrollY.current = currentScrollY;
           ticking = false;
         });

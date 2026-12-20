@@ -97,7 +97,7 @@ export function SiteFooter() {
             </h5>
             <ul className="space-y-3.5">
               {[
-                { label: "Categories near you", href: "/services" },
+                { label: "Cleaning Services", href: "/cleaning" },
                 { label: "Gurgaon Service Areas", href: "/service-areas" },
                 ...SERVICE_CITIES.map((city) => ({
                   label: `Services in ${city}`,

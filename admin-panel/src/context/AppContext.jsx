@@ -649,8 +649,8 @@ export function AppProvider({ children }) {
                     }
                   }
                   if (
-                    booking.extrasApprovalRequest?.status === 'PENDING' ||
-                    booking.addOnRequest?.status === 'PENDING'
+                    String(booking.extrasApprovalRequest?.status || '').toUpperCase() === 'PENDING' ||
+                    String(booking.addOnRequest?.status || '').toUpperCase() === 'PENDING'
                   ) {
                     const addonKey = `booking-addon-${id}-${booking.extrasApprovalRequest?.requestedAt || booking.addOnRequest?.requestedAt || ''}`
                     if (!wasSoundPlayed(addonKey)) {

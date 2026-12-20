@@ -34,18 +34,18 @@ export function UrbanServiceCard({
 
   const anyS = service as Record<string, unknown>;
 
-  // Rating: e.g. 4.81 or 4.8
-  const ratingRaw = Number(anyS.rating || anyS.avgRating || anyS.starRating || 4.81);
+  // Authentic Rating (only shown when genuine rating exists on service record)
+  const ratingRaw = Number(anyS.rating || anyS.avgRating || anyS.starRating || 0);
   const rating =
     Number.isFinite(ratingRaw) && ratingRaw > 0
       ? ratingRaw.toFixed(ratingRaw % 1 === 0 ? 1 : 2)
-      : "4.81";
+      : null;
 
-  // Reviews count: e.g. (8.2M) or (1.4K)
+  // Authentic Reviews / Bookings count (only shown when > 0)
   const reviewsRaw = Number(
-    anyS.reviewCount || anyS.reviewsCount || anyS.totalReviews || anyS.totalBookings || 1420,
+    anyS.reviewCount || anyS.reviewsCount || anyS.totalReviews || anyS.totalBookings || 0,
   );
-  let reviewsStr = "1.4K";
+  let reviewsStr: string | null = null;
   if (reviewsRaw >= 1000000) {
     reviewsStr = `${(reviewsRaw / 1000000).toFixed(1)}M`;
   } else if (reviewsRaw >= 1000) {
@@ -67,12 +67,13 @@ export function UrbanServiceCard({
     }
   }
 
-  // Price & MRP
-  const price = getServicePrice(service) || 499;
+  // Authentic Price & optional genuine MRP (never invent fallback prices or fake MRP discounts)
+  const hasVars = serviceHasVariations(service);
+  const price = getServicePrice(service) ?? 0;
   const rawMrp = Number(
     anyS.originalPrice || anyS.mrp || anyS.oldPrice || anyS.compareAtPrice || 0,
   );
-  const originalPrice = rawMrp > price ? rawMrp : Math.round(price * 1.18);
+  const originalPrice = rawMrp > price ? rawMrp : 0;
 
   const { openServiceModal } = useServiceModal();
 
@@ -131,21 +132,31 @@ export function UrbanServiceCard({
           </h3>
         </Link>
 
-        {/* Rating & Duration Row: ★ 4.81 (8.2M) · 60 MINS */}
+        {/* Rating (when genuine) & Duration Row */}
         <div className="mt-1 flex items-center gap-1 text-xs text-slate-600 font-medium">
-          <Star className="size-3 fill-slate-700 text-slate-700 shrink-0" />
-          <span className="font-bold text-slate-700">{rating}</span>
-          <span className="text-slate-500 font-normal">({reviewsStr})</span>
-          <span className="text-slate-400 font-bold mx-0.5">·</span>
+          {rating ? (
+            <>
+              <Star className="size-3 fill-amber-400 text-amber-400 shrink-0" />
+              <span className="font-bold text-slate-700">{rating}</span>
+              {reviewsStr ? (
+                <span className="text-slate-500 font-normal">({reviewsStr})</span>
+              ) : null}
+              <span className="text-slate-400 font-bold mx-0.5">·</span>
+            </>
+          ) : null}
           <span className="uppercase text-[11px] sm:text-xs font-semibold text-slate-600">{durationStr}</span>
         </div>
 
-        {/* Price Row: ₹958  ₹1,098 */}
+        {/* Price Row */}
         <div className="mt-1.5 flex items-baseline gap-2">
-          <span className="font-bold text-base sm:text-[17px] text-slate-900">
-            ₹{price.toLocaleString("en-IN")}
-          </span>
-          {originalPrice > price ? (
+          {price > 0 ? (
+            <span className="font-bold text-base sm:text-[17px] text-slate-900">
+              {hasVars ? `From ₹${price.toLocaleString("en-IN")}` : `₹${price.toLocaleString("en-IN")}`}
+            </span>
+          ) : (
+            <span className="font-bold text-sm text-[#C86A37]">View options</span>
+          )}
+          {originalPrice > price && price > 0 ? (
             <span className="text-xs sm:text-sm text-slate-400 line-through font-normal">
               ₹{originalPrice.toLocaleString("en-IN")}
             </span>

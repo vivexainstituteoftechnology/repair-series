@@ -8,7 +8,8 @@ import { useCart } from "@/context/cart-context";
 function getPageTitle(pathname: string): string {
   if (pathname === "/cart") return "My Cart";
   if (pathname.startsWith("/cart/checkout")) return "Checkout";
-  if (pathname === "/services") return "Our Services";
+  if (pathname === "/cleaning") return "Cleaning";
+  if (pathname === "/services") return "Cleaning";
   if (pathname.startsWith("/services/")) return "Service Details";
   if (pathname === "/categories") return "Categories";
   if (pathname.startsWith("/categories/")) return "Category";
@@ -35,7 +36,7 @@ function getPageTitle(pathname: string): string {
 
 function getFallbackBackRoute(pathname: string): string {
   if (pathname.startsWith("/cart/checkout")) return "/cart";
-  if (pathname.startsWith("/services/")) return "/services";
+  if (pathname.startsWith("/services/")) return "/cleaning";
   if (pathname.startsWith("/categories/")) return "/categories";
   if (pathname.startsWith("/category/")) return "/categories";
   if (pathname.startsWith("/dashboard/bookings/")) return "/dashboard/bookings";

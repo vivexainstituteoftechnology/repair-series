@@ -95,10 +95,10 @@ export function SchedulingSettingsPage() {
 
       <Card className="p-5 sm:p-6">
         <form className="grid gap-5 sm:grid-cols-2" onSubmit={submit}>
-          <Field label="Travel / buffer time (minutes)">
+          <Field label="Travel / buffer time (minutes, min 30)">
             <Input
               type="number"
-              min="0"
+              min="30"
               max="240"
               step="5"
               value={settings.travelBufferMinutes}

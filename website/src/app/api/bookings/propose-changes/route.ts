@@ -152,6 +152,12 @@ export async function POST(req: NextRequest) {
       const variationTitle = matchedVar ? String(matchedVar.title || matchedVar.name || "").trim() : "";
       const variationImg = matchedVar ? String(matchedVar.imageUrl || matchedVar.image || "").trim() : "";
 
+      const prevPrice = Number(booking.servicePrice ?? booking.amount ?? 0);
+      const prevVarName = String(
+        booking.variationName || booking.variationTitle || "",
+      ).trim();
+      const prevVarId = String(booking.variationId || "").trim();
+
       replacementService = {
         serviceId: repId,
         serviceName: baseSvcName,
@@ -170,8 +176,11 @@ export async function POST(req: NextRequest) {
             }),
         previousServiceId: String(booking.serviceId || ""),
         previousServiceName: String(booking.serviceName || "Original Service"),
-        previousPrice: Number(booking.servicePrice ?? booking.amount ?? 0),
+        ...(prevVarId ? { previousVariationId: prevVarId } : {}),
+        ...(prevVarName ? { previousVariationName: prevVarName } : {}),
+        previousPrice: prevPrice,
         price: newPrice,
+        priceDifference: Math.round((newPrice - prevPrice) * 100) / 100,
         imageUrl: variationImg || baseSvcImage,
       };
     }
@@ -238,7 +247,9 @@ export async function POST(req: NextRequest) {
     });
 
     const nowIso = new Date().toISOString();
+    const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const extrasApprovalRequest = {
+      id: requestId,
       status: "pending",
       requestedAt: nowIso,
       requestedBy: caller.uid,
@@ -249,6 +260,7 @@ export async function POST(req: NextRequest) {
       proposedSpareParts,
       proposedNewTotal: simulatedFinance.finalAmount,
       proposedPartnerEarning: simulatedFinance.technicianFinalEarning,
+      isEdit: Boolean(booking.extrasApprovalRequest),
     };
 
     await bookingRef.update({

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { RemoteImage as Image } from "@/components/remote-image";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Loader2, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import { ArrowLeft, Clock, Loader2, Minus, Plus, ShieldCheck, ShoppingBag, Trash2, UserCheck } from "lucide-react";
 import { Container } from "@/components/container";
 import { useCart } from "@/context/cart-context";
 import { type CartItem } from "@/lib/cart/storage";
@@ -111,16 +111,39 @@ export default function CartPageClient() {
   };
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 bg-[#FBFBFB] py-4 pb-28 md:pb-10 md:bg-[#F8FAFC] md:py-10 min-h-[75vh]">
+    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 overflow-x-hidden bg-[#FBFBFB] pt-3 pb-32 md:pb-12 md:bg-[#F8FAFC] md:py-10 min-h-[75vh]">
       <Container className="max-w-4xl">
-        <div className="md:hidden">
-          <h1 className="text-2xl font-extrabold text-[#1A1A1A]">
-            Service <span className="text-[#C86A37]">Cart</span>
-          </h1>
-          <p className="mt-1 text-sm text-[#64748b]">
-            Review your selected services before booking.
-          </p>
+        {/* Compact Mobile App-Like Header */}
+        <div className="flex items-center justify-between gap-3 md:hidden">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => router.back()}
+              aria-label="Go back"
+              className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-800 shadow-2xs active:scale-95 transition"
+            >
+              <ArrowLeft className="size-4.5" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-extrabold text-[#1A1A1A] leading-tight">
+                Service <span className="text-[#C86A37]">Cart</span>
+              </h1>
+              <p className="text-xs font-medium text-[#64748b]">
+                {items.length} {items.length === 1 ? "service" : "services"} selected
+              </p>
+            </div>
+          </div>
+          {items.length > 0 ? (
+            <button
+              type="button"
+              onClick={clearCart}
+              className="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-500 hover:bg-red-50 hover:text-red-600 active:scale-95 transition"
+            >
+              Clear all
+            </button>
+          ) : null}
         </div>
+
         <h1 className="hidden text-3xl font-extrabold text-[#0a0f1c] md:block">Your Cart</h1>
         <p className="mt-2 hidden text-sm text-[#64748b] md:block">
           Review services before booking. Book Now remains the fastest way to schedule a visit.
@@ -131,43 +154,49 @@ export default function CartPageClient() {
         </div>
 
         {items.length === 0 ? (
-          <div className="mt-12 flex flex-col items-center rounded-3xl border border-dashed border-gray-200 bg-white py-16 text-center shadow-xs">
+          <div className="mt-8 sm:mt-12 flex flex-col items-center rounded-3xl border border-dashed border-gray-200 bg-white px-5 py-14 sm:py-16 text-center shadow-xs">
             <ShoppingBag className="mb-4 size-14 text-gray-300" />
             <h2 className="text-xl font-bold text-[#0a0f1c]">Your cart is empty</h2>
-            <p className="mt-1 max-w-sm text-sm text-[#64748b]">Explore our popular home repair, maintenance, and salon services.</p>
+            <p className="mt-1 max-w-sm text-sm text-[#64748b]">Explore our doorstep home repair, maintenance, and cleaning services.</p>
             <Link
               href="/services"
-              className="mt-6 inline-flex h-12 items-center justify-center rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] px-8 text-sm font-bold text-white shadow-sm transition hover:opacity-95"
+              className="mt-6 inline-flex h-12 items-center justify-center rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] px-8 text-sm font-bold text-white shadow-sm transition hover:opacity-95 active:scale-95"
             >
               Browse All Services
             </Link>
           </div>
         ) : (
-          <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_360px]">
-            <div className="space-y-4">
+          <div className="mt-5 sm:mt-8 grid gap-5 sm:gap-8 lg:grid-cols-[1fr_360px]">
+            <div className="space-y-3.5 sm:space-y-4 min-w-0">
               {items.map((item) => (
                 <div
                   key={item.lineId}
-                  className="flex gap-4 rounded-2xl border border-black/5 bg-white p-4 shadow-xs transition hover:shadow-sm"
+                  className="flex gap-3 sm:gap-4 rounded-2xl border border-black/5 bg-white p-3.5 sm:p-4 shadow-xs transition hover:shadow-sm"
                 >
-                  <div className="relative size-20 shrink-0 overflow-hidden rounded-xl bg-gray-100">
+                  <div className="relative size-16 sm:size-20 shrink-0 overflow-hidden rounded-xl bg-gray-100">
                     {item.imageUrl ? (
                       <Image src={item.imageUrl} alt={item.name} fill className="object-cover" />
                     ) : null}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <h3 className="font-bold text-[#0a0f1c] text-base">{item.name}</h3>
-                    <p className="mt-1 text-sm font-bold text-[#0a0f1c]">
-                      ₹{item.price.toLocaleString("en-IN")}{" "}
-                      <span className="text-xs font-normal text-[#64748b]">each</span>
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="font-bold text-[#0a0f1c] text-sm sm:text-base line-clamp-2 leading-snug">
+                        {item.name}
+                      </h3>
+                      <span className="shrink-0 text-sm sm:text-base font-extrabold text-[#0a0f1c]">
+                        ₹{(item.price * item.quantity).toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs font-medium text-[#64748b]">
+                      ₹{item.price.toLocaleString("en-IN")} each
                     </p>
-                    <div className="mt-3 flex flex-wrap items-center gap-3">
-                      <div className="inline-flex items-center rounded-xl border border-gray-200 bg-gray-50/50">
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                      <div className="inline-flex items-center rounded-xl border border-gray-200 bg-gray-50/70">
                         <button
                           type="button"
                           aria-label="Decrease quantity"
                           onClick={() => updateQuantity(item.lineId, item.quantity - 1)}
-                          className="flex size-8 items-center justify-center text-[#64748b] hover:text-[#0a0f1c] active:scale-90 transition-transform"
+                          className="flex size-9 items-center justify-center text-[#64748b] hover:text-[#0a0f1c] active:scale-90 transition-transform"
                         >
                           <Minus className="size-3.5" />
                         </button>
@@ -176,7 +205,7 @@ export default function CartPageClient() {
                           type="button"
                           aria-label="Increase quantity"
                           onClick={() => updateQuantity(item.lineId, item.quantity + 1)}
-                          className="flex size-8 items-center justify-center text-[#64748b] hover:text-[#0a0f1c] active:scale-90 transition-transform"
+                          className="flex size-9 items-center justify-center text-[#64748b] hover:text-[#0a0f1c] active:scale-90 transition-transform"
                         >
                           <Plus className="size-3.5" />
                         </button>
@@ -184,40 +213,49 @@ export default function CartPageClient() {
                       <button
                         type="button"
                         onClick={() => removeItem(item.lineId)}
-                        className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:underline"
+                        className="inline-flex h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-red-600 hover:bg-red-50 active:scale-95 transition"
                       >
                         <Trash2 className="size-3.5" />
-                        Remove
+                        <span>Remove</span>
                       </button>
                     </div>
                   </div>
                 </div>
               ))}
 
-              {/* Urban Company Assurance Card */}
-              <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-xs">
+              {/* RepairSeries Promise Strip */}
+              <div className="rounded-2xl border border-gray-100 bg-white p-3.5 sm:p-4 shadow-xs">
                 <div className="flex items-center gap-2 text-xs font-bold text-[#0a0f1c]">
                   <span className="flex size-4 items-center justify-center rounded-full bg-emerald-100 text-[10px] text-emerald-800 font-black">✓</span>
                   RepairSeries Promise
                 </div>
-                <div className="mt-2 grid grid-cols-3 gap-2 text-center text-[11px] text-[#64748b]">
-                  <div className="rounded-xl bg-gray-50 p-2">⚡ 15-30 min arrival</div>
-                  <div className="rounded-xl bg-gray-50 p-2">🛡️ 30-day warranty</div>
-                  <div className="rounded-xl bg-gray-50 p-2">👤 Verified pros</div>
+                <div className="mt-2.5 grid grid-cols-3 gap-2 text-center text-[11px] font-medium text-[#64748b]">
+                  <div className="flex flex-col items-center gap-1 rounded-xl bg-slate-50 px-1.5 py-2">
+                    <Clock className="size-3.5 text-[#C86A37]" />
+                    <span className="leading-tight">On-time slots</span>
+                  </div>
+                  <div className="flex flex-col items-center gap-1 rounded-xl bg-slate-50 px-1.5 py-2">
+                    <ShieldCheck className="size-3.5 text-emerald-600" />
+                    <span className="leading-tight">Upfront pricing</span>
+                  </div>
+                  <div className="flex flex-col items-center gap-1 rounded-xl bg-slate-50 px-1.5 py-2">
+                    <UserCheck className="size-3.5 text-slate-700" />
+                    <span className="leading-tight">Verified pros</span>
+                  </div>
                 </div>
               </div>
 
-              <div className="flex justify-between items-center pt-1">
+              <div className="flex justify-between items-center pt-0.5 px-0.5">
                 <Link
                   href="/services"
-                  className="text-xs font-bold text-[#C86A37] hover:underline"
+                  className="inline-flex h-9 items-center text-xs font-bold text-[#C86A37] hover:underline"
                 >
                   + Add more services
                 </Link>
                 <button
                   type="button"
                   onClick={clearCart}
-                  className="text-xs font-medium text-[#64748b] hover:text-red-600"
+                  className="hidden md:inline-flex h-9 items-center text-xs font-medium text-[#64748b] hover:text-red-600"
                 >
                   Clear cart
                 </button>
@@ -226,20 +264,20 @@ export default function CartPageClient() {
               <RelatedCartServices />
             </div>
 
-            <aside className="h-fit rounded-2xl border border-black/5 bg-white p-6 shadow-xs">
-              <h2 className="text-base font-bold text-[#0a0f1c]">Coupons & Offers</h2>
-              <div className="mt-3 flex gap-2">
+            <aside className="min-w-0 h-fit rounded-2xl border border-black/5 bg-white p-4 sm:p-6 shadow-xs lg:sticky lg:top-24">
+              <h2 className="text-sm sm:text-base font-bold text-[#0a0f1c]">Coupons & Offers</h2>
+              <div className="mt-2.5 flex gap-2">
                 <input
                   value={promoCode}
                   onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
                   placeholder="Enter coupon code"
-                  className="h-10 flex-1 rounded-xl border border-gray-200 px-3 text-xs uppercase font-semibold focus:outline-[#C86A37]"
+                  className="h-11 sm:h-10 min-w-0 flex-1 rounded-xl border border-gray-200 px-3 text-sm sm:text-xs uppercase font-semibold focus:outline-[#C86A37]"
                 />
                 <button
                   type="button"
                   disabled={promoLoading}
                   onClick={() => void applyPromo()}
-                  className="inline-flex h-10 items-center rounded-xl bg-[#0a0f1c] px-4 text-xs font-bold text-white transition hover:bg-black"
+                  className="inline-flex h-11 sm:h-10 shrink-0 items-center rounded-xl bg-[#0a0f1c] px-4 text-xs font-bold text-white transition hover:bg-black active:scale-95"
                 >
                   {promoLoading ? (
                     <Loader2 className="size-3.5 animate-spin" />
@@ -248,17 +286,6 @@ export default function CartPageClient() {
                   )}
                 </button>
               </div>
-              {!appliedCoupon && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPromoCode("REPAIR25");
-                  }}
-                  className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#C86A37] hover:underline"
-                >
-                  <span>🎉 Try coupon: <strong className="underline">REPAIR25</strong></span>
-                </button>
-              )}
               {promoError ? (
                 <p className="mt-2 text-xs text-red-600">{promoError}</p>
               ) : null}

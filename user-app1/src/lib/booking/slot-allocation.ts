@@ -508,7 +508,9 @@ export function computeDurationSlotsAvailability(params: {
 
   if (!hasAllEligible) {
     const allSlots: SlotStatusItem[] = generated.map((def) => {
-      const past = Boolean(dateKey) && isTimeWindowPastForDate(dateKey, def.startMin, now);
+      const past =
+        Boolean(dateKey) &&
+        isTimeWindowPastForDate(dateKey, def.startMin, now, sched.minAdvanceBookingMinutes);
       if (past) debug.pastFiltered += 1;
       return {
         ...def,
@@ -522,7 +524,7 @@ export function computeDurationSlotsAvailability(params: {
   const allSlots: SlotStatusItem[] = [];
 
   for (const def of generated) {
-    if (isTimeWindowPastForDate(dateKey, def.startMin, now)) {
+    if (isTimeWindowPastForDate(dateKey, def.startMin, now, sched.minAdvanceBookingMinutes)) {
       debug.pastFiltered += 1;
       allSlots.push({ ...def, availability: "past" });
       continue;
@@ -634,7 +636,7 @@ export function isSlotStillAvailable(params: {
 
   if (
     isPastDateKey(params.dateStr) ||
-    isTimeWindowPastForDate(params.dateStr, reqStartMin)
+    isTimeWindowPastForDate(params.dateStr, reqStartMin, new Date(), sched.minAdvanceBookingMinutes)
   ) {
     return false;
   }

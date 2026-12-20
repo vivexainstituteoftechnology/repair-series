@@ -59,6 +59,15 @@ export async function POST(req: NextRequest) {
       if (String(pr.method ?? "").toLowerCase() !== "rs_app") {
         throw Object.assign(new Error("Unsupported payment method"), { status: 400 });
       }
+      const earStatus = String(
+        (data.extrasApprovalRequest as { status?: string } | undefined)?.status ?? "",
+      ).toLowerCase();
+      if (earStatus === "pending" || String(data.lifecycleStatus || "").toUpperCase() === "ADDITIONAL_APPROVAL") {
+        throw Object.assign(
+          new Error("Cannot confirm completion payment while a service or spare parts approval request is pending."),
+          { status: 409 },
+        );
+      }
       const photo = data.completionPhoto as { url?: string } | undefined;
       if (!String(photo?.url ?? "").trim()) {
         throw Object.assign(

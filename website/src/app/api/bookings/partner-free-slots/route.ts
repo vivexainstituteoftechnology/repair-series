@@ -83,7 +83,7 @@ export async function GET(req: NextRequest) {
 
     const freeSlots = rollingSlots
       .filter((slot) => {
-        if (isTimeWindowPastIst(date, slot.startMin)) return false;
+        if (isTimeWindowPastIst(date, slot.startMin, Date.now(), scheduling.minAdvanceBookingMinutes)) return false;
         return partnerFreeForWindow(
           busyEntries,
           date,

@@ -539,8 +539,25 @@ export const PartnerApi = {
     otp: string;
     partnerLat?: number;
     partnerLng?: number;
+    startPhotoUrl?: string;
   }) =>
     apiRequest<{ ok: boolean; startedAt?: string }>("/api/bookings/start-job", {
+      method: "POST",
+      data,
+      requireAuth: true,
+    }),
+
+  closeVisitOnly: (data: {
+    bookingId: string;
+    paymentMethod: "CASH" | "ONLINE";
+    notes?: string;
+  }) =>
+    apiRequest<{
+      ok: boolean;
+      visitCharge: number;
+      partnerEarning: number;
+      companyCommission: number;
+    }>("/api/bookings/close-visit-only", {
       method: "POST",
       data,
       requireAuth: true,

@@ -90,6 +90,20 @@ service cloud.firestore {
           resource.data.bookingId.size() > 0
         );
       }
+
+      match /transactions/{txId} {
+        allow read: if isOwner(techId) || isActiveAdmin();
+        allow write: if isActiveAdmin();
+      }
+
+      match /payoutRequests/{reqId} {
+        allow read: if isOwner(techId) || isActiveAdmin();
+        allow write: if isActiveAdmin();
+      }
+
+      match /kyc/{docId} {
+        allow read, write: if isOwner(techId) || isActiveAdmin();
+      }
     }
 
     // Scoped live partner travel telemetry per booking (readable only by customer & assigned partner)

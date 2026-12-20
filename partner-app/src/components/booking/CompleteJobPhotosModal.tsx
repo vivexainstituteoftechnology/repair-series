@@ -37,20 +37,15 @@ export const CompleteJobPhotosModal: React.FC<CompleteJobPhotosModalProps> = ({
   const [uploadingIndex, setUploadingIndex] = useState<number | "new" | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const pickAndUpload = async (useCamera: boolean, replaceAt?: number) => {
+  const pickAndUpload = async (replaceAt?: number) => {
     try {
-      if (useCamera) {
-        const perm = await ImagePicker.requestCameraPermissionsAsync();
-        if (perm.status !== "granted") {
-          Alert.alert("Permission Required", "Camera access is needed for job completion photos.");
-          return;
-        }
-      } else {
-        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (perm.status !== "granted") {
-          Alert.alert("Permission Required", "Gallery access is needed to pick completion photos.");
-          return;
-        }
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (perm.status !== "granted") {
+        Alert.alert(
+          "Camera Permission Required",
+          "Live camera access is mandatory for job completion photos. Gallery upload is disabled.",
+        );
+        return;
       }
 
       setUploadingIndex(replaceAt ?? "new");
@@ -59,9 +54,7 @@ export const CompleteJobPhotosModal: React.FC<CompleteJobPhotosModalProps> = ({
         quality: 0.5,
         base64: Platform.OS === "web",
       };
-      const res = useCamera
-        ? await ImagePicker.launchCameraAsync(pickerOptions)
-        : await ImagePicker.launchImageLibraryAsync(pickerOptions);
+      const res = await ImagePicker.launchCameraAsync(pickerOptions);
 
       if (!res.canceled && res.assets && res.assets.length > 0) {
         const asset = res.assets[0];
@@ -89,15 +82,7 @@ export const CompleteJobPhotosModal: React.FC<CompleteJobPhotosModalProps> = ({
   };
 
   const handleAddSource = (replaceAt?: number) => {
-    Alert.alert(
-      replaceAt != null ? "Replace Photo" : "Add Completion Photo",
-      "Capture or pick clear photo of the finished repair:",
-      [
-        { text: "Take Photo", onPress: () => void pickAndUpload(true, replaceAt) },
-        { text: "Choose from Gallery", onPress: () => void pickAndUpload(false, replaceAt) },
-        { text: "Cancel", style: "cancel" },
-      ],
-    );
+    void pickAndUpload(replaceAt);
   };
 
   const handleRemove = (idx: number) => {

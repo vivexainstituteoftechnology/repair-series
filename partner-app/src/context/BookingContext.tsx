@@ -56,6 +56,7 @@ interface BookingContextType {
     bookingId: string,
     otp: string,
     coords?: { latitude: number; longitude: number },
+    startPhotoUrl?: string,
   ) => Promise<{ ok: boolean; error?: string }>;
   collectCashPayment: (
     bookingId: string,
@@ -374,6 +375,7 @@ export const BookingProvider: React.FC<{ children: React.ReactNode }> = ({
       bookingId: string,
       otp: string,
       coords?: { latitude: number; longitude: number },
+      startPhotoUrl?: string,
     ): Promise<{ ok: boolean; error?: string }> => {
       const cleanOtp = otp.replace(/\D/g, "").slice(0, 4);
       if (cleanOtp.length !== 4) {
@@ -385,6 +387,7 @@ export const BookingProvider: React.FC<{ children: React.ReactNode }> = ({
           otp: cleanOtp,
           partnerLat: coords?.latitude,
           partnerLng: coords?.longitude,
+          startPhotoUrl,
         });
         return { ok: true };
       } catch (err: any) {

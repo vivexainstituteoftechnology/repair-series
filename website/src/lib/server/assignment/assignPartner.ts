@@ -291,12 +291,23 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
   }
 
   if (!dateKey || !reserved.length) fail("Missing schedule slot", 400, "INVALID_REQUEST");
+  const isReassignment =
+    input.caller.role === "internal" ||
+    Boolean(String(booking.technicianId || "").trim()) ||
+    Number(booking.partnerAssignmentAttempts || 0) > 0;
+  const minAdvanceMinutes = isReassignment ? 0 : scheduling.minAdvanceBookingMinutes;
   const isSlotPastCheck =
     startMin != null
-      ? isTimeWindowPastForDate(dateKey, startMin)
+      ? isTimeWindowPastForDate(dateKey, startMin, new Date(), minAdvanceMinutes)
       : reserved.some((index) => isSlotPastForDate(dateKey, index));
   if (isPastDateKey(dateKey) || isSlotPastCheck) {
-    fail("This time slot has already passed.", 409, "PAST_SLOT");
+    fail(
+      minAdvanceMinutes > 0
+        ? `Bookings must be scheduled at least ${minAdvanceMinutes} minutes in advance.`
+        : "This time slot has already passed.",
+      409,
+      "PAST_SLOT",
+    );
   }
 
   const globalWorkStartMin = scheduling.workingHours.startHour * 60;

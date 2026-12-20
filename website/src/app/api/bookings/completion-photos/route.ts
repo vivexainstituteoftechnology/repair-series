@@ -58,11 +58,26 @@ export async function POST(req: NextRequest) {
     requirePartnerBookingAccess(caller, booking);
 
     const status = String(booking.status || "").toLowerCase();
-    if (status === "cancelled") {
-      return jsonWithCors(req, { error: "Cannot complete a cancelled booking." }, { status: 400 });
+    if (status === "cancelled" || status === "visit only" || status === "visit_only") {
+      return jsonWithCors(req, { error: `Cannot complete a ${status} booking.` }, { status: 400 });
     }
     if (status === "paused") {
       return jsonWithCors(req, { error: "Resume this paused job before completing it." }, { status: 400 });
+    }
+
+    const approvalReq = booking.extrasApprovalRequest as { status?: string } | undefined;
+    const approvalStatus = String(approvalReq?.status || "").toLowerCase();
+    const curLifecycle = String(booking.lifecycleStatus || "").toUpperCase();
+    if (approvalStatus === "pending" || curLifecycle === LIFECYCLE.ADDITIONAL_APPROVAL) {
+      return jsonWithCors(
+        req,
+        {
+          error:
+            "Cannot complete booking while a service or spare parts approval request is pending customer response.",
+          code: "PENDING_CUSTOMER_APPROVAL",
+        },
+        { status: 409 },
+      );
     }
 
     const nowIso = new Date().toISOString();

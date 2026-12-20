@@ -15,18 +15,22 @@ export function useRotatingSearchPlaceholder(paused: boolean, phrases: readonly 
 
     const tick = () => {
       if (cancelled) return;
+      if (typeof document !== "undefined" && document.hidden) {
+        timer = setTimeout(tick, 500);
+        return;
+      }
       const phrase = phrases[phraseIndex % phrases.length];
       if (charIndex <= phrase.length) {
         setText(phrase.slice(0, Math.max(1, charIndex)));
         charIndex += 1;
-        timer = setTimeout(tick, 42);
+        timer = setTimeout(tick, 75);
         return;
       }
       timer = setTimeout(() => {
         phraseIndex += 1;
         charIndex = 0;
         tick();
-      }, 1600);
+      }, 1800);
     };
 
     tick();

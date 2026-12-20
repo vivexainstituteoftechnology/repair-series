@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Crosshair, ExternalLink, Loader2, MapPin, Search, X } from "lucide-react";
 import { reverseGeocode } from "@/lib/geocode";
+import { nativeSafeFetch } from "@/lib/capacitor-api";
 
 type PopulatedAddress = {
   street?: string;
@@ -85,7 +86,7 @@ export function MapPinPicker({
     searchTimeoutRef.current = setTimeout(async () => {
       setSearching(true);
       try {
-        const res = await fetch(`/api/maps/autocomplete?q=${encodeURIComponent(searchQuery.trim())}`);
+        const res = await nativeSafeFetch(`/api/maps/autocomplete?q=${encodeURIComponent(searchQuery.trim())}`);
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data.predictions)) {
@@ -119,7 +120,7 @@ export function MapPinPicker({
         const endpoint = item.placeId
           ? `/api/maps/geocode?placeId=${encodeURIComponent(item.placeId)}`
           : `/api/maps/geocode?address=${encodeURIComponent(item.description)}`;
-        const res = await fetch(endpoint);
+        const res = await nativeSafeFetch(endpoint);
         const data = await res.json();
         if (res.ok && data?.lat != null && data?.lng != null) {
           selectedLat = Number(data.lat);

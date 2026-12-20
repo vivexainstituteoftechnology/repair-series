@@ -59,7 +59,7 @@ function selectionModesFor(contentType) {
   return HOME_SECTION_SELECTION_MODES
 }
 
-const GLOBAL_KEY = '__global__'
+const HOME_APPLIANCES_TYPE_ID = '9xe7J9zkWTBiVtMt9OGV'
 
 export function HomeSectionsPage() {
   const {
@@ -79,10 +79,25 @@ export function HomeSectionsPage() {
     reorderHomeSections,
   } = useApp()
 
-  const [scopeId, setScopeId] = useState(GLOBAL_KEY)
-  const typeId = scopeId === GLOBAL_KEY ? '' : scopeId
+  const defaultAppliancesId = useMemo(() => {
+    const match = (serviceTypes || []).find((t) =>
+      /home\s*appliance/i.test(String(t.title || t.name || '')),
+    )
+    return match?.id || HOME_APPLIANCES_TYPE_ID
+  }, [serviceTypes])
+
+  const [scopeId, setScopeId] = useState(HOME_APPLIANCES_TYPE_ID)
+  const [pageKey, setPageKey] = useState('home') // 'home' | 'cleaning'
+
+  useEffect(() => {
+    if (defaultAppliancesId && scopeId !== defaultAppliancesId) {
+      setScopeId(defaultAppliancesId)
+    }
+  }, [defaultAppliancesId, scopeId])
+
+  const typeId = scopeId
   const currentType = (serviceTypes || []).find((t) => t.id === typeId) || null
-  const currentTypeName = currentType ? catalogTitle(currentType) : 'Current Screen'
+  const currentTypeName = currentType ? catalogTitle(currentType) : 'Home Appliances'
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState(() => emptyHomeSectionForm())
   const [uploading, setUploading] = useState(false)
@@ -290,16 +305,7 @@ export function HomeSectionsPage() {
 
 
 
-  useEffect(() => {
-    if (scopeId !== GLOBAL_KEY) return
-    const first = (serviceTypes || [])[0]?.id
-    if (first) setScopeId(first)
-  }, [serviceTypes, scopeId])
-
-  const hasUnassigned = useMemo(
-    () => (homeSections || []).some((row) => !String(row.serviceTypeId || '').trim()),
-    [homeSections],
-  )
+  // Defaulted directly to Home Appliances layout
 
 
   useEffect(() => {
@@ -329,14 +335,18 @@ export function HomeSectionsPage() {
 
   const sorted = useMemo(() => {
     return (homeSections || [])
-      .filter((row) => String(row.serviceTypeId || '') === String(typeId))
+      .filter((row) => {
+        const rowPage = String(row.pageKey || 'home').trim().toLowerCase()
+        if (pageKey === 'cleaning') return rowPage === 'cleaning'
+        return rowPage === 'home' && String(row.serviceTypeId || '') === String(typeId)
+      })
       .sort((a, b) => {
         const oa = Number(a.displayOrder ?? 0)
         const ob = Number(b.displayOrder ?? 0)
         if (oa !== ob) return oa - ob
         return String(a.title || '').localeCompare(String(b.title || ''))
       })
-  }, [homeSections, typeId])
+  }, [homeSections, typeId, pageKey])
 
   const selectableItems = useMemo(() => {
     const q = itemFilter.toLowerCase().trim()
@@ -403,13 +413,31 @@ export function HomeSectionsPage() {
     }
     if (form.contentType === 'services') {
       const mode = form.selectionMode
+      const isCleaningMode = pageKey === 'cleaning'
       return (services || [])
         .filter((s) => {
           const status = String(s.status || 'Active')
           if (String(mode).startsWith('coming_soon')) return status === 'Coming Soon'
-          return status === 'Active'
+          return status === 'Active' && s.active !== false && s.isActive !== false
         })
-        .filter((s) => matchType(s) && matchCat(s) && matchIssue(s) && byName(s))
+        .filter((s) => {
+          if (!isCleaningMode) return matchType(s) && matchCat(s) && matchIssue(s) && byName(s)
+          const hay = [
+            s.name,
+            s.title,
+            catMap.get(String(s.categoryId)),
+            typeMap.get(String(s.serviceTypeId)),
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase()
+          const isClean =
+            s.isCleaning === true ||
+            /clean|deep\s*clean|chimney\s*clean|bathroom|kitchen|sofa|carpet|mattress|tank|sanitize/i.test(
+              hay,
+            )
+          return isClean && byName(s)
+        })
         .map((s) => ({
           ...s,
           displaySubtitle: [
@@ -432,10 +460,11 @@ export function HomeSectionsPage() {
     form.serviceCategoryId,
     itemFilter,
     typeId,
+    pageKey,
   ])
 
   const reset = () => {
-    setForm(emptyHomeSectionForm(typeId))
+    setForm(emptyHomeSectionForm(typeId, pageKey))
     setItemFilter('')
     setOpen(false)
     setUploading(false)
@@ -443,15 +472,20 @@ export function HomeSectionsPage() {
 
   const openCreate = () => {
     const nextOrder = sorted.reduce((max, row) => Math.max(max, Number(row.displayOrder) || 0), 0) + 10
-    setForm({ ...emptyHomeSectionForm(typeId), displayOrder: nextOrder })
+    setForm({
+      ...emptyHomeSectionForm(typeId, pageKey),
+      ...(pageKey === 'cleaning' ? { contentType: 'services', layout: 'slider', selectionMode: 'manual' } : {}),
+      displayOrder: nextOrder,
+    })
     setItemFilter('')
     setOpen(true)
   }
 
   const openEdit = (row) => {
     setForm({
-      ...emptyHomeSectionForm(typeId),
+      ...emptyHomeSectionForm(typeId, pageKey),
       ...row,
+      pageKey: row.pageKey || pageKey,
       id: row.id,
       title: row.title ?? '',
       subtitle: row.subtitle ?? '',
@@ -541,7 +575,11 @@ export function HomeSectionsPage() {
   const submit = async (e) => {
     e.preventDefault()
     try {
-      await upsertHomeSection({ ...form, serviceTypeId: typeId || form.serviceTypeId })
+      await upsertHomeSection({
+        ...form,
+        pageKey: form.pageKey || pageKey,
+        serviceTypeId: typeId || form.serviceTypeId,
+      })
       reset()
     } catch (err) {
       toast.error(err?.message || 'Could not save section.')
@@ -558,10 +596,44 @@ export function HomeSectionsPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Home Screen Management"
-        description="Starts empty. Add sections for this service type — the user app renders only what you save. Switching type stays on Home and loads that type’s configuration."
+        title={pageKey === 'cleaning' ? 'Cleaning Page Builder' : 'Home Screen Management'}
+        description={
+          pageKey === 'cleaning'
+            ? 'Build the customer Cleaning page with Banner Slideshows and Cleaning Service Sliders. Drag sections to reorder.'
+            : 'Starts empty. Add sections for this service type — the user app renders only what you save. Switching type stays on Home and loads that type’s configuration.'
+        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setPageKey('home')
+                  setSelectedIds(new Set())
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  pageKey === 'home'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Home Appliances
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPageKey('cleaning')
+                  setSelectedIds(new Set())
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  pageKey === 'cleaning'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Cleaning Page
+              </button>
+            </div>
             {clipboard.length > 0 ? (
               <Button
                 type="button"
@@ -589,7 +661,8 @@ export function HomeSectionsPage() {
         }
       />
 
-      {/* Hero Marketplace Card */}
+      {/* Hero Marketplace Card (Home only) */}
+      {pageKey === 'home' ? (
       <Card className="p-5 border-2 border-orange-200/80 bg-gradient-to-r from-orange-50/70 via-white to-amber-50/50 shadow-xs">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
@@ -621,35 +694,18 @@ export function HomeSectionsPage() {
           </Button>
         </div>
       </Card>
+      ) : null}
 
-      <div className="flex flex-wrap gap-2">
-        {hasUnassigned ? (
-          <button
-            type="button"
-            onClick={() => setScopeId(GLOBAL_KEY)}
-            className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
-              scopeId === GLOBAL_KEY
-                ? 'bg-[var(--primary)] text-white shadow-sm'
-                : 'border border-[var(--outline-variant)] bg-[var(--surface-lowest)] text-slate-700 dark:text-slate-200 hover:bg-[var(--surface-low)] hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            Unassigned (legacy)
-          </button>
-        ) : null}
-        {(serviceTypes || []).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setScopeId(t.id)}
-            className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
-              scopeId === t.id
-                ? 'bg-[var(--primary)] text-white shadow-sm'
-                : 'border border-[var(--outline-variant)] bg-[var(--surface-lowest)] text-slate-700 dark:text-slate-200 hover:bg-[var(--surface-low)] hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            {catalogTitle(t)}
-          </button>
-        ))}
+      <div className="flex items-center justify-between rounded-2xl border border-orange-200/70 bg-orange-50/50 px-4 py-2.5 dark:border-orange-500/20 dark:bg-orange-950/20">
+        <div className="flex items-center gap-2">
+          <LayoutGrid className="size-4 text-[#C45508]" />
+          <span className="text-sm font-bold text-slate-900 dark:text-white">
+            {currentTypeName} Homepage Layout
+          </span>
+        </div>
+        <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+          {sorted.length} sections configured
+        </span>
       </div>
 
       {typeId ? (

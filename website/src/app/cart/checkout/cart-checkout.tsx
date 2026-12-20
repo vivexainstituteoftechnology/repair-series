@@ -298,28 +298,34 @@ export function CartCheckoutClient() {
   const handleUseCurrentLocation = async () => {
     setError(null);
     setLocating(true);
-    setAddressMode("current");
     try {
+      await requireOnlineForBooking();
       const { lat, lng } = await requestDeviceGpsCoordinates();
       const rev = await reverseGeocode(lat, lng).catch(() => null);
-      setAddress((prev) => ({
-        ...prev,
+      const detectedAddress: AddressForm = {
+        ...address,
         lat,
         lng,
-        street: rev?.street || prev.street,
-        area: rev?.area || prev.area,
-        city: rev?.city || prev.city,
-        state: rev?.state || prev.state,
-        pincode: rev?.pincode || prev.pincode,
+        street: rev?.street || address.street,
+        area: rev?.area || address.area,
+        city: rev?.city || address.city || "Gurugram",
+        state: rev?.state || address.state || "Haryana",
+        pincode: rev?.pincode || address.pincode || "",
         fullAddress:
           rev?.fullAddress ||
           `GPS Pin (${lat.toFixed(5)}, ${lng.toFixed(5)})`,
-      }));
+      };
+      setAddress(detectedAddress);
+      setAddressMode("current");
+      setDateKey(dateOptions[0]?.key || "");
+      setSelectedSlot(null);
+      setStep("slot");
     } catch (err) {
+      setAddressMode("current");
       setError(
         err instanceof Error
-          ? err.message
-          : "Could not detect your location. Please check location permissions or pick a saved address.",
+          ? `${err.message} You can enter your address manually below.`
+          : "Could not detect your location. Please enter your address manually below.",
       );
     } finally {
       setLocating(false);
@@ -361,7 +367,9 @@ export function CartCheckoutClient() {
       }
     }
 
-    const validation = validateAddressForm(next);
+    const validation = validateAddressForm(next, {
+      requirePincode: addressMode !== "current" || next.lat == null || next.lng == null,
+    });
     if (validation) {
       setError(validation);
       return;

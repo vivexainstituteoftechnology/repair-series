@@ -58,7 +58,7 @@ export function MobileGlobalHeader() {
 
   return (
     <header
-      className={`md:hidden sticky top-0 z-40 w-full transition-all duration-300 ease-in-out select-none ${
+      className={`md:hidden sticky top-0 z-40 w-full transition-colors duration-200 ease-out select-none will-change-transform ${
         showSolidBackground
           ? "bg-[#C45508] border-b border-[#A84706] shadow-md"
           : "bg-transparent border-b border-transparent shadow-none"
@@ -68,9 +68,9 @@ export function MobileGlobalHeader() {
       }}
       aria-label="Mobile Navigation Header"
     >
-      <div className="px-3.5 pt-2 pb-2.5 flex flex-col gap-1.5 transition-all duration-300">
+      <div className="px-3.5 pt-2 pb-2.5 flex flex-col gap-1.5">
         <div
-          className={`flex items-center justify-between gap-3 transition-all duration-300 ease-in-out origin-top ${
+          className={`flex items-center justify-between gap-3 transition-[max-height,opacity,transform] duration-200 ease-out origin-top ${
             isScrollingDown
               ? "max-h-0 opacity-0 -translate-y-2 pointer-events-none overflow-hidden my-0"
               : "max-h-12 opacity-100 translate-y-0"

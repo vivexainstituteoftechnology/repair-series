@@ -41,6 +41,7 @@ import {
 } from "@/components/home/service-sections";
 import { DynamicHomeSections } from "@/components/home/dynamic-home-sections";
 import { HeroMarketplace, type HeroMarketplaceItem } from "@/components/home/hero-marketplace";
+import { HowItWorksSection, HomeFaqSection } from "@/components/home/how-it-works-and-faq";
 import { FloatingCartBar } from "@/components/home/floating-cart-bar";
 import { BookConsultationModal } from "@/components/wall-panel/book-consultation-modal";
 import { SERVICE_CITIES } from "@/lib/seo/site";
@@ -507,6 +508,9 @@ export function HomePageClient() {
 
 
 
+          {/* How It Works — 3-Step Booking Process */}
+          <HowItWorksSection />
+
           {/* SECTION 5: Why Choose RepairSeries ("The RepairSeries Promise") */}
           <section className="py-12 border-t border-slate-200/80">
             <div className="text-center max-w-2xl mx-auto mb-10">
@@ -605,6 +609,9 @@ export function HomePageClient() {
               </div>
             </section>
           ) : null}
+
+          {/* Frequently Asked Questions (synced from Admin FAQs) */}
+          <HomeFaqSection faqs={dynamicFaqs.length > 0 ? dynamicFaqs : faqs} />
 
           {/* SECTION 7: Coverage & Cities */}
           <section className="my-10 rounded-3xl bg-slate-900 p-8 sm:p-12 text-center text-white relative overflow-hidden">

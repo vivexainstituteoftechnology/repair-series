@@ -98,11 +98,20 @@ export function addressFormToBookingAddress(form: AddressForm): BookingAddress {
   };
 }
 
-export function validateAddressForm(form: AddressForm): string | null {
+export function validateAddressForm(
+  form: AddressForm,
+  opts?: { requirePincode?: boolean },
+): string | null {
   const full = buildFullAddress(form);
   if (!full || full.length < 10) return "Please enter a complete address.";
   if (!form.city.trim()) return "City is required.";
-  if (!form.pincode.trim() || !/^\d{6}$/.test(form.pincode.trim())) {
+  const pin = form.pincode.trim();
+  const requirePin = opts?.requirePincode !== false;
+  if (requirePin) {
+    if (!pin || !/^\d{6}$/.test(pin)) {
+      return "Enter a valid 6-digit pincode.";
+    }
+  } else if (pin && !/^\d{6}$/.test(pin)) {
     return "Enter a valid 6-digit pincode.";
   }
   if (form.lat == null || form.lng == null) {

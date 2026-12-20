@@ -170,6 +170,7 @@ export function isTimeWindowPastIst(
   dateKey: string,
   startMin: number,
   nowMs = Date.now(),
+  minAdvanceMinutes = 0,
 ): boolean {
   const key = String(dateKey ?? "").trim();
   const todayIst = getIndiaDateKeyForDate(new Date(nowMs));
@@ -177,7 +178,8 @@ export function isTimeWindowPastIst(
   if (key > todayIst) return false;
   const slotStart = scheduledAtFromMinutesIst(key, startMin);
   if (Number.isNaN(slotStart.getTime())) return true;
-  return slotStart.getTime() <= nowMs;
+  const leadMs = Math.max(0, Number(minAdvanceMinutes) || 0) * 60_000;
+  return leadMs > 0 ? slotStart.getTime() < nowMs + leadMs : slotStart.getTime() <= nowMs;
 }
 
 export function descriptorForSlot(

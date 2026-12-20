@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Search, Wrench } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Search, Wrench } from "lucide-react";
 import {
   filterHomeSectionsForPlatform,
   normalizeClientLayout,
@@ -311,18 +311,19 @@ function HomeBannerBlock({
 
   return (
     <div
-      className={isFullWidth ? "w-full px-0 mx-0" : (variant === "mobile" ? "mt-5 px-4" : "w-full py-6")}
+      className={isFullWidth ? "group/banner relative w-full px-0 mx-0" : (variant === "mobile" ? "group/banner relative mt-5 px-4" : "group/banner relative w-full py-6")}
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       onTouchStart={() => setIsPaused(true)}
       onTouchEnd={() => setIsPaused(false)}
     >
-      <div
-        ref={scrollerRef}
-        className={`flex snap-x snap-mandatory ${isFullWidth ? "gap-0" : "gap-3"} scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
-          manualSwipe ? "overflow-x-auto" : "overflow-hidden"
-        }`}
-      >
+      <div className="relative">
+        <div
+          ref={scrollerRef}
+          className={`flex snap-x snap-mandatory ${isFullWidth ? "gap-0" : "gap-3"} scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+            manualSwipe ? "overflow-x-auto" : "overflow-hidden"
+          }`}
+        >
         {list.map((b, bIdx) => {
           const action = String(b.clickAction || "").trim();
           const href = action === "serviceType" ? "" : bannerSlideHref(b);
@@ -388,6 +389,28 @@ function HomeBannerBlock({
             </div>
           );
         })}
+        </div>
+
+        {manualSwipe && list.length > 1 ? (
+          <>
+            <button
+              type="button"
+              onClick={() => scrollToSlide((activeIndex - 1 + list.length) % list.length)}
+              aria-label="Previous slide"
+              className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 size-9 items-center justify-center rounded-full bg-white/90 text-slate-900 shadow-md opacity-0 group-hover/banner:opacity-100 hover:bg-white transition-all active:scale-95"
+            >
+              <ChevronLeft className="size-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSlide((activeIndex + 1) % list.length)}
+              aria-label="Next slide"
+              className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 size-9 items-center justify-center rounded-full bg-white/90 text-slate-900 shadow-md opacity-0 group-hover/banner:opacity-100 hover:bg-white transition-all active:scale-95"
+            >
+              <ChevronRight className="size-5" />
+            </button>
+          </>
+        ) : null}
       </div>
 
       {/* Spring-style pill pagination dots matching mobile app HomeOfferCarousel */}
@@ -985,6 +1008,7 @@ export function DynamicHomeSections({
   onSelectServiceType,
   variant = "mobile",
   platform,
+  pageKey = "home",
 }: {
   sections: HomeSectionDoc[];
   categories: CategoryDoc[];
@@ -999,10 +1023,11 @@ export function DynamicHomeSections({
   variant?: "mobile" | "desktop";
   /** CMS visibility: mobileWeb / desktopWeb (defaults from variant) */
   platform?: HomeSectionPlatform;
+  pageKey?: "home" | "cleaning";
 }) {
   const resolvedPlatform: HomeSectionPlatform =
     platform ?? (variant === "desktop" ? "desktopWeb" : "mobileWeb");
-  const visible = filterHomeSectionsForPlatform(sections, resolvedPlatform);
+  const visible = filterHomeSectionsForPlatform(sections, resolvedPlatform, pageKey);
   if (!visible.length) return null;
 
   const shared = {

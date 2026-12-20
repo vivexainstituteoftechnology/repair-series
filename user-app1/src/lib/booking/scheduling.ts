@@ -4,6 +4,8 @@
  */
 
 export const DEFAULT_ROLLING_SLOT_STEP_MINUTES = 15;
+export const MIN_TRAVEL_BUFFER_MINUTES = 30;
+export const MIN_ADVANCE_BOOKING_MINUTES = 30;
 
 export type WorkingHoursConfig = {
   startHour: number;
@@ -12,6 +14,7 @@ export type WorkingHoursConfig = {
 
 export type SchedulingSettings = {
   travelBufferMinutes: number;
+  minAdvanceBookingMinutes: number;
   slotIntervalMinutes: number;
   maximumDailyBookings: number;
   workingHours: WorkingHoursConfig;
@@ -23,7 +26,8 @@ export const DEFAULT_WORKING_HOURS: WorkingHoursConfig = {
 };
 
 export const DEFAULT_SCHEDULING_SETTINGS: SchedulingSettings = {
-  travelBufferMinutes: 0,
+  travelBufferMinutes: MIN_TRAVEL_BUFFER_MINUTES,
+  minAdvanceBookingMinutes: MIN_ADVANCE_BOOKING_MINUTES,
   slotIntervalMinutes: DEFAULT_ROLLING_SLOT_STEP_MINUTES,
   maximumDailyBookings: 0,
   workingHours: { ...DEFAULT_WORKING_HOURS },
@@ -67,8 +71,14 @@ export function normalizeSchedulingSettings(
   const rawBuffer = Number(raw.travelBufferMinutes);
   const travelBufferMinutes =
     Number.isFinite(rawBuffer) && rawBuffer >= 0
-      ? Math.min(240, Math.round(rawBuffer))
-      : 0;
+      ? Math.max(MIN_TRAVEL_BUFFER_MINUTES, Math.min(240, Math.round(rawBuffer)))
+      : MIN_TRAVEL_BUFFER_MINUTES;
+
+  const rawAdvance = Number(raw.minAdvanceBookingMinutes);
+  const minAdvanceBookingMinutes =
+    Number.isFinite(rawAdvance) && rawAdvance >= 0
+      ? Math.max(MIN_ADVANCE_BOOKING_MINUTES, Math.min(1440, Math.round(rawAdvance)))
+      : MIN_ADVANCE_BOOKING_MINUTES;
 
   const rawCap = Number(raw.maximumDailyBookings);
   const maximumDailyBookings =
@@ -78,6 +88,7 @@ export function normalizeSchedulingSettings(
 
   return {
     travelBufferMinutes,
+    minAdvanceBookingMinutes,
     slotIntervalMinutes: DEFAULT_ROLLING_SLOT_STEP_MINUTES,
     maximumDailyBookings,
     workingHours: { startHour, endHour },

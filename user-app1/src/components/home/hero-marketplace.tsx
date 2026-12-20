@@ -140,39 +140,39 @@ const PROMISES = [
   "Trained & experienced professionals",
   "Vetted & background-verified",
   "Transparent & fixed pricing",
-  "Unconditional warranty on all repair jobs",
+  "Upfront estimates & dedicated support",
 ];
 
 const DEFAULT_PROMO_SLIDES = [
   {
-    title: "Get 25% off",
-    subtitle: "on your first repair booking",
-    code: "REPAIR25",
-    badge: "Limited Time Offer",
+    title: "Doorstep Appliance Care",
+    subtitle: "AC, refrigerator, washing machine & kitchen appliances serviced at home",
+    code: "DOORSTEP",
+    badge: "Verified Experts",
     cta: "Book Service",
     href: "/services",
-    bgClass: "from-[#431407] via-[#7E1926] to-[#C86A37]",
-    img: "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=600&auto=format&fit=crop&q=80",
+    bgClass: "from-[#0F172A] via-[#1E293B] to-[#C86A37]",
+    img: "https://res.cloudinary.com/m7whhnr4/image/upload/f_auto,q_auto/v1797494460/repair-series/banners/banner_appliance_care.jpg",
   },
   {
-    title: "Instant AC Checkup ₹199",
-    subtitle: "Complete 18-point inspection & gas check",
-    code: "COOL199",
-    badge: "Summer Special",
+    title: "Cooling & AC Checkup",
+    subtitle: "Split & window AC servicing, jet cleaning, and cooling inspection",
+    code: "AC CARE",
+    badge: "Appliance Specialists",
     cta: "Explore AC Care",
     href: "/categories",
     bgClass: "from-[#1E1B4B] via-[#312E81] to-[#4338CA]",
-    img: "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=600&auto=format&fit=crop&q=80",
+    img: "https://res.cloudinary.com/m7whhnr4/image/upload/f_auto,q_auto/v1797494379/repair-series/categories/cat_ac.jpg",
   },
   {
     title: "Wall Panels Studio",
-    subtitle: "Transform your living room in 24 hours",
+    subtitle: "Transform your living room with acoustic, charcoal & fluted panels",
     code: "STUDIO",
     badge: "Designer Collection",
     cta: "View Designs",
     href: "/wall-panel",
     bgClass: "from-[#2A1608] via-[#540D17] to-[#9A3412]",
-    img: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=600&auto=format&fit=crop&q=80",
+    img: "https://res.cloudinary.com/m7whhnr4/image/upload/f_auto,q_auto/v1797494454/repair-series/categories/cat_wallpanel.jpg",
   },
 ];
 
@@ -283,16 +283,26 @@ export function HeroMarketplace({
 
   const itemsToRender = dynamicItems || displayCategories;
 
+  const heroBanners = useMemo(() => {
+    return (banners || [])
+      .filter((b) => {
+        if (b.enabled === false || b.active === false) return false;
+        const sec = String(b.section || "home").trim();
+        return sec === "home" || sec === "";
+      })
+      .sort((a, b) => Number(a.displayOrder ?? 0) - Number(b.displayOrder ?? 0));
+  }, [banners]);
+
   // Active slide duration
   const activeSlideDuration = useMemo(() => {
-    if (banners && banners.length > 0) {
-      const b = banners[currentSlide % banners.length];
+    if (heroBanners.length > 0) {
+      const b = heroBanners[currentSlide % heroBanners.length];
       return Number(b?.slideDuration) || 4500;
     }
     return 5000;
-  }, [banners, currentSlide]);
+  }, [heroBanners, currentSlide]);
 
-  const slideCount = banners && banners.length > 0 ? banners.length : DEFAULT_PROMO_SLIDES.length;
+  const slideCount = heroBanners.length > 0 ? heroBanners.length : DEFAULT_PROMO_SLIDES.length;
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -394,8 +404,8 @@ export function HeroMarketplace({
         <div className="order-1 lg:order-2 lg:col-span-5 xl:col-span-6 flex flex-col gap-4 sm:gap-6 justify-between">
           {/* Top Promotional Carousel Card — Full-bleed edge-to-edge on Mobile & Tablet with bottom rounded corners */}
           <div className="relative -mx-4 sm:-mx-6 lg:mx-0 min-h-[250px] sm:min-h-[330px] lg:min-h-[310px] flex-1 overflow-hidden rounded-b-3xl rounded-t-none lg:rounded-3xl shadow-lg shadow-black/5 bg-slate-900">
-            {banners && banners.length > 0 ? (
-              banners.map((b, index) => {
+            {heroBanners.length > 0 ? (
+              heroBanners.map((b, index) => {
                 const active = index === currentSlide;
                 return (
                   <div

@@ -36,6 +36,24 @@ export async function POST(req: NextRequest) {
 
     requirePartnerBookingAccess(caller, booking);
 
+    const approvalStatus = String(
+      (booking.extrasApprovalRequest as { status?: string } | undefined)?.status || "",
+    ).toLowerCase();
+    if (
+      approvalStatus === "pending" ||
+      String(booking.lifecycleStatus || "").toUpperCase() === "ADDITIONAL_APPROVAL"
+    ) {
+      return jsonWithCors(
+        req,
+        {
+          error:
+            "Cannot collect final payment or complete booking while a service or spare parts approval request is pending customer response.",
+          code: "PENDING_CUSTOMER_APPROVAL",
+        },
+        { status: 409 },
+      );
+    }
+
     const amount = bookingPayableAmount(booking);
     const result = await applyVerifiedPayment(db, {
       bookingId,

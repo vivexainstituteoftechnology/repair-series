@@ -7,6 +7,7 @@ import {
 import {
   generateDurationSlots,
   groupSlotsByTimeOfDay,
+  isTimeWindowPastForDate,
   resolveBookingSlot,
 } from "./slots";
 import {
@@ -228,7 +229,8 @@ test("computeDurationSlotsAvailability checks interval overlaps and multi-catego
   assert.equal(byStart.get(495), "booked"); // 8:15-9:45 overlaps 9:00-9:30
   assert.equal(byStart.get(540), "booked"); // 9:00-10:30 overlaps 9:00-9:30
   assert.equal(byStart.get(555), "booked"); // 9:15-10:45 overlaps 9:00-9:30
-  assert.equal(byStart.get(570), "available"); // 9:30-11:00 starts cleanly at 9:30!
+  assert.equal(byStart.get(570), "booked"); // 9:30-11:00 within 30m travel buffer after 9:00-9:30
+  assert.equal(byStart.get(600), "available"); // 10:00-11:30 starts cleanly after 30m travel buffer!
 
   // Multi-category 60m checkout requires BOTH tech-ac and tech-plumb free for the exact rolling interval.
   const combo = computeDurationSlotsAvailability({
@@ -243,11 +245,11 @@ test("computeDurationSlotsAvailability checks interval overlaps and multi-catego
     busyByTech,
   });
   const comboMap = new Map(combo.allSlots.map((s) => [s.startMin, s.availability]));
-  assert.equal(comboMap.get(480), "available"); // 8:00-9:00 free for both
+  assert.equal(comboMap.get(480), "booked"); // 8:00-9:00 within 30m travel buffer before 9:00-9:30
   assert.equal(comboMap.get(495), "booked"); // 8:15-9:15 blocked because tech-ac is busy 9:00-9:30
   assert.equal(comboMap.get(540), "booked"); // 9:00-10:00 blocked because tech-ac is busy 9:00-9:30
   assert.equal(comboMap.get(555), "booked"); // 9:15-10:15 blocked because tech-ac is busy 9:00-9:30
-  assert.equal(comboMap.get(570), "available"); // 9:30-10:30 recovers seamlessly with rolling start!
+  assert.equal(comboMap.get(600), "available"); // 10:00-11:00 recovers seamlessly after 30m travel buffer!
 });
 
 test("interval overlap, travel buffer, multi-partner concurrency, working hours, and daily cap", () => {
@@ -304,7 +306,9 @@ test("interval overlap, travel buffer, multi-partner concurrency, working hours,
   assert.equal(s1Map.get(495), "booked");
   assert.equal(s1Map.get(510), "booked");
   assert.equal(s1Map.get(525), "booked");
-  assert.equal(s1Map.get(540), "available"); // 9:00-10:00 open with 0 buffer
+  assert.equal(s1Map.get(540), "booked"); // 9:00-10:00 blocked by mandatory 30m travel buffer after 8:00-9:00
+  assert.equal(s1Map.get(555), "booked"); // 9:15-10:15 blocked by mandatory 30m travel buffer
+  assert.equal(s1Map.get(570), "available"); // 9:30-10:30 open after 30m travel buffer
 
   // Add Partner 2 (completely free): 8:00-9:00 and 8:15-9:15 become available again via ac-2!
   const twoPartners = computeDurationSlotsAvailability({
@@ -500,4 +504,18 @@ test("atomic reservation prevents concurrent overlapping locks and releases clea
   assert.equal(tryReserveTx("cust-d", 480, 525, [1]), true);
   // 8:15-9:15 still conflicts with cust-c (540..600)
   assert.equal(tryReserveTx("cust-b", 495, 555, [1, 2]), false);
+});
+
+test("minimum 30-minute advance booking window and 30-minute minimum travel buffer", () => {
+  const normalized = normalizeSchedulingSettings({ travelBufferMinutes: 0 });
+  assert.equal(normalized.travelBufferMinutes, 30);
+  assert.equal(normalized.minAdvanceBookingMinutes, 30);
+
+  // At 1:28 PM IST on 2035-09-12:
+  // 1:30 PM (810m) and 1:45 PM (825m) are < 30m away -> past/blocked
+  // 2:00 PM (840m) is >= 30m away -> eligible
+  const now128pm = new Date("2035-09-12T13:28:00+05:30");
+  assert.equal(isTimeWindowPastForDate("2035-09-12", 810, now128pm, 30), true);
+  assert.equal(isTimeWindowPastForDate("2035-09-12", 825, now128pm, 30), true);
+  assert.equal(isTimeWindowPastForDate("2035-09-12", 840, now128pm, 30), false);
 });

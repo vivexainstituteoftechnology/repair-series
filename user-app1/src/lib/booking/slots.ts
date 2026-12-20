@@ -7,6 +7,7 @@ import {
 import {
   DEFAULT_ROLLING_SLOT_STEP_MINUTES,
   DEFAULT_WORKING_HOURS,
+  MIN_ADVANCE_BOOKING_MINUTES,
 } from "@/lib/booking/scheduling";
 import {
   getSlotIndicesForTimeWindow,
@@ -132,8 +133,9 @@ export function isTimeWindowPastForDate(
   dateStr: string,
   startMin: number,
   now = new Date(),
+  minAdvanceMinutes = MIN_ADVANCE_BOOKING_MINUTES,
 ): boolean {
-  return isTimeWindowPastIst(dateStr, startMin, now.getTime());
+  return isTimeWindowPastIst(dateStr, startMin, now.getTime(), minAdvanceMinutes);
 }
 
 function shortLabelFromCanonical(label: string): string {

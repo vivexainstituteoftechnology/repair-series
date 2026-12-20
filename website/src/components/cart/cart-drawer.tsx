@@ -139,7 +139,7 @@ export function CartDrawer() {
       {/* Slide-over Drawer */}
       <div className="relative z-10 flex h-full w-full max-w-md flex-col bg-white shadow-2xl transition-transform duration-300 animate-in slide-in-from-right duration-300">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-slate-100 px-4 sm:px-5 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-3.5">
           <div className="flex items-center gap-2.5">
             <div className="flex size-9 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C86A37]">
               <ShoppingBag className="size-5" />
@@ -260,28 +260,17 @@ export function CartDrawer() {
                   value={promoCode}
                   onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
                   placeholder="Enter code"
-                  className="h-9 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs uppercase font-bold text-slate-800 outline-none focus:border-[#C86A37]"
+                  className="h-10 sm:h-9 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-sm sm:text-xs uppercase font-bold text-slate-800 outline-none focus:border-[#C86A37]"
                 />
                 <button
                   type="button"
                   onClick={applyPromo}
                   disabled={promoLoading || !promoCode.trim()}
-                  className="inline-flex h-9 items-center justify-center rounded-lg bg-[#0F172A] px-3 text-xs font-bold text-white hover:bg-black transition disabled:opacity-50"
+                  className="inline-flex h-10 sm:h-9 shrink-0 items-center justify-center rounded-lg bg-[#0F172A] px-3.5 text-xs font-bold text-white hover:bg-black transition disabled:opacity-50"
                 >
                   {promoLoading ? <Loader2 className="size-3 animate-spin" /> : "Apply"}
                 </button>
               </div>
-
-              {!appliedCoupon && (
-                <button
-                  type="button"
-                  onClick={() => setPromoCode("REPAIR25")}
-                  className="flex items-center gap-1 text-[11px] font-semibold text-[#C86A37] hover:underline"
-                >
-                  <Sparkles className="size-3" />
-                  <span>Tap to apply coupon: <strong>REPAIR25</strong></span>
-                </button>
-              )}
 
               {promoError ? <p className="text-[11px] text-red-600 font-medium">{promoError}</p> : null}
               {appliedCoupon?.valid ? (

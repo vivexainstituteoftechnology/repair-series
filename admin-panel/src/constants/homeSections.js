@@ -276,9 +276,10 @@ function baseSection(partial) {
   }
 }
 
-export function emptyHomeSectionForm(serviceTypeId = '') {
+export function emptyHomeSectionForm(serviceTypeId = '', pageKey = 'home') {
   return {
     id: '',
+    pageKey: pageKey === 'cleaning' ? 'cleaning' : 'home',
     title: '',
     subtitle: '',
     layout: 'grid',
@@ -376,7 +377,10 @@ export function normalizeHomeSectionPayload(input) {
   const images =
     isBannerType ? normalizeHomeSectionBannerImages(input.images) : undefined
 
+  const pageKey = String(input.pageKey || 'home').trim().toLowerCase() === 'cleaning' ? 'cleaning' : 'home'
+
   return {
+    pageKey,
     title,
     subtitle: String(input.subtitle || '').trim(),
     layout,

@@ -107,13 +107,20 @@ export async function POST(req: NextRequest) {
             ...(body.rejectionReason ? { rejectionReason: String(body.rejectionReason).trim() } : {}),
           }),
           lifecycleStatus: LIFECYCLE.WORK_IN_PROGRESS,
-          changeRequestHistory: FieldValue.arrayUnion({
-            id: `chg_${Date.now()}`,
-            decision: "rejected",
-            resolvedAt: nowIso,
-            resolvedBy: caller.uid,
-            rejectionReason: String(body.rejectionReason || "").trim(),
-          }),
+          changeRequestHistory: FieldValue.arrayUnion(
+            stripUndefinedPlain({
+              id: String(ear.id || `chg_${Date.now()}`),
+              decision: "rejected",
+              resolvedAt: nowIso,
+              resolvedBy: caller.uid,
+              rejectionReason: String(body.rejectionReason || "").trim(),
+              replacementService: ear.replacementService || null,
+              proposedAdditionalServices: ear.proposedAdditionalServices || [],
+              proposedSpareParts: ear.proposedSpareParts || [],
+              proposedNewTotal: ear.proposedNewTotal ?? null,
+              notes: ear.notes || "",
+            }),
+          ),
           updatedAt: FieldValue.serverTimestamp(),
         });
         return;

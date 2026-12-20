@@ -956,8 +956,19 @@ export function BookingsPage() {
                   {booking.status || 'Unknown'}
                 </Badge>
                 {booking.isRevisit === true ? <Badge tone="info">Revisit</Badge> : null}
-                {booking.extrasApprovalRequest?.status === 'pending' ? (
-                  <Badge tone="warning">Extras pending</Badge>
+                {String(booking.extrasApprovalRequest?.status || '').toLowerCase() === 'pending' ? (
+                  <Badge tone="warning">
+                    {booking.extrasApprovalRequest?.isEdit ? 'New Quote Pending' : 'Extras Pending'}
+                  </Badge>
+                ) : null}
+                {String(booking.extrasApprovalRequest?.status || '').toLowerCase() === 'rejected' ? (
+                  <Badge tone="danger">Quote Rejected</Badge>
+                ) : null}
+                {String(booking.lifecycleStatus || '').toUpperCase() === 'VISIT_ONLY' ||
+                String(booking.status || '').toLowerCase() === 'visit only' ? (
+                  <Badge tone="info">
+                    Visit Only · ₹{booking.visitOnlyClosure?.visitCharge ?? booking.finalAmount ?? 99} (₹0 comm)
+                  </Badge>
                 ) : null}
               </div>
               <p className="text-sm text-slate-800 dark:text-slate-200">

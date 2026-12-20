@@ -29,6 +29,8 @@ import { PauseJobModal } from "../../components/booking/PauseJobModal";
 import { ResumeJobModal } from "../../components/booking/ResumeJobModal";
 import { CompleteJobPhotosModal } from "../../components/booking/CompleteJobPhotosModal";
 import { PaymentCollectionModal } from "../../components/booking/PaymentCollectionModal";
+import { StartJobPhotoModal } from "../../components/booking/StartJobPhotoModal";
+import { PartnerApi } from "../../services/apiClient";
 import {
   openMapsNavigation,
   verifyPartnerWithinBookingRadius,
@@ -80,8 +82,11 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
   const [servicesModalVisible, setServicesModalVisible] = useState(false);
   const [pauseModalVisible, setPauseModalVisible] = useState(false);
   const [resumeModalVisible, setResumeModalVisible] = useState(false);
+  const [startPhotoModalVisible, setStartPhotoModalVisible] = useState(false);
+  const [capturedStartPhotoUrl, setCapturedStartPhotoUrl] = useState<string | null>(null);
   const [photosModalVisible, setPhotosModalVisible] = useState(false);
   const [paymentModalVisible, setPaymentModalVisible] = useState(false);
+  const [closingVisitOnly, setClosingVisitOnly] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
 
   // Direct Firestore fallback for cold-start deep links before BookingContext list finishes
@@ -160,9 +165,15 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
   const payStatus = String(booking.payment?.status ?? booking.paymentStatus ?? "").toUpperCase();
   const isPaid = payStatus === "PAID" || payStatus === "CASH_COLLECTED";
 
-  const isCompleted = st === "completed" || lc === "COMPLETED";
+  const isCompleted =
+    st === "completed" || lc === "COMPLETED" || st === "visit only" || lc === "VISIT_ONLY";
   const isCancelled = st === "cancelled" || lc === "CANCELLED";
   const isPaused = st === "paused" || lc === "JOB_PAUSED";
+  const extrasApprovalStatus = String(
+    booking.extrasApprovalRequest?.status || "",
+  ).toLowerCase();
+  const isPendingExtrasApproval =
+    extrasApprovalStatus === "pending" || lc === "ADDITIONAL_APPROVAL";
   const isOffered =
     !isCompleted &&
     !isCancelled &&
@@ -301,6 +312,24 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
       distanceMeters: gpsCheck.distanceMeters,
     });
 
+    // Mandatory order: Start Job -> Live Photo Capture -> OTP Verification -> Job Started
+    setStartPhotoModalVisible(true);
+  };
+
+  const handleStartPhotoCaptured = async (photoUrl: string) => {
+    setCapturedStartPhotoUrl(photoUrl);
+    setStartPhotoModalVisible(false);
+
+    const gpsCheck = await verifyPartnerWithinBookingRadius({
+      targetLat: destLat != null ? Number(destLat) : null,
+      targetLng: destLng != null ? Number(destLng) : null,
+      partnerId: partnerDoc?.id,
+    });
+    if (!gpsCheck.ok) {
+      Alert.alert(t("jobDetail.gpsTooFarTitle"), t("jobDetail.gpsRequiredBody"));
+      return;
+    }
+
     setSendingOtp(true);
     const res = await sendStartOtp(booking.id, gpsCheck.coords);
     setSendingOtp(false);
@@ -313,6 +342,44 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
     }
 
     setOtpModalVisible(true);
+  };
+
+  const handleCloseVisitOnly = () => {
+    Alert.alert(
+      "Close as Visit Only",
+      "Customer will only be charged the visit fee (₹99 default, 0% company commission — 100% goes to you). How are you collecting it?",
+      [
+        {
+          text: "Collected Cash",
+          onPress: () => void submitVisitOnly("CASH"),
+        },
+        {
+          text: "Paid Online",
+          onPress: () => void submitVisitOnly("ONLINE"),
+        },
+        { text: "Cancel", style: "cancel" },
+      ],
+    );
+  };
+
+  const submitVisitOnly = async (paymentMethod: "CASH" | "ONLINE") => {
+    if (closingVisitOnly) return;
+    setClosingVisitOnly(true);
+    try {
+      const res = await PartnerApi.closeVisitOnly({
+        bookingId: booking.id,
+        paymentMethod,
+      });
+      await refreshWallet().catch(() => {});
+      Alert.alert(
+        "Closed as Visit Only",
+        `Visit charge ₹${res.visitCharge} recorded. Your earning: ₹${res.partnerEarning} (₹0 commission).`,
+      );
+    } catch (err: any) {
+      Alert.alert("Could Not Close", err?.message || "Failed to close booking as visit-only.");
+    } finally {
+      setClosingVisitOnly(false);
+    }
   };
 
   const handleVerifyStartOtp = async (code: string) => {
@@ -340,7 +407,12 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
       return;
     }
 
-    const res = await startJobWithOtp(booking.id, code, gpsCheck.coords);
+    const res = await startJobWithOtp(
+      booking.id,
+      code,
+      gpsCheck.coords,
+      capturedStartPhotoUrl || undefined,
+    );
     setVerifyingOtp(false);
     if (!res.ok) {
       setOtpError(res.error || "Invalid OTP. Please ask the customer and retry.");
@@ -525,11 +597,15 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
           <View
             style={[
               styles.changeBox,
-              String(booking.extrasApprovalRequest.status).toLowerCase() === "rejected" &&
-                styles.rejectBannerBox,
+              extrasApprovalStatus === "rejected" && styles.changeRejectBox,
             ]}
           >
-            <Text style={styles.changeTitle}>
+            <Text
+              style={[
+                styles.changeTitle,
+                extrasApprovalStatus === "rejected" && { color: COLORS.dangerDark },
+              ]}
+            >
               Service / Spare Parts Update:{" "}
               {String(booking.extrasApprovalRequest.status || "").toUpperCase()}
             </Text>
@@ -549,6 +625,34 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
                   .map((p) => `${p.title} ×${p.quantity || 1}`)
                   .join(", ")}
               </Text>
+            ) : null}
+            {extrasApprovalStatus === "rejected" ? (
+              <>
+                <Text style={[styles.changeSub, { color: COLORS.dangerDark }]}>
+                  Reason:{" "}
+                  {booking.extrasApprovalRequest.rejectionReason ||
+                    "Customer declined the proposed quote."}
+                </Text>
+                {!isCompleted && !isCancelled ? (
+                  <View style={styles.rejectActionRow}>
+                    <Button
+                      title="Send New Quote"
+                      variant="primary"
+                      size="sm"
+                      onPress={() => setServicesModalVisible(true)}
+                      style={{ flex: 1 }}
+                    />
+                    <Button
+                      title="Close as Visit Only"
+                      variant="outline"
+                      size="sm"
+                      loading={closingVisitOnly}
+                      onPress={handleCloseVisitOnly}
+                      style={{ flex: 1 }}
+                    />
+                  </View>
+                ) : null}
+              </>
             ) : null}
           </View>
         ) : null}
@@ -850,13 +954,24 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
               />
             </View>
           ) : isStarted ? (
-            <SlideToAction
-              title={t("jobDetail.slideCompleteJob")}
-              subtitle={t("jobDetail.slideCompleteSub")}
-              onComplete={() => setPhotosModalVisible(true)}
-              trackColor={COLORS.successDark}
-              iconName="checkmark"
-            />
+            isPendingExtrasApproval ? (
+              <View style={styles.infoBannerBox}>
+                <Text style={styles.infoBannerTitle}>
+                  Waiting for Customer Approval
+                </Text>
+                <Text style={styles.infoBannerSub}>
+                  Job completion is blocked until the customer approves or rejects your quote.
+                </Text>
+              </View>
+            ) : (
+              <SlideToAction
+                title={t("jobDetail.slideCompleteJob")}
+                subtitle={t("jobDetail.slideCompleteSub")}
+                onComplete={() => setPhotosModalVisible(true)}
+                trackColor={COLORS.successDark}
+                iconName="checkmark"
+              />
+            )
           ) : isAwaitingPayment ? (
             <Button
               title={t("jobDetail.collectPayment", { amount: customerPayable })}
@@ -870,6 +985,13 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
       ) : null}
 
       {/* Contextual Modals & Sheets */}
+      <StartJobPhotoModal
+        visible={startPhotoModalVisible}
+        bookingId={booking.id}
+        onClose={() => setStartPhotoModalVisible(false)}
+        onCaptured={(url) => void handleStartPhotoCaptured(url)}
+      />
+
       <OtpInputModal
         visible={otpModalVisible}
         onClose={() => setOtpModalVisible(false)}
@@ -1123,9 +1245,30 @@ const styles = StyleSheet.create({
     padding: SPACING.md,
     borderWidth: 1,
     borderColor: "#F5C29B",
+    overflow: "hidden",
   },
-  changeTitle: { ...TYPOGRAPHY.small, fontWeight: "800", color: COLORS.primaryDark },
-  changeSub: { ...TYPOGRAPHY.small, color: COLORS.text, marginTop: 3 },
+  changeRejectBox: {
+    backgroundColor: COLORS.dangerLight,
+    borderColor: "#FECACA",
+  },
+  rejectActionRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: SPACING.sm,
+  },
+  changeTitle: {
+    ...TYPOGRAPHY.small,
+    fontWeight: "800",
+    color: COLORS.primaryDark,
+    flexShrink: 1,
+  },
+  changeSub: {
+    ...TYPOGRAPHY.small,
+    color: COLORS.text,
+    marginTop: 3,
+    flexShrink: 1,
+  },
   sectionHeaderLabel: {
     ...TYPOGRAPHY.small,
     fontSize: 10,

@@ -37,9 +37,11 @@ export async function POST(req: NextRequest) {
       otp?: string;
       partnerLat?: number;
       partnerLng?: number;
+      startPhotoUrl?: string;
     };
     const bookingId = String(body.bookingId || "").trim();
     const otp = String(body.otp || "").replace(/\D/g, "").trim();
+    const bodyPhotoUrl = String(body.startPhotoUrl || "").trim();
 
     if (!bookingId || !otp) {
       return jsonWithCors(req, { error: "Missing bookingId or otp" }, { status: 400 });
@@ -63,6 +65,25 @@ export async function POST(req: NextRequest) {
       return jsonWithCors(
         req,
         { error: `Cannot start a ${curStatus} booking.` },
+        { status: 400 },
+      );
+    }
+
+    const existingStartPhotoUrl = String(
+      (b.startPhoto as { url?: string } | undefined)?.url || "",
+    ).trim();
+    const resolvedStartPhotoUrl = /^https?:\/\//i.test(bodyPhotoUrl)
+      ? bodyPhotoUrl
+      : /^https?:\/\//i.test(existingStartPhotoUrl)
+        ? existingStartPhotoUrl
+        : "";
+    if (!resolvedStartPhotoUrl) {
+      return jsonWithCors(
+        req,
+        {
+          error: "Capture a live job-start photo before verifying OTP and starting the job.",
+          code: "START_PHOTO_REQUIRED",
+        },
         { status: 400 },
       );
     }
@@ -170,6 +191,11 @@ export async function POST(req: NextRequest) {
         otpAttemptCount: FieldValue.delete(),
         status: "InProgress",
         lifecycleStatus: LIFECYCLE.JOB_STARTED,
+        startPhoto: {
+          url: resolvedStartPhotoUrl,
+          capturedAt: new Date().toISOString(),
+          source: "live_camera",
+        },
         jobStartedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       });

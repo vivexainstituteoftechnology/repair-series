@@ -74,6 +74,7 @@ export type MarketplaceItem = {
 
 export type HomeSectionDoc = {
   id: string;
+  pageKey?: "home" | "cleaning" | string;
   title?: string;
   subtitle?: string;
   layout?: HomeSectionLayout | string;
@@ -225,10 +226,13 @@ function isShown(
 export function filterHomeSectionsForPlatform(
   sections: HomeSectionDoc[],
   platform: HomeSectionPlatform = "website",
+  pageKey: "home" | "cleaning" = "home",
 ) {
   return (sections || [])
     .filter((s) => {
       if (!s || s.enabled === false || s.visible === false) return false;
+      const rowPage = String(s.pageKey || "home").trim().toLowerCase();
+      if (rowPage !== pageKey) return false;
       if (platform === "app") return isShown(s.showOnApp);
       if (platform === "mobileWeb") {
         return isShown(s.showOnMobileWeb, s.showOnWebsite);
@@ -244,6 +248,38 @@ export function filterHomeSectionsForPlatform(
       if (oa !== ob) return oa - ob;
       return String(a.title || "").localeCompare(String(b.title || ""));
     });
+}
+
+export function isCleaningService(
+  svc: Record<string, unknown>,
+  categories: Array<Record<string, unknown>> = [],
+  serviceTypes: Array<Record<string, unknown>> = [],
+  serviceCategories: Array<Record<string, unknown>> = [],
+): boolean {
+  if (!svc || svc.status === "inactive" || svc.active === false || svc.isActive === false) {
+    return false;
+  }
+  if (svc.isCleaning === true) return true;
+  const cat = categories.find((c) => c.id === svc.categoryId);
+  const st = serviceTypes.find((t) => t.id === svc.serviceTypeId);
+  const sc = serviceCategories.find((x) => x.id === svc.serviceCategoryId);
+  const haystack = [
+    svc.name,
+    svc.title,
+    svc.categoryName,
+    cat?.name,
+    cat?.title,
+    st?.name,
+    st?.title,
+    sc?.name,
+    sc?.title,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return /clean|deep\s*clean|chimney\s*clean|bathroom|kitchen|sofa|carpet|mattress|tank|sanitize/i.test(
+    haystack,
+  );
 }
 
 /** Only this service type's home. Never mix another type's layout. */

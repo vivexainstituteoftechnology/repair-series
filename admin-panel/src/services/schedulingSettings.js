@@ -1,7 +1,11 @@
 import { subscribeDoc, upsertDoc } from './firestore'
 
+export const MIN_TRAVEL_BUFFER_MINUTES = 30
+export const MIN_ADVANCE_BOOKING_MINUTES = 30
+
 export const DEFAULT_SCHEDULING_SETTINGS = Object.freeze({
-  travelBufferMinutes: 0,
+  travelBufferMinutes: MIN_TRAVEL_BUFFER_MINUTES,
+  minAdvanceBookingMinutes: MIN_ADVANCE_BOOKING_MINUTES,
   slotIntervalMinutes: 15,
   maximumDailyBookings: 8,
   workingHours: Object.freeze({ startHour: 8, endHour: 18 }),
@@ -22,10 +26,25 @@ export function normalizeSchedulingSettings(raw = {}) {
   const startHour = nonNegative(hours.startHour, DEFAULT_SCHEDULING_SETTINGS.workingHours.startHour)
   const endHour = positive(hours.endHour, DEFAULT_SCHEDULING_SETTINGS.workingHours.endHour)
   return {
-    travelBufferMinutes: Math.min(
-      240,
-      Math.round(
-        nonNegative(raw.travelBufferMinutes, DEFAULT_SCHEDULING_SETTINGS.travelBufferMinutes),
+    travelBufferMinutes: Math.max(
+      MIN_TRAVEL_BUFFER_MINUTES,
+      Math.min(
+        240,
+        Math.round(
+          nonNegative(raw.travelBufferMinutes, DEFAULT_SCHEDULING_SETTINGS.travelBufferMinutes),
+        ),
+      ),
+    ),
+    minAdvanceBookingMinutes: Math.max(
+      MIN_ADVANCE_BOOKING_MINUTES,
+      Math.min(
+        1440,
+        Math.round(
+          nonNegative(
+            raw.minAdvanceBookingMinutes,
+            DEFAULT_SCHEDULING_SETTINGS.minAdvanceBookingMinutes,
+          ),
+        ),
       ),
     ),
     slotIntervalMinutes: 15,
