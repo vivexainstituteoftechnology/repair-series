@@ -43,9 +43,14 @@ function PlayStoreIcon(props: React.SVGProps<SVGSVGElement>) {
 export function SiteFooter() {
   const pathname = usePathname() || "/";
   if (pathname.startsWith("/wall-panel")) return null;
+  const isHome = pathname === "/";
 
   return (
-    <footer className="mt-auto overflow-x-clip border-t border-slate-200/80 bg-[#f3f4f6] pt-8 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] text-black md:pt-12 md:pb-14">
+    <footer
+      className={`${
+        isHome ? "block" : "hidden md:block"
+      } mt-auto overflow-x-clip border-t border-slate-200/80 bg-[#f3f4f6] pt-8 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] text-black md:pt-12 md:pb-14`}
+    >
       <Container>
         {/* Top Logo Section */}
         <div className="mb-7 md:mb-10">
