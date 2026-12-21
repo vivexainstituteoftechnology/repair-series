@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Star, Wrench } from "lucide-react";
 import { AddToCartButton } from "@/components/services/add-to-cart-button";
+import { RemoteImage } from "@/components/remote-image";
 import type { ServiceDoc } from "@/lib/booking/types";
 import { getBookPath, getServicePath } from "@/lib/catalog/slug";
 import { serviceHasVariations, getServicePrice } from "@/lib/services/pricing";
@@ -95,12 +96,13 @@ export function UrbanServiceCard({
         <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-slate-100 cursor-pointer shadow-xs">
           <Link href={targetHref} onClick={handleCardClick} className="block size-full">
             {img ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <RemoteImage
                 src={img}
                 alt={name}
-                className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
-                loading="lazy"
+                fill
+                sizes="(max-width: 640px) 50vw, 240px"
+                componentName="UrbanServiceCard"
+                className="object-cover transition-transform duration-300 group-hover:scale-105"
               />
             ) : (
               <div className="flex size-full items-center justify-center text-slate-300 bg-slate-50">

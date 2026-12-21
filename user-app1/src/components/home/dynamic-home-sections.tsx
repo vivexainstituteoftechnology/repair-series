@@ -28,6 +28,7 @@ import {
   CAROUSEL_CARD_WIDTH,
 } from "@/components/services/service-carousel";
 import { DynamicBannerSlide } from "@/components/banners/dynamic-banner-slide";
+import { RemoteImage } from "@/components/remote-image";
 
 type CategoryDoc = {
   id: string;
@@ -225,7 +226,6 @@ function HomeBannerBlock({
   const router = useRouter();
   const scrollerRef = useRef<HTMLDivElement>(null);
   const rows = resolveSectionBannerSlides(section, banners, selectedServiceTypeId);
-  if (!rows.length) return null;
   const layout = normalizeClientLayout(section.layout);
   const rawHeight = Number(section.settings?.height);
   const defaultHeight =
@@ -250,7 +250,10 @@ function HomeBannerBlock({
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const activeIndexRef = useRef(0);
-  activeIndexRef.current = activeIndex;
+
+  useEffect(() => {
+    activeIndexRef.current = activeIndex;
+  }, [activeIndex]);
 
   const scrollToSlide = useCallback((targetIndex: number) => {
     const container = scrollerRef.current;
@@ -268,7 +271,7 @@ function HomeBannerBlock({
   // Passive scroll listener to keep activeIndex synced with user touch / swipe gestures
   useEffect(() => {
     const container = scrollerRef.current;
-    if (!container) return;
+    if (!container || list.length === 0) return;
 
     let rafId: number | undefined;
     const onScroll = () => {
@@ -305,6 +308,8 @@ function HomeBannerBlock({
     return () => window.clearInterval(id);
   }, [autoplay, duration, list.length, isPaused, scrollToSlide]);
 
+  if (!rows.length) return null;
+
   return (
     <div
       className={isFullWidth ? "group/banner relative w-full px-0 mx-0" : (variant === "mobile" ? "group/banner relative mt-5 px-4" : "group/banner relative w-full py-6")}
@@ -323,24 +328,29 @@ function HomeBannerBlock({
         {list.map((b, bIdx) => {
           const action = String(b.clickAction || "").trim();
           const href = action === "serviceType" ? "" : bannerSlideHref(b);
-          const img = b.websiteImage || b.mobileImage || b.image || b.imageUrl || "";
+          const img =
+            variant === "mobile"
+              ? b.mobileImage || b.websiteImage || b.image || b.imageUrl || ""
+              : b.websiteImage || b.mobileImage || b.image || b.imageUrl || "";
           const hasDynamicContent = Boolean(b.title || b.tagline || b.buttonText || b.overlay);
           const node = hasDynamicContent ? (
             <DynamicBannerSlide
               banner={b}
+              deviceMode={variant === "mobile" ? "mobile" : "desktop"}
               replayKey={`${b.id}-${activeIndex}`}
               priority={bIdx === 0}
               className={`w-full ${isFullWidth ? "rounded-none" : "rounded-2xl"} overflow-hidden`}
               style={isFitWidth ? { width: "100%", minHeight: "220px" } : { minHeight: height }}
             />
           ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <RemoteImage
               src={img}
               alt={b.title || ""}
+              priority={bIdx === 0}
+              sizes="100vw"
+              componentName="HomeBannerBlock"
               className={`w-full ${isFullWidth ? "rounded-none" : "rounded-2xl"} ${isFitWidth ? "h-auto object-contain" : "object-cover"} transition-transform duration-300`}
               style={isFitWidth ? { width: "100%", height: "auto", display: "block" } : { height }}
-              loading={bIdx === 0 ? "eager" : "lazy"}
             />
           );
           if (action === "serviceType" && b.serviceTypeId && onSelectServiceType) {

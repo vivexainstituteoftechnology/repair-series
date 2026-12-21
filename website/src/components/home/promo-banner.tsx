@@ -10,6 +10,7 @@ import {
   type NormalizedBanner,
 } from "@/lib/banners/store";
 import { DynamicBannerSlide } from "@/components/banners/dynamic-banner-slide";
+import { RemoteImage } from "@/components/remote-image";
 
 function MobileBannerCard({ banner }: { banner: NormalizedBanner }) {
   const hasDynamicContent = Boolean(banner.title || banner.tagline || banner.buttonText || banner.overlay);
@@ -21,12 +22,14 @@ function MobileBannerCard({ banner }: { banner: NormalizedBanner }) {
       {hasDynamicContent ? (
         <DynamicBannerSlide banner={banner} deviceMode="mobile" className="size-full" />
       ) : (
-        <Link href={banner.href} className="block size-full">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+        <Link href={banner.href} className="block size-full min-h-[240px]">
+          <RemoteImage
             src={banner.image}
             alt={banner.title || banner.tagline || "Repair Series service offer"}
-            className="h-full w-full object-cover"
+            fill
+            sizes="(max-width: 768px) 100vw, 380px"
+            componentName="PromoBannerMobile"
+            className="object-cover"
           />
         </Link>
       )}
@@ -44,12 +47,14 @@ function DesktopBannerCard({ banner }: { banner: NormalizedBanner }) {
       {hasDynamicContent ? (
         <DynamicBannerSlide banner={banner} deviceMode="desktop" className="size-full" />
       ) : (
-        <Link href={banner.href || "/services"} className="block size-full">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+        <Link href={banner.href || "/services"} className="block size-full min-h-[420px]">
+          <RemoteImage
             src={banner.image}
             alt={banner.title || banner.tagline || "Repair Series promotional service banner"}
-            className="absolute inset-0 h-full w-full object-cover"
+            fill
+            sizes="100vw"
+            componentName="PromoBannerDesktop"
+            className="object-cover"
           />
         </Link>
       )}

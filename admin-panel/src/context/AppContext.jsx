@@ -2258,9 +2258,16 @@ export function AppProvider({ children }) {
     }
     const section = normalizeBannerSection(banner.section)
     if (!section) throw new Error('Section is required.')
-    const mobileImage = String(banner.mobileImage || '').trim()
-    const websiteImage = String(banner.websiteImage || '').trim()
-    const image = String(banner.image || mobileImage || websiteImage).trim()
+    const normalizeUrl = (u) => {
+      const s = String(u || '').trim()
+      if (!s) return ''
+      if (/^http:\/\/res\.cloudinary\.com\//i.test(s)) return `https://${s.slice(7)}`
+      return s
+    }
+    const mobileImage = normalizeUrl(banner.mobileImage)
+    const websiteImage = normalizeUrl(banner.websiteImage)
+    const rawUrl = normalizeUrl(banner.url)
+    const image = normalizeUrl(banner.image) || rawUrl || mobileImage || websiteImage
     if (!mobileImage && !websiteImage && !image) {
       throw new Error('Upload at least a mobile or website image.')
     }
@@ -2291,6 +2298,7 @@ export function AppProvider({ children }) {
         mobileImage: mobileImage || image,
         websiteImage: websiteImage || image,
         image: image || mobileImage || websiteImage,
+        url: rawUrl || websiteImage || image || mobileImage,
         redirectLink,
         displayOrder: Number.isFinite(displayOrder) ? displayOrder : 0,
         enabled,

@@ -11,6 +11,7 @@ import { BookingDoc } from "../../types/booking";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { StatusBadge } from "./StatusBadge";
 import { Button } from "../common/Button";
+import { AppImage } from "../common/AppImage";
 import { useLanguage } from "../../context/LanguageContext";
 import { calculateDistanceKm, openMapsNavigation } from "../../services/locationService";
 import {
@@ -105,10 +106,14 @@ export const BookingCard: React.FC<BookingCardProps> = ({
       {/* Main Service Info */}
       <View style={styles.serviceRow}>
         {serviceMeta.imageUrl ? (
-          <Image
-            source={{ uri: serviceMeta.imageUrl }}
+          <AppImage
+            uri={serviceMeta.imageUrl}
+            targetWidth={200}
             style={styles.serviceImage}
-            resizeMode="cover"
+            fallbackIconName="build"
+            fallbackIconSize={20}
+            fallbackIconColor={COLORS.primary}
+            componentName="BookingCard"
           />
         ) : (
           <View style={styles.servicePlaceholder}>

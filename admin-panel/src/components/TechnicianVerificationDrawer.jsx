@@ -263,7 +263,13 @@ export function TechnicianVerificationDrawer({
   const dob = personal?.dob || technician?.dob || '—'
   const gender = personal?.gender || technician?.gender || '—'
   const profilePhotoUrl =
-    personal?.profilePhotoUrl || technician?.photoUrl || technician?.profilePhotoUrl || ''
+    personal?.profileImageUrl ||
+    personal?.profilePhotoUrl ||
+    technician?.photoUrl ||
+    technician?.profilePhotoUrl ||
+    technician?.profileImage ||
+    technician?.avatarUrl ||
+    ''
 
   // Address
   const houseFlat = address?.houseFlat || ''

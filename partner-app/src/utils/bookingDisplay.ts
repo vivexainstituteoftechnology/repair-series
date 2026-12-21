@@ -1,6 +1,7 @@
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "../services/firebase";
 import { BookingDoc } from "../types/booking";
+import { normalizeNativeImageUrl } from "./imageUrl";
 
 export interface ResolvedServicePresentation {
   displayTitle: string;
@@ -30,18 +31,23 @@ export function extractBookingImage(booking: BookingDoc): string | null {
     ? booking.selectedVariations[0]
     : undefined;
   const firstService = Array.isArray(booking.services) ? booking.services[0] : undefined;
-  const candidate = String(
-    booking.variationImage ||
-      booking.serviceVariationImage ||
-      firstSelected?.imageUrl ||
-      firstSelected?.image ||
-      firstService?.variationImage ||
-      booking.serviceImage ||
-      booking.imageUrl ||
-      firstService?.imageUrl ||
-      "",
-  ).trim();
-  return /^https?:\/\//i.test(candidate) ? candidate : null;
+  const candidates = [
+    booking.variationImage,
+    booking.serviceVariationImage,
+    firstSelected?.imageUrl,
+    firstSelected?.image,
+    firstService?.variationImage,
+    booking.serviceImage,
+    booking.imageUrl,
+    (booking as any).homeImage,
+    (booking as any).detailImage,
+    firstService?.imageUrl,
+  ];
+  for (const c of candidates) {
+    const normalized = normalizeNativeImageUrl(c);
+    if (normalized) return normalized;
+  }
+  return null;
 }
 
 export function resolveBookingServicePresentation(
@@ -60,19 +66,21 @@ export function resolveBookingServicePresentation(
       : baseServiceName;
 
   const directImage = extractBookingImage(booking);
-  // Variation image takes priority whenever the booking carries a variation
-  const imageUrl = variationName
-    ? String(
-        booking.variationImage ||
-          booking.serviceVariationImage ||
-          booking.selectedVariations?.[0]?.imageUrl ||
-          booking.selectedVariations?.[0]?.image ||
-          fetchedVariationImage ||
-          directImage ||
-          fetchedServiceImage ||
-          "",
-      ).trim() || null
-    : directImage || (fetchedServiceImage ? fetchedServiceImage.trim() : null) || null;
+  const variationCandidates = [
+    booking.variationImage,
+    booking.serviceVariationImage,
+    booking.selectedVariations?.[0]?.imageUrl,
+    booking.selectedVariations?.[0]?.image,
+    fetchedVariationImage,
+    directImage,
+    fetchedServiceImage,
+  ];
+  const resolvedVarImg = variationCandidates
+    .map((c) => normalizeNativeImageUrl(c))
+    .find(Boolean);
+  const resolvedSvcImg =
+    directImage || normalizeNativeImageUrl(fetchedServiceImage) || null;
+  const imageUrl = variationName ? resolvedVarImg || null : resolvedSvcImg;
 
   return {
     displayTitle,

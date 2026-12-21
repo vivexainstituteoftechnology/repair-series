@@ -15,6 +15,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { Button } from "../common/Button";
+import { AppImage } from "../common/AppImage";
 import { uploadPickedImageAsset } from "../../services/mediaUpload";
 
 interface StartJobPhotoModalProps {
@@ -99,7 +100,12 @@ export function StartJobPhotoModal({
 
           {photoUrl ? (
             <View style={styles.previewWrap}>
-              <Image source={{ uri: photoUrl }} style={styles.previewImg} />
+              <AppImage
+                uri={photoUrl}
+                targetWidth={600}
+                style={styles.previewImg}
+                componentName="StartJobPhotoModal"
+              />
               <TouchableOpacity
                 onPress={captureLivePhoto}
                 disabled={capturing}

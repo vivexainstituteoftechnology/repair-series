@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { RemoteImage } from "@/components/remote-image";
 import type {
   HomeBannerDoc,
   BannerAnimationType,
@@ -79,6 +80,19 @@ export function DynamicBannerSlide({
     stagger: 0.15,
   };
   const responsive = banner.responsive || {};
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
+
+  useEffect(() => {
+    if (deviceMode !== "auto" || typeof window === "undefined") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const sync = () => setIsMobileViewport(mq.matches);
+    sync();
+    mq.addEventListener?.("change", sync);
+    return () => mq.removeEventListener?.("change", sync);
+  }, [deviceMode]);
+
+  const effectiveDeviceMode =
+    deviceMode === "auto" ? (isMobileViewport ? "mobile" : "desktop") : deviceMode;
 
   // Resolve active device settings for explicit device modes (e.g. preview) or auto defaults
   const activeSettings = useMemo(() => {
@@ -117,11 +131,11 @@ export function DynamicBannerSlide({
 
   // Determine background image based on platform / device
   const bgImage = useMemo(() => {
-    if (deviceMode === "mobile") {
+    if (effectiveDeviceMode === "mobile") {
       return banner.mobileImage || banner.image || banner.imageUrl || banner.websiteImage || "";
     }
     return banner.websiteImage || banner.image || banner.imageUrl || banner.mobileImage || "";
-  }, [banner, deviceMode]);
+  }, [banner, effectiveDeviceMode]);
 
   // Calculate overlay background style
   const overlayStyle = useMemo<React.CSSProperties>(() => {
@@ -386,12 +400,14 @@ export function DynamicBannerSlide({
 
       {/* Background Banner Image */}
       {bgImage ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
+        <RemoteImage
           src={bgImage}
           alt={banner.title || "Promotional Banner"}
-          className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 hover:scale-105"
-          loading={priority ? "eager" : "lazy"}
+          fill
+          priority={priority}
+          sizes="100vw"
+          componentName="DynamicBannerSlide"
+          className="object-cover transition-transform duration-700 hover:scale-105"
         />
       ) : (
         <div className="absolute inset-0 bg-gradient-to-br from-[#1E293B] via-[#0F172A] to-[#0A0F1C]" />

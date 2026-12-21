@@ -28,6 +28,7 @@ import {
   CAROUSEL_CARD_WIDTH,
 } from "@/components/services/service-carousel";
 import { DynamicBannerSlide } from "@/components/banners/dynamic-banner-slide";
+import { RemoteImage } from "@/components/remote-image";
 
 type CategoryDoc = {
   id: string;
@@ -327,24 +328,29 @@ function HomeBannerBlock({
         {list.map((b, bIdx) => {
           const action = String(b.clickAction || "").trim();
           const href = action === "serviceType" ? "" : bannerSlideHref(b);
-          const img = b.websiteImage || b.mobileImage || b.image || b.imageUrl || "";
+          const img =
+            variant === "mobile"
+              ? b.mobileImage || b.websiteImage || b.image || b.imageUrl || ""
+              : b.websiteImage || b.mobileImage || b.image || b.imageUrl || "";
           const hasDynamicContent = Boolean(b.title || b.tagline || b.buttonText || b.overlay);
           const node = hasDynamicContent ? (
             <DynamicBannerSlide
               banner={b}
+              deviceMode={variant === "mobile" ? "mobile" : "desktop"}
               replayKey={`${b.id}-${activeIndex}`}
               priority={bIdx === 0}
               className={`w-full ${isFullWidth ? "rounded-none" : "rounded-2xl"} overflow-hidden`}
               style={isFitWidth ? { width: "100%", minHeight: "220px" } : { minHeight: height }}
             />
           ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <RemoteImage
               src={img}
               alt={b.title || ""}
+              priority={bIdx === 0}
+              sizes="100vw"
+              componentName="HomeBannerBlock"
               className={`w-full ${isFullWidth ? "rounded-none" : "rounded-2xl"} ${isFitWidth ? "h-auto object-contain" : "object-cover"} transition-transform duration-300`}
               style={isFitWidth ? { width: "100%", height: "auto", display: "block" } : { height }}
-              loading={bIdx === 0 ? "eager" : "lazy"}
             />
           );
           if (action === "serviceType" && b.serviceTypeId && onSelectServiceType) {

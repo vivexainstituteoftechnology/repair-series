@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Layers, ArrowUpRight } from "lucide-react";
+import { RemoteImage } from "@/components/remote-image";
 import type {
   WallPanelCategory,
   WallPanelProduct,
@@ -28,12 +29,13 @@ export function WallPanelCategoryCard({
       className={`group relative flex flex-col justify-end overflow-hidden rounded-2xl bg-slate-900 border border-slate-200/80 shadow-sm hover:shadow-xl transition-all duration-300 aspect-[4/5] sm:aspect-[3/4] select-none ${className}`}
     >
       {/* Background Image */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <RemoteImage
         src={category.image}
         alt={category.title || category.name}
-        className="absolute inset-0 size-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-        loading="lazy"
+        fill
+        sizes="(max-width: 640px) 50vw, 25vw"
+        componentName="WallPanelCategoryCard"
+        className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
       />
 
       {/* Gradient Overlay for bottom-left title contrast */}
@@ -81,7 +83,7 @@ export function WallPanelProductCard({
   const images =
     Array.isArray(product.images) && product.images.length > 0
       ? product.images
-      : ["/placeholder.jpg"];
+      : [""];
 
   const [activeImageIdx, setActiveImageIdx] = useState(0);
 
@@ -104,12 +106,13 @@ export function WallPanelProductCard({
     >
       {/* 1. Slideshow Image Area */}
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <RemoteImage
           src={images[activeImageIdx]}
           alt={product.title || product.name}
-          className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
-          loading="lazy"
+          fill
+          sizes="(max-width: 640px) 100vw, 33vw"
+          componentName="WallPanelProductCard"
+          className="object-cover transition-transform duration-500 group-hover:scale-105"
         />
 
         {/* Slideshow Arrows (if multiple images) */}

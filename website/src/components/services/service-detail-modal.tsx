@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useServiceModal } from "@/context/service-modal-context";
 import { useCart } from "@/context/cart-context";
+import { RemoteImage } from "@/components/remote-image";
 import { AddToCartButton } from "@/components/services/add-to-cart-button";
 import { ServiceReviewsSection } from "@/components/reviews/service-reviews-section";
 import { buildLineId } from "@/lib/cart/storage";
@@ -285,12 +286,15 @@ function ServiceDetailModalBody({ service, closeServiceModal }: ModalBodyProps) 
         {/* 1. SERVICE IMAGE */}
         <div className="relative aspect-[16/10] sm:aspect-[16/9] w-full overflow-hidden rounded-2xl bg-slate-100 shadow-[0_2px_12px_rgba(0,0,0,0.04)] border border-slate-100">
           {img ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <RemoteImage
               src={effectiveVariation?.imageUrl || effectiveVariation?.image || img}
               alt={name}
+              fill
+              priority
+              sizes="(max-width: 640px) 100vw, 600px"
+              componentName="ServiceDetailModal"
               draggable={false}
-              className="size-full object-cover"
+              className="object-cover"
             />
           ) : (
             <div className="flex size-full flex-col items-center justify-center text-slate-300 bg-slate-50">

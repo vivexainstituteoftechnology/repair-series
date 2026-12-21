@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { RemoteImage } from "@/components/remote-image";
 import { useEffect, useMemo, useState } from "react";
 import {
   ShieldCheck,
@@ -377,11 +378,13 @@ export function HeroMarketplace({
                     {/* Image / Icon container */}
                     <div className="relative z-0 size-14 sm:size-18 lg:size-20 rounded-xl sm:rounded-2xl overflow-hidden bg-slate-50 border border-slate-100/80 mb-2 sm:mb-2.5 p-0.5 sm:p-1 flex items-center justify-center transition-transform duration-200 group-hover:scale-105">
                       {item.img ? (
-                        <img
+                        <RemoteImage
                           src={item.img}
                           alt={item.name}
-                          className="size-full object-cover rounded-lg sm:rounded-xl"
-                          loading="lazy"
+                          fill
+                          sizes="80px"
+                          componentName="HeroMarketplaceTile"
+                          className="object-cover rounded-lg sm:rounded-xl"
                         />
                       ) : (
                         <Wrench className="size-6 text-slate-300" />

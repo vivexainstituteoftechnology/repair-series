@@ -26,11 +26,32 @@ export function isGifMedia(fileOrUrl) {
   return fileOrUrl.type === 'image/gif' || /\.gif$/i.test(fileOrUrl.name || '')
 }
 
+export function normalizeMediaUrl(raw) {
+  const s = typeof raw === 'string' ? raw.trim() : ''
+  if (!s) return ''
+  if (s.startsWith('data:') || s.startsWith('blob:') || s.startsWith('/')) return s
+  if (/^http:\/\//i.test(s)) {
+    const lower = s.toLowerCase()
+    if (
+      lower.includes('res.cloudinary.com') ||
+      lower.includes('firebasestorage.googleapis.com') ||
+      lower.includes('storage.googleapis.com') ||
+      lower.includes('lh3.googleusercontent.com') ||
+      lower.includes('images.unsplash.com')
+    ) {
+      return `https://${s.slice(7)}`
+    }
+  }
+  return s
+}
+
 export function getOptimizedImageUrl(url) {
-  if (!url?.includes('/upload/')) return url
+  const clean = normalizeMediaUrl(url)
+  if (!clean?.includes('/upload/')) return clean
   // Preserve animated GIF without f_auto conversion so animation frames are never flattened
-  if (isGifMedia(url)) return url
-  return url.replace('/upload/', '/upload/f_auto,q_auto/')
+  if (isGifMedia(clean)) return clean
+  if (/\/upload\/(?:[^/]*f_auto|,f_auto)/.test(clean)) return clean
+  return clean.replace('/upload/', '/upload/f_auto,q_auto/')
 }
 
 async function compressImageFile(file) {
@@ -58,7 +79,7 @@ async function compressImageFile(file) {
   return new File([blob], name, { type: 'image/webp' })
 }
 
-export async function uploadMedia(file) {
+export async function uploadMedia(file, uploadOptions = {}) {
   if (!file) return ''
   const { cloudName, uploadPreset } = cloudinaryConfig()
   if (!cloudName || !uploadPreset) {
@@ -82,6 +103,9 @@ export async function uploadMedia(file) {
   const form = new FormData()
   form.append('file', prepared)
   form.append('upload_preset', uploadPreset)
+  if (uploadOptions && typeof uploadOptions.folder === 'string' && uploadOptions.folder.trim()) {
+    form.append('folder', uploadOptions.folder.trim())
+  }
 
   const response = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
     method: 'POST',

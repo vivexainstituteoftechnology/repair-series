@@ -21,6 +21,7 @@ import { useLanguage } from "../../context/LanguageContext";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { Header } from "../../components/common/Header";
 import { Button } from "../../components/common/Button";
+import { AppImage } from "../../components/common/AppImage";
 import { SlideToAction } from "../../components/common/SlideToAction";
 import { StatusBadge } from "../../components/booking/StatusBadge";
 import { OtpInputModal } from "../../components/booking/OtpInputModal";
@@ -481,10 +482,14 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
 
           <View style={styles.serviceHeaderRow}>
             {servicePresentation.imageUrl ? (
-              <Image
-                source={{ uri: servicePresentation.imageUrl }}
+              <AppImage
+                uri={servicePresentation.imageUrl}
+                targetWidth={300}
                 style={styles.serviceThumb}
-                resizeMode="cover"
+                fallbackIconName="construct"
+                fallbackIconSize={28}
+                fallbackIconColor={COLORS.primary}
+                componentName="JobDetailScreen"
               />
             ) : (
               <View style={styles.serviceThumbPlaceholder}>
@@ -792,10 +797,12 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
               <View style={{ flexDirection: "row", gap: 8 }}>
                 {completionGallery.map((ph, idx) => (
-                  <Image
+                  <AppImage
                     key={`${ph.url}-${idx}`}
-                    source={{ uri: ph.url }}
+                    uri={ph.url}
+                    targetWidth={300}
                     style={styles.completionThumb}
+                    componentName="JobDetailCompletionGallery"
                   />
                 ))}
               </View>

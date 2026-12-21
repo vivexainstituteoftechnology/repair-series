@@ -16,6 +16,7 @@ import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { Button } from "../common/Button";
+import { AppImage } from "../common/AppImage";
 import { PartnerApi } from "../../services/apiClient";
 import { uploadPickedImageAsset } from "../../services/mediaUpload";
 
@@ -133,7 +134,12 @@ export const CompleteJobPhotosModal: React.FC<CompleteJobPhotosModalProps> = ({
           <ScrollView contentContainerStyle={styles.grid}>
             {photos.map((url, idx) => (
               <View key={`${url}-${idx}`} style={styles.photoCard}>
-                <Image source={{ uri: url }} style={styles.photoImg} />
+                <AppImage
+                  uri={url}
+                  targetWidth={400}
+                  style={styles.photoImg}
+                  componentName="CompleteJobPhotosModal"
+                />
                 {uploadingIndex === idx ? (
                   <View style={styles.photoOverlay}>
                     <ActivityIndicator color="#FFFFFF" />

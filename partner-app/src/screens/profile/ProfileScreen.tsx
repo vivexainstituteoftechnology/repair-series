@@ -17,6 +17,7 @@ import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { Header } from "../../components/common/Header";
 import { TopBarActions } from "../../components/common/TopBarActions";
 import { Badge } from "../../components/common/Badge";
+import { AppImage } from "../../components/common/AppImage";
 import { APP_INFO } from "../../config/env";
 import { navigateToRoute } from "../../navigation/navigationRef";
 
@@ -129,14 +130,24 @@ export const ProfileScreen = ({ navigation }: any) => {
         {/* Profile Card */}
         <View style={styles.profileCard}>
           <View style={styles.avatarCircle}>
-            {partnerDoc?.profileImage || partnerDoc?.avatar ? (
-              <Image
-                source={{ uri: partnerDoc.profileImage || partnerDoc.avatar }}
-                style={styles.avatarImg}
-              />
-            ) : (
-              <Ionicons name="person" size={32} color={COLORS.primary} />
-            )}
+            <AppImage
+              uri={
+                partnerDoc?.profileImage ||
+                partnerDoc?.avatar ||
+                (partnerDoc as any)?.profilePhotoUrl ||
+                (partnerDoc as any)?.photoUrl ||
+                (partnerDoc as any)?.photoURL ||
+                (partnerDoc as any)?.avatarUrl ||
+                (partnerDoc as any)?.kyc?.personal?.profileImageUrl ||
+                null
+              }
+              targetWidth={200}
+              style={styles.avatarImg}
+              fallbackIconName="person"
+              fallbackIconSize={32}
+              fallbackIconColor={COLORS.primary}
+              componentName="ProfileScreen"
+            />
           </View>
 
           <Text style={styles.partnerName}>{partnerDoc?.name || t("home.partner")}</Text>

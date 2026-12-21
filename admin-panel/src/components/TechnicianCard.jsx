@@ -263,7 +263,13 @@ export function TechnicianCard({
   const phoneDisplay = String(technician.phone ?? '').trim() || '—'
 
   const photoUrl = String(
-    technician.profilePhotoUrl || technician.photoURL || technician.avatarUrl || '',
+    technician.profilePhotoUrl ||
+      technician.photoURL ||
+      technician.photoUrl ||
+      technician.profileImage ||
+      technician.avatarUrl ||
+      technician.kyc?.personal?.profileImageUrl ||
+      '',
   ).trim()
 
   const lastActiveRaw =
