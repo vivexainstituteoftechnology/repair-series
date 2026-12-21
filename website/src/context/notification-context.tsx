@@ -133,7 +133,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    setPermissionState(getWebNotificationPermission());
+    queueMicrotask(() => setPermissionState(getWebNotificationPermission()));
     const app = getFirebaseApp();
     if (!app) return;
     const auth = getAuth(app);
@@ -195,7 +195,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     if (!user?.uid) return;
     const db = getDb();
     if (!db) return;
-    setLoading(true);
+    queueMicrotask(() => setLoading(true));
 
     const inboxQuery = query(
       collection(db, "customers", user.uid, "notifications"),
@@ -322,14 +322,16 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     [notifications],
   );
 
+  const uid = user?.uid || "";
+
   const markAsRead = useCallback(
     async (item: CustomerNotificationItem) => {
-      if (!user?.uid || item.read) return;
+      if (!uid || item.read) return;
       if (item.source === "broadcast") {
         setReadBroadcastIds((prev) => {
           const next = new Set(prev);
           next.add(item.id);
-          persistReadBroadcastIds(user.uid, next);
+          persistReadBroadcastIds(uid, next);
           return next;
         });
         return;
@@ -340,7 +342,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       try {
         const db = getDb();
         if (!db) return;
-        await updateDoc(doc(db, "customers", user.uid, "notifications", item.id), {
+        await updateDoc(doc(db, "customers", uid, "notifications", item.id), {
           read: true,
           readAt: serverTimestamp(),
         });
@@ -348,11 +350,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         // ignore optimistic failure
       }
     },
-    [user?.uid],
+    [uid],
   );
 
   const markAllAsRead = useCallback(async () => {
-    if (!user?.uid) return;
+    if (!uid) return;
     const unreadInbox = inboxItems.filter((i) => !i.read);
     const unreadBroadcasts = broadcastItems.map((b) => b.id);
 
@@ -360,7 +362,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       setReadBroadcastIds((prev) => {
         const next = new Set(prev);
         unreadBroadcasts.forEach((id) => next.add(id));
-        persistReadBroadcastIds(user.uid, next);
+        persistReadBroadcastIds(uid, next);
         return next;
       });
     }
@@ -372,7 +374,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         if (!db) return;
         const batch = writeBatch(db);
         unreadInbox.slice(0, 50).forEach((row) => {
-          batch.update(doc(db, "customers", user.uid, "notifications", row.id), {
+          batch.update(doc(db, "customers", uid, "notifications", row.id), {
             read: true,
             readAt: serverTimestamp(),
           });
@@ -382,7 +384,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         // ignore
       }
     }
-  }, [user?.uid, inboxItems, broadcastItems]);
+  }, [uid, inboxItems, broadcastItems]);
 
   const enableBrowserNotifications = useCallback(async () => {
     if (!user) return;

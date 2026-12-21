@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import type { QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { chatOptions, jsonCors } from "@/lib/cors";
 import { getChatAdminDb, hasChatAdminConfig } from "@/lib/firebase-admin";
 import { isSupportRole, requireChatCaller } from "@/lib/auth";
@@ -37,7 +38,10 @@ export async function GET(req: NextRequest) {
         .orderBy("lastMessageAt", "desc")
         .limit(80)
         .get();
-      rows = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ConversationDoc, "id">) }));
+      rows = snap.docs.map((d: QueryDocumentSnapshot) => ({
+        id: d.id,
+        ...(d.data() as Omit<ConversationDoc, "id">),
+      }));
     } else {
       const snap = await db
         .collection("conversations")
@@ -45,9 +49,15 @@ export async function GET(req: NextRequest) {
         .limit(60)
         .get();
       rows = snap.docs
-        .map((d) => ({ id: d.id, ...(d.data() as Omit<ConversationDoc, "id">) }))
-        .filter((c) => !(c.revokedPartnerIds || []).includes(caller.uid))
-        .sort((a, b) => Number(b.lastMessageAt || 0) - Number(a.lastMessageAt || 0));
+        .map((d: QueryDocumentSnapshot) => ({
+          id: d.id,
+          ...(d.data() as Omit<ConversationDoc, "id">),
+        }))
+        .filter((c: ConversationDoc) => !(c.revokedPartnerIds || []).includes(caller.uid))
+        .sort(
+          (a: ConversationDoc, b: ConversationDoc) =>
+            Number(b.lastMessageAt || 0) - Number(a.lastMessageAt || 0),
+        );
     }
 
     if (typeFilter) rows = rows.filter((r) => r.type === typeFilter);
@@ -96,9 +106,9 @@ export async function POST(req: NextRequest) {
       .get();
 
     const activeExisting = existingSnap.docs
-      .map((d) => d.data() as ConversationDoc)
+      .map((d: QueryDocumentSnapshot) => d.data() as ConversationDoc)
       .find(
-        (c) =>
+        (c: ConversationDoc) =>
           c.type === type &&
           c.category === cat.id &&
           ["open", "assigned", "waiting"].includes(c.status),

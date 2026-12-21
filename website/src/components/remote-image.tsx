@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import type { ImageProps } from "next/image";
 import {
   appendRetryQuery,
@@ -49,15 +49,17 @@ export function RemoteImage({
 }: RemoteImageProps) {
   const rawUrl = typeof src === "string" ? src : "";
   const normalized = useMemo(() => normalizeImageUrl(rawUrl), [rawUrl]);
+  const [prevNormalized, setPrevNormalized] = useState(normalized);
   const [retryCount, setRetryCount] = useState(0);
   const [loaded, setLoaded] = useState(false);
-  const [permanentlyFailed, setPermanentlyFailed] = useState(false);
+  const [permanentlyFailed, setPermanentlyFailed] = useState(!normalized);
 
-  useEffect(() => {
+  if (prevNormalized !== normalized) {
+    setPrevNormalized(normalized);
     setRetryCount(0);
     setLoaded(false);
     setPermanentlyFailed(!normalized);
-  }, [normalized]);
+  }
 
   const activeSrc = useMemo(() => {
     if (permanentlyFailed || !normalized) {

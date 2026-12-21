@@ -36,7 +36,7 @@ export function CleaningPageClient() {
     let active = true;
     const db = getDb();
     if (!db) {
-      setLoading(false);
+      queueMicrotask(() => setLoading(false));
       return;
     }
 

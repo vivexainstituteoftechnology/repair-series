@@ -1,4 +1,4 @@
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type Transaction } from "firebase-admin/firestore";
 import { getChatAdminDb } from "./firebase-admin";
 
 /**
@@ -15,7 +15,7 @@ export async function checkChatRateLimit(
   const windowId = Math.floor(Date.now() / windowMs);
   const ref = db.doc(`rateLimits/${bucket}_${uid}_${windowId}`);
 
-  await db.runTransaction(async (tx) => {
+  await db.runTransaction(async (tx: Transaction) => {
     const snap = await tx.get(ref);
     const current = snap.exists ? Number(snap.data()?.count || 0) : 0;
     if (current >= maxRequests) {

@@ -1,4 +1,4 @@
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type Transaction } from "firebase-admin/firestore";
 import { getChatAdminDb } from "./firebase-admin";
 import type { ConversationDoc, ParticipantInfo } from "./types";
 
@@ -35,7 +35,7 @@ export async function syncBookingConversation(
 
   let previousPartnerRevoked = false;
 
-  await db.runTransaction(async (tx) => {
+  await db.runTransaction(async (tx: Transaction) => {
     const snap = await tx.get(convRef);
     const prev = snap.exists ? (snap.data() as ConversationDoc) : null;
     const prevPartnerId = prev?.partnerId ? String(prev.partnerId).trim() : null;

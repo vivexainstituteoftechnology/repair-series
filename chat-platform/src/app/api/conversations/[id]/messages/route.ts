@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import type { QueryDocumentSnapshot, Transaction } from "firebase-admin/firestore";
 import { chatOptions, jsonCors } from "@/lib/cors";
 import { getChatAdminDb, hasChatAdminConfig } from "@/lib/firebase-admin";
 import { assertActiveConversationAccess, isSupportRole, requireChatCaller } from "@/lib/auth";
@@ -44,12 +45,12 @@ export async function GET(req: NextRequest, { params }: Params) {
 
     const msgSnap = await q.get();
     const messages = msgSnap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as Omit<MessageDoc, "id">) }))
+      .map((d: QueryDocumentSnapshot) => ({ id: d.id, ...(d.data() as Omit<MessageDoc, "id">) }))
       .reverse();
 
     const presSnap = await db.collection(`conversations/${id}/presence`).get().catch(() => null);
     const presence = presSnap
-      ? presSnap.docs.map((d) => ({ uid: d.id, ...d.data() }))
+      ? presSnap.docs.map((d: QueryDocumentSnapshot) => ({ uid: d.id, ...d.data() }))
       : [];
 
     return jsonCors(req, {
@@ -109,7 +110,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     let createdMessage!: MessageDoc;
     let updatedConv!: ConversationDoc;
 
-    await db.runTransaction(async (tx) => {
+    await db.runTransaction(async (tx: Transaction) => {
       const convSnap = await tx.get(convRef);
       if (!convSnap.exists) {
         throw Object.assign(new Error("Conversation not found."), { status: 404 });
