@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Image from "next/image";
 import { usePathname } from "next/navigation";
+import { BrandLogo } from "@/components/ui/brand-logo";
 import { reverseGeocode } from "@/lib/geocode";
 import { dispatchLocationChanged } from "@/lib/location/events";
 import {
@@ -33,131 +33,143 @@ export function SplashScreen() {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
+    let cancelled = false;
+    const timers: number[] = [];
+
+    const scheduleTimer = (fn: () => void, ms: number) => {
+      const id = window.setTimeout(() => {
+        if (!cancelled) fn();
+      }, ms);
+      timers.push(id);
+      return id;
+    };
+
     const finishImmediately = () => {
       clearBootAttr();
       setVisible(false);
       window.dispatchEvent(new Event("rs-splash-finished"));
     };
 
-    if (typeof navigator !== "undefined" && CRAWLER_RE.test(navigator.userAgent)) {
-      finishImmediately();
-      return;
-    }
+    const raf = window.requestAnimationFrame(() => {
+      if (cancelled) return;
 
-    if (
-      pathname.startsWith("/service-areas") ||
-      pathname.startsWith("/wall-panel") ||
-      pathname.startsWith("/dev")
-    ) {
-      finishImmediately();
-      return;
-    }
-
-    try {
-      if (sessionStorage.getItem("rs_splash_shown")) {
+      if (typeof navigator !== "undefined" && CRAWLER_RE.test(navigator.userAgent)) {
         finishImmediately();
         return;
       }
-    } catch {
-      /* ignore */
-    }
 
-    const reducedMotion =
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (
+        pathname.startsWith("/service-areas") ||
+        pathname.startsWith("/wall-panel") ||
+        pathname.startsWith("/dev")
+      ) {
+        finishImmediately();
+        return;
+      }
 
-    setVisible(true);
-    setStage("bg");
-
-    // Non-blocking background location cache warm-up (never delays splash exit)
-    const cached = loadStoredUserLocation();
-    if ((!cached || !isStoredLocationFresh(cached)) && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        async (pos) => {
-          const { latitude, longitude } = pos.coords;
-          let areaLabel = "Gurugram, Haryana";
-          try {
-            const parsed = (await Promise.race([
-              reverseGeocode(latitude, longitude),
-              new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 1400)),
-            ])) as Record<string, string> | null;
-            if (parsed && (parsed.area || parsed.city)) {
-              areaLabel = [parsed.area, parsed.city].filter(Boolean).join(", ");
-            }
-            saveStoredUserLocation({
-              lat: latitude,
-              lng: longitude,
-              label: areaLabel,
-              address: parsed?.fullAddress || areaLabel,
-              city: parsed?.city || "Gurugram",
-              state: parsed?.state || "Haryana",
-              pincode: parsed?.pincode || "122001",
-              street: parsed?.street || "",
-              area: parsed?.area || "",
-              cachedAt: Date.now(),
-            });
-          } catch {
-            saveStoredUserLocation({
-              lat: latitude,
-              lng: longitude,
-              label: "Gurugram, Haryana",
-              cachedAt: Date.now(),
-            });
-          }
-          dispatchLocationChanged();
-        },
-        () => {
-          if (!loadStoredUserLocation()) {
-            saveStoredUserLocation({
-              lat: 28.4595,
-              lng: 77.0266,
-              label: "Gurugram, Haryana",
-              city: "Gurugram",
-              state: "Haryana",
-              pincode: "122001",
-              cachedAt: Date.now(),
-            });
-            dispatchLocationChanged();
-          }
-        },
-        { enableHighAccuracy: false, timeout: 2200 },
-      );
-    }
-
-    const triggerExit = () => {
-      if (finishedRef.current) return;
-      finishedRef.current = true;
-      setStage("exit");
-      // Reveal app shell (skeleton / active route) underneath right before splash fades out
-      clearBootAttr();
       try {
-        sessionStorage.setItem("rs_splash_shown", "1");
+        if (sessionStorage.getItem("rs_splash_shown")) {
+          finishImmediately();
+          return;
+        }
       } catch {
         /* ignore */
       }
-      window.dispatchEvent(new Event("rs-splash-finished"));
-      setFadeOut(true);
-      window.setTimeout(() => {
-        setVisible(false);
-      }, reducedMotion ? 150 : 420);
-    };
 
-    if (reducedMotion) {
-      setStage("tagline");
-      const t = window.setTimeout(triggerExit, 600);
-      return () => clearTimeout(t);
-    }
+      const reducedMotion =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    const t1 = window.setTimeout(() => setStage("logo"), 120);
-    const t2 = window.setTimeout(() => setStage("brand"), 520);
-    const t3 = window.setTimeout(() => setStage("tagline"), 920);
-    const t4 = window.setTimeout(triggerExit, 2250);
+      setVisible(true);
+      setStage("bg");
+
+      const cached = loadStoredUserLocation();
+      if ((!cached || !isStoredLocationFresh(cached)) && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          async (pos) => {
+            const { latitude, longitude } = pos.coords;
+            let areaLabel = "Gurugram, Haryana";
+            try {
+              const parsed = (await Promise.race([
+                reverseGeocode(latitude, longitude),
+                new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 1400)),
+              ])) as Record<string, string> | null;
+              if (parsed && (parsed.area || parsed.city)) {
+                areaLabel = [parsed.area, parsed.city].filter(Boolean).join(", ");
+              }
+              saveStoredUserLocation({
+                lat: latitude,
+                lng: longitude,
+                label: areaLabel,
+                address: parsed?.fullAddress || areaLabel,
+                city: parsed?.city || "Gurugram",
+                state: parsed?.state || "Haryana",
+                pincode: parsed?.pincode || "122001",
+                street: parsed?.street || "",
+                area: parsed?.area || "",
+                cachedAt: Date.now(),
+              });
+            } catch {
+              saveStoredUserLocation({
+                lat: latitude,
+                lng: longitude,
+                label: "Gurugram, Haryana",
+                cachedAt: Date.now(),
+              });
+            }
+            dispatchLocationChanged();
+          },
+          () => {
+            if (!loadStoredUserLocation()) {
+              saveStoredUserLocation({
+                lat: 28.4595,
+                lng: 77.0266,
+                label: "Gurugram, Haryana",
+                city: "Gurugram",
+                state: "Haryana",
+                pincode: "122001",
+                cachedAt: Date.now(),
+              });
+              dispatchLocationChanged();
+            }
+          },
+          { enableHighAccuracy: false, timeout: 2200 },
+        );
+      }
+
+      const triggerExit = () => {
+        if (finishedRef.current || cancelled) return;
+        finishedRef.current = true;
+        setStage("exit");
+        clearBootAttr();
+        try {
+          sessionStorage.setItem("rs_splash_shown", "1");
+        } catch {
+          /* ignore */
+        }
+        window.dispatchEvent(new Event("rs-splash-finished"));
+        setFadeOut(true);
+        scheduleTimer(() => {
+          setVisible(false);
+        }, reducedMotion ? 150 : 420);
+      };
+
+      if (reducedMotion) {
+        setStage("tagline");
+        scheduleTimer(triggerExit, 600);
+        return;
+      }
+
+      scheduleTimer(() => setStage("logo"), 120);
+      scheduleTimer(() => setStage("brand"), 520);
+      scheduleTimer(() => setStage("tagline"), 920);
+      scheduleTimer(triggerExit, 2250);
+    });
 
     return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-      clearTimeout(t3);
-      clearTimeout(t4);
+      cancelled = true;
+      window.cancelAnimationFrame(raf);
+      timers.forEach((id) => window.clearTimeout(id));
     };
   }, [pathname]);
 
@@ -180,7 +192,6 @@ export function SplashScreen() {
           "linear-gradient(150deg, #C45508 0%, #9A4206 58%, #7C3304 100%)",
       }}
     >
-      {/* Ambient Accent & Light Glows */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <div
           className="absolute -top-28 -left-24 size-80 rounded-full blur-3xl opacity-35"
@@ -200,7 +211,6 @@ export function SplashScreen() {
       </div>
 
       <div className="relative z-10 flex max-w-xs flex-col items-center px-6 text-center">
-        {/* Stage 2: Logo Reveal */}
         <div
           className={`mb-5 flex size-24 items-center justify-center rounded-[26px] border border-white/30 bg-[#F8F6F4] p-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.28)] transition-all duration-500 ease-out ${
             showLogo
@@ -208,17 +218,14 @@ export function SplashScreen() {
               : "opacity-0 scale-90 translate-y-3"
           }`}
         >
-          <Image
-            src="/logo.png"
+          <BrandLogo
+            variant="splash"
             alt="Repair Series"
-            width={88}
-            height={88}
             priority
             className="size-full object-contain"
           />
         </div>
 
-        {/* Stage 3: Brand Name */}
         <div
           className={`transition-all duration-500 ease-out ${
             showBrand
@@ -226,12 +233,11 @@ export function SplashScreen() {
               : "opacity-0 translate-y-2.5"
           }`}
         >
-          <h1 className="text-3xl font-extrabold tracking-tight text-white">
+          <p className="text-3xl font-extrabold tracking-tight text-white">
             Repair <span className="text-[#FDE7DD]">Series</span>
-          </h1>
+          </p>
         </div>
 
-        {/* Stage 4: Short Brand Tagline */}
         <p
           className={`mt-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#FDE7DD]/90 transition-all duration-500 ease-out ${
             showTagline
@@ -242,7 +248,6 @@ export function SplashScreen() {
           Doorstep Care &amp; Certified Repairs
         </p>
 
-        {/* Stage 5: Subtle Loading Progress Bar */}
         <div
           className={`mt-9 h-1 w-36 overflow-hidden rounded-full bg-white/20 transition-opacity duration-300 ${
             showTagline ? "opacity-100" : "opacity-0"

@@ -1,0 +1,110 @@
+{
+  "wooden_door": {
+    "publicId": "repair-series/carpenter/wooden-door-repair",
+    "url": "https://res.cloudinary.com/m7whhnr4/image/upload/v1798202326/repair-series/carpenter/wooden-door-repair.jpg",
+    "width": 1024,
+    "height": 1024,
+    "bytes": 653959,
+    "format": "jpg",
+    "httpStatus": 200
+  },
+  "cupboard_drawer": {
+    "publicId": "repair-series/carpenter/cupboard-drawer-repair",
+    "url": "https://res.cloudinary.com/m7whhnr4/image/upload/v1798202327/repair-series/carpenter/cupboard-drawer-repair.jpg",
+    "width": 1024,
+    "height": 1024,
+    "bytes": 568508,
+    "format": "jpg",
+    "httpStatus": 200
+  },
+  "decor_mirror": {
+    "publicId": "repair-series/carpenter/decor-mirror-installation",
+    "url": "https://res.cloudinary.com/m7whhnr4/image/upload/v1798202328/repair-series/carpenter/decor-mirror-installation.jpg",
+    "width": 1024,
+    "height": 1024,
+    "bytes": 591549,
+    "format": "jpg",
+    "httpStatus": 200
+  },
+  "shelf_cabinet": {
+    "publicId": "repair-series/carpenter/shelf-cabinet-installation",
+    "url": "https://res.cloudinary.com/m7whhnr4/image/upload/v1798202329/repair-series/carpenter/shelf-cabinet-installation.jpg",
+    "width": 1024,
+    "height": 1024,
+    "bytes": 551076,
+    "format": "jpg",
+    "httpStatus": 200
+  },
+  "lock_hinge": {
+    "publicId": "repair-series/carpenter/door-lock-hinge-installation",
+    "url": "https://res.cloudinary.com/m7whhnr4/image/upload/v1798202330/repair-series/carpenter/door-lock-hinge-installation.jpg",
+    "width": 1024,
+    "height": 1024,
+    "bytes": 606151,
+    "format": "jpg",
+    "httpStatus": 200
+  },
+  "curtain_window": {
+    "publicId": "repair-series/carpenter/curtain-rod-window-installation",
+    "url": "https://res.cloudinary.com/m7whhnr4/image/upload/v1798202331/repair-series/carpenter/curtain-rod-window-installation.jpg",
+    "width": 1024,
+    "height": 1024,
+    "bytes": 562464,
+    "format": "jpg",
+    "httpStatus": 200
+  },
+  "furniture_repair": {
+    "publicId": "repair-series/carpenter/furniture-bed-repair",
+    "url": "https://res.cloudinary.com/m7whhnr4/image/upload/v1798202333/repair-series/carpenter/furniture-bed-repair.jpg",
+    "width": 1024,
+    "height": 1024,
+    "bytes": 603131,
+    "format": "jpg",
+    "httpStatus": 200
+  },
+  "furniture_assembly": {
+    "publicId": "repair-series/carpenter/furniture-wardrobe-assembly",
+    "url": "https://res.cloudinary.com/m7whhnr4/image/upload/v1798202334/repair-series/carpenter/furniture-wardrobe-assembly.jpg",
+    "width": 1024,
+    "height": 1024,
+    "bytes": 636298,
+    "format": "jpg",
+    "httpStatus": 200
+  },
+  "kitchen_fittings": {
+    "publicId": "repair-series/carpenter/kitchen-fittings-installation",
+    "url": "https://res.cloudinary.com/m7whhnr4/image/upload/v1798202335/repair-series/carpenter/kitchen-fittings-installation.jpg",
+    "width": 1024,
+    "height": 1024,
+    "bytes": 686764,
+    "format": "jpg",
+    "httpStatus": 200
+  },
+  "bath_fittings": {
+    "publicId": "repair-series/carpenter/bath-fittings-mirror-installation",
+    "url": "https://res.cloudinary.com/m7whhnr4/image/upload/v1798202336/repair-series/carpenter/bath-fittings-mirror-installation.jpg",
+    "width": 1024,
+    "height": 1024,
+    "bytes": 593888,
+    "format": "jpg",
+    "httpStatus": 200
+  },
+  "balcony_fittings": {
+    "publicId": "repair-series/carpenter/balcony-cloth-drying-hanger",
+    "url": "https://res.cloudinary.com/m7whhnr4/image/upload/v1798202338/repair-series/carpenter/balcony-cloth-drying-hanger.jpg",
+    "width": 1024,
+    "height": 1024,
+    "bytes": 639175,
+    "format": "jpg",
+    "httpStatus": 200
+  },
+  "consultation": {
+    "publicId": "repair-series/carpenter/carpenter-inspection-consultation",
+    "url": "https://res.cloudinary.com/m7whhnr4/image/upload/v1798202339/repair-series/carpenter/carpenter-inspection-consultation.jpg",
+    "width": 1024,
+    "height": 1024,
+    "bytes": 613205,
+    "format": "jpg",
+    "httpStatus": 200
+  }
+}

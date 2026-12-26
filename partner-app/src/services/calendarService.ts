@@ -10,7 +10,7 @@ export interface ScheduleSlotDef {
   isPeak: boolean;
 }
 
-/** Canonical 1-hour slots (indices 1..10) aligned with website & user-app checkout. */
+/** Canonical 1-hour slots (indices 1..12: 8 AM – 8 PM IST) aligned with website & user-app checkout. */
 export const PARTNER_DAY_SLOTS: ScheduleSlotDef[] = [
   { slotIndex: 1, label: "08:00 AM - 09:00 AM", shortLabel: "8-9 AM", startHour: 8, isPeak: false },
   { slotIndex: 2, label: "09:00 AM - 10:00 AM", shortLabel: "9-10 AM", startHour: 9, isPeak: true },
@@ -22,6 +22,8 @@ export const PARTNER_DAY_SLOTS: ScheduleSlotDef[] = [
   { slotIndex: 8, label: "03:00 PM - 04:00 PM", shortLabel: "3-4 PM", startHour: 15, isPeak: true },
   { slotIndex: 9, label: "04:00 PM - 05:00 PM", shortLabel: "4-5 PM", startHour: 16, isPeak: true },
   { slotIndex: 10, label: "05:00 PM - 06:00 PM", shortLabel: "5-6 PM", startHour: 17, isPeak: false },
+  { slotIndex: 11, label: "06:00 PM - 07:00 PM", shortLabel: "6-7 PM", startHour: 18, isPeak: true },
+  { slotIndex: 12, label: "07:00 PM - 08:00 PM", shortLabel: "7-8 PM", startHour: 19, isPeak: false },
 ];
 
 export interface BookedWindowRecord {

@@ -1,0 +1,4156 @@
+{
+  "generatedAt": "2026-12-25T12:37:58.760Z",
+  "categoryId": "xOqPsy43aHE7MdVAhwPv",
+  "categoryName": "Carpenter & Handyman Repair & Service",
+  "serviceType": {
+    "id": "YAgJ3B8Gr5oABmwK6jhY",
+    "name": "Carpenter",
+    "status": "Active",
+    "imageKey": "consultation"
+  },
+  "serviceCategories": [
+    {
+      "id": "rutv27eiF3Y5T1sH7xQh",
+      "name": "Wooden Door",
+      "slug": "wooden-door",
+      "description": "Repair, alignment, installation and hardware fitting for main doors, bedroom doors and sliding wooden doors.",
+      "displayOrder": 1,
+      "imageKey": "wooden_door",
+      "imageAlt": "Carpenter repairing a wooden door hinge"
+    },
+    {
+      "id": "Mt9xCJWBtrNAt3jN0y3B",
+      "name": "Cupboard & Drawer",
+      "slug": "cupboard-drawer",
+      "description": "Wardrobe hinge fixes, sliding track repair, drawer channels, handles, rods and magnetic catches.",
+      "displayOrder": 2,
+      "imageKey": "cupboard_drawer",
+      "imageAlt": "Carpenter repairing concealed wardrobe cupboard hinges"
+    },
+    {
+      "id": "0tCueKZiUZ3hTrWMHvRM",
+      "name": "Décor & Mirror",
+      "slug": "decor-mirror",
+      "description": "Precision wall mounting for photo frames, paintings, clocks, decorative items and mirrors.",
+      "displayOrder": 3,
+      "imageKey": "decor_mirror",
+      "imageAlt": "Carpenter leveling a framed wall artwork beside a mirror"
+    },
+    {
+      "id": "TDSoj3cTPrtVVN27H1gH",
+      "name": "Shelf & Cabinet",
+      "slug": "shelf-cabinet",
+      "description": "Drilling, assembly and secure wall mounting for floating wooden, glass and corner shelves and cabinets.",
+      "displayOrder": 4,
+      "imageKey": "shelf_cabinet",
+      "imageAlt": "Carpenter leveling a floating wooden wall shelf"
+    },
+    {
+      "id": "pEjRlqXjCsjSiEK6VbvY",
+      "name": "Lock & Hinge",
+      "slug": "lock-hinge",
+      "description": "Lock repair, mortise and cylindrical lock installation, hinges, latches, tower bolts and channels.",
+      "displayOrder": 5,
+      "imageKey": "lock_hinge",
+      "imageAlt": "Carpenter installing a brushed steel mortise door lock"
+    },
+    {
+      "id": "GEcohfW1yLx44GYwxbmz",
+      "name": "Curtain & Window",
+      "slug": "curtain-window",
+      "description": "Curtain rod brackets, window blinds, mosquito mesh, window alignment, latches and AC frame fitting.",
+      "displayOrder": 6,
+      "imageKey": "curtain_window",
+      "imageAlt": "Carpenter installing a double curtain rod bracket"
+    },
+    {
+      "id": "2tzmhyTzFdFwAkw6mJAW",
+      "name": "Furniture Repair",
+      "slug": "furniture-repair",
+      "description": "On-site carpentry fixes for squeaky or loose wooden beds, chairs, tables, sofas and buffers.",
+      "displayOrder": 7,
+      "imageKey": "furniture_repair",
+      "imageAlt": "Carpenter repairing a solid wood bed frame joint"
+    },
+    {
+      "id": "cEI7ajVKejMu187s3QIj",
+      "name": "Furniture Assembly",
+      "slug": "furniture-assembly",
+      "description": "Flat-pack assembly and leveling for beds, wardrobes, study tables, shoe cabinets, chairs and mandirs.",
+      "displayOrder": 8,
+      "imageKey": "furniture_assembly",
+      "imageAlt": "Carpenter assembling a modular flat-pack wooden wardrobe"
+    },
+    {
+      "id": "CrEu5bakvYMyR6gST2nq",
+      "name": "Kitchen Fittings",
+      "slug": "kitchen-fittings",
+      "description": "Modular kitchen hinges, telescopic channels, hydraulic lifts, utensil racks and kitchen shelf mounting.",
+      "displayOrder": 9,
+      "imageKey": "kitchen_fittings",
+      "imageAlt": "Carpenter installing a stainless steel modular kitchen basket"
+    },
+    {
+      "id": "vUsioNEA7WsX9SYXKr7U",
+      "name": "Bath Fittings & Mirrors",
+      "slug": "bath-fittings-mirrors",
+      "description": "Secure drilling and installation for bathroom mirrors, mirror cabinets, towel racks and soap holders.",
+      "displayOrder": 10,
+      "imageKey": "bath_fittings",
+      "imageAlt": "Technician leveling a framed bathroom mirror on tile wall"
+    },
+    {
+      "id": "SFTh1io5vLyMUHBGeHc9",
+      "name": "Balcony Fittings",
+      "slug": "balcony-fittings",
+      "description": "Wall and ceiling cloth drying hangers, pulley racks, drying ropes and heavy-duty ceiling fasteners.",
+      "displayOrder": 11,
+      "imageKey": "balcony_fittings",
+      "imageAlt": "Technician installing a ceiling-mounted cloth drying hanger"
+    },
+    {
+      "id": "yejlajiCmb4AYxsJhBRk",
+      "name": "Other Carpentry Services",
+      "slug": "other-carpentry-services",
+      "description": "At-home carpenter inspection, measurements, custom woodwork consultation and minor handyman repairs.",
+      "displayOrder": 12,
+      "imageKey": "consultation",
+      "imageAlt": "Carpenter taking measurements for custom home woodwork"
+    }
+  ],
+  "duplicateDeactivations": [
+    {
+      "id": "Hy9XEPDgqNNFfY3fBfCY",
+      "consolidatedInto": "3WoIziOIhde33n7l3NVs",
+      "reason": "Duplicate of New Wooden Door Installation (3WoIziOIhde33n7l3NVs); had corrupted 59-min duration."
+    },
+    {
+      "id": "PiEm0L63yeye2h9imTHm",
+      "consolidatedInto": "HNJWfYfD8tBoAGqbAJKu",
+      "reason": "Duplicate of Door Hinge Repair & Replacement (HNJWfYfD8tBoAGqbAJKu)."
+    },
+    {
+      "id": "dgNJFH9LsPJZX5SYBlUr",
+      "consolidatedInto": "HNJWfYfD8tBoAGqbAJKu",
+      "reason": "Overlapping Hinge Repair service; consolidated into Hinge Repair & Replacement under Lock & Hinge / Wooden Door."
+    },
+    {
+      "id": "Yb768rs5oBBL1d4bWexS",
+      "consolidatedInto": "WGa1cqbtN5DBxljrKKJS",
+      "reason": "Duplicate of Door Lock Replacement & Installation (WGa1cqbtN5DBxljrKKJS)."
+    },
+    {
+      "id": "TINGSyR8SsG02530QFBH",
+      "consolidatedInto": "3Cub3BsiFdTN3bQ6635Z",
+      "reason": "Already-Inactive duplicate of Door Closer Repair & Replacement."
+    },
+    {
+      "id": "CbBUPdhzhidyg2FQ3o0g",
+      "consolidatedInto": "qhqCgvweQErq4n8RrHah",
+      "reason": "Redundant Wardrobe Channel service; consolidated as variations in Channel Repair & Replacement."
+    },
+    {
+      "id": "kWT82RAX5o4mFEiVNFR1",
+      "consolidatedInto": "qhqCgvweQErq4n8RrHah",
+      "reason": "Redundant Drawer Channel service; consolidated as variations in Channel Repair & Replacement."
+    },
+    {
+      "id": "2BAxbdLgAVInXbKDKy1r",
+      "consolidatedInto": "GqjPmwOcVQEm60fj0nCW",
+      "reason": "Duplicate consultation service (₹249, 49m); consolidated into Carpenter Inspection & Consultation (GqjPmwOcVQEm60fj0nCW)."
+    },
+    {
+      "id": "9KnnsGO531EG7puAIHO2",
+      "consolidatedInto": "WqnMcPQoFYzAMosdBfAg",
+      "reason": "Door Alignment consolidated as a variation inside Wooden Door Repair (WqnMcPQoFYzAMosdBfAg)."
+    },
+    {
+      "id": "Ms99nvTi6vP3gSvfLOZQ",
+      "consolidatedInto": "WqnMcPQoFYzAMosdBfAg",
+      "reason": "Sliding Door Repair consolidated as a variation inside Wooden Door Repair (WqnMcPQoFYzAMosdBfAg)."
+    },
+    {
+      "id": "i3zCujUgwyJ1STVy2owK",
+      "consolidatedInto": "WqnMcPQoFYzAMosdBfAg",
+      "reason": "Sliding Door Alignment consolidated into Wooden Door Repair (WqnMcPQoFYzAMosdBfAg)."
+    },
+    {
+      "id": "w7H1w0QJ1W6iCSFtSBO0",
+      "consolidatedInto": "3WoIziOIhde33n7l3NVs",
+      "reason": "Sliding Door Installation consolidated as a variation inside New Wooden Door Installation (3WoIziOIhde33n7l3NVs)."
+    },
+    {
+      "id": "CtpqeLNAI2fi9r1QmoPT",
+      "consolidatedInto": "WGa1cqbtN5DBxljrKKJS",
+      "reason": "Tower Bolt Replacement consolidated as a variation in Door Lock Replacement & Installation."
+    },
+    {
+      "id": "EIfXpFr1aKb4flzjawko",
+      "consolidatedInto": "WGa1cqbtN5DBxljrKKJS",
+      "reason": "Latch Bolt Replacement consolidated as a variation in Door Lock Replacement & Installation."
+    },
+    {
+      "id": "bATrdz7Ib1ZrG3cw312W",
+      "consolidatedInto": "WGa1cqbtN5DBxljrKKJS",
+      "reason": "Chain Latch Installation consolidated as a variation in Door Lock Replacement & Installation."
+    },
+    {
+      "id": "sMAT8F3fiNXQfPeAteAw",
+      "consolidatedInto": "WGa1cqbtN5DBxljrKKJS",
+      "reason": "Handle Lock Repair/Replacement consolidated as a variation in Door Lock Replacement & Installation."
+    },
+    {
+      "id": "PewFxvOCvssuHrQnlQCq",
+      "consolidatedInto": "WGa1cqbtN5DBxljrKKJS",
+      "reason": "Sliding Door Lock Replacement consolidated as a variation in Door Lock Replacement & Installation."
+    },
+    {
+      "id": "HZBpENwrWnR0O9ziaQ6w",
+      "consolidatedInto": "W3RVkbnABMx1dLAohiQl",
+      "reason": "Door Stopper Replacement consolidated as a variation in Door Accessories & Mesh Installation."
+    },
+    {
+      "id": "3Cub3BsiFdTN3bQ6635Z",
+      "consolidatedInto": "W3RVkbnABMx1dLAohiQl",
+      "reason": "Door Closer Repair/Replacement consolidated as overhead/concealed closer variations in Door Accessories & Mesh Installation."
+    },
+    {
+      "id": "HGf5LSTy4UrgmlmyUsvo",
+      "consolidatedInto": "8zUaHGEDzLyuAp3K7qRp",
+      "reason": "Wardrobe Handle Rod consolidated into Cupboard Repair & Installation variations."
+    },
+    {
+      "id": "ZcmTq8DUqp4q7MMP535g",
+      "consolidatedInto": "8zUaHGEDzLyuAp3K7qRp",
+      "reason": "Wardrobe Handle Replacement consolidated into Cupboard Repair & Installation variations."
+    },
+    {
+      "id": "I75zD0DCNJciQ84bmLvj",
+      "consolidatedInto": "oz76OIbLl3OuOohLHwXN",
+      "reason": "Magnetic Catch Replacement consolidated into Cupboard & Drawer Locks variations."
+    }
+  ],
+  "services": [
+    {
+      "id": "GXV7ZyMsnPAhPwR70WZE",
+      "createIfMissing": false,
+      "existingName": "Combo for wooden door",
+      "existingPrice": 999,
+      "existingDuration": 150,
+      "name": "Wooden Door Maintenance Combo",
+      "slug": "wooden-door-maintenance-combo",
+      "serviceCategoryId": "rutv27eiF3Y5T1sH7xQh",
+      "isPackage": true,
+      "displayOrder": 1,
+      "duration": 120,
+      "revisitDays": 30,
+      "proposedPrice": 899,
+      "ucMumbaiBenchmark": 999,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "wooden_door",
+      "imageAlt": "Wooden Door Maintenance Combo service by Repair Series",
+      "shortDescription": "Bundle new door installation, alignment fixes, hinge repairs, lock fitting and door accessories in one scheduled visit for smoother operation and",
+      "description": "Bundle new door installation, alignment fixes, hinge repairs, lock fitting and door accessories in one scheduled visit for smoother operation and better value. Final quote depends on selected tasks; hardware and spare parts are billed separately.",
+      "keyPoints": [
+        "Combines door repair, alignment, lock & accessory tasks",
+        "Up to 10% package savings on orders above ₹300",
+        "Single carpenter visit with complete cleanup",
+        "30-day warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Wooden Door Maintenance Combo at Home | Repair Series",
+      "seoDescription": "Bundle new door installation, alignment fixes, hinge repairs, lock fitting and door accessories in one scheduled visit for smoother operation and better va",
+      "searchKeywords": [
+        "wooden door combo",
+        "door maintenance package",
+        "door repair bundle"
+      ],
+      "variations": []
+    },
+    {
+      "id": "WqnMcPQoFYzAMosdBfAg",
+      "createIfMissing": false,
+      "existingName": "Door repair",
+      "existingPrice": 99,
+      "existingDuration": 45,
+      "name": "Wooden Door Repair",
+      "slug": "wooden-door-repair",
+      "serviceCategoryId": "rutv27eiF3Y5T1sH7xQh",
+      "isPackage": false,
+      "displayOrder": 2,
+      "duration": 45,
+      "revisitDays": 30,
+      "proposedPrice": 89,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "wooden_door",
+      "imageAlt": "Wooden Door Repair service by Repair Series",
+      "shortDescription": "Resolve jammed, swollen, noisy or misaligned wooden doors at home. Our carpenter inspects the door frame, hinges, latches and clearance before re",
+      "description": "Resolve jammed, swollen, noisy or misaligned wooden doors at home. Our carpenter inspects the door frame, hinges, latches and clearance before repairing the issue so your door opens and shuts cleanly. Replacement hardware is extra if needed.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Wooden Door Repair at Home | Repair Series",
+      "seoDescription": "Resolve jammed, swollen, noisy or misaligned wooden doors at home. Our carpenter inspects the door frame, hinges, latches and clearance before repairing th",
+      "searchKeywords": [
+        "wooden door repair",
+        "door alignment",
+        "door jamming repair",
+        "swollen door repair",
+        "sliding door repair"
+      ],
+      "variations": [
+        {
+          "id": "wd-rep-alignment",
+          "title": "Door Alignment",
+          "tagline": "Fix sagging or rubbing doors",
+          "description": "Adjusts hinges and screws so the door sits straight and closes smoothly without scraping the frame.",
+          "ucMumbaiBenchmark": 199,
+          "proposedPrice": 179,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "wd-rep-swelling",
+          "title": "Door Jamming / Swelling Repair",
+          "tagline": "Planing & clearance adjustment",
+          "description": "Shaves or planes swollen wooden edges causing sticking during monsoon or humidity changes.",
+          "ucMumbaiBenchmark": 299,
+          "proposedPrice": 249,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "wd-rep-latch",
+          "title": "Tower Bolt / Latch Repair",
+          "tagline": "Fix loose or misaligned latches",
+          "description": "Tightens, realigns or repairs stuck tower bolts and door latches for reliable locking.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 89,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "wd-rep-stopper",
+          "title": "Door Bottom Stopper Repair",
+          "tagline": "Stopper re-fixing & alignment",
+          "description": "Re-aligns or tightens loose bottom door stoppers and floor strikes.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 89,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "wd-rep-handle",
+          "title": "Door Handle & Lock Repair",
+          "tagline": "Fix stiff or jammed handle locks",
+          "description": "Diagnoses and repairs stuck lever handles, loose spindles and basic lock mechanisms.",
+          "ucMumbaiBenchmark": 199,
+          "proposedPrice": 179,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "wd-rep-hinge",
+          "title": "Door Hinge Repair (per hinge)",
+          "tagline": "Tighten or fix creaky hinges",
+          "description": "Re-secures loose hinge screws, fills stripped holes and lubricates creaking hinges.",
+          "ucMumbaiBenchmark": 199,
+          "proposedPrice": 169,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "wd-rep-sliding",
+          "title": "Sliding Wooden Door Repair",
+          "tagline": "Track cleaning & roller tuning",
+          "description": "Aligns sliding door rollers, cleans tracks and corrects derailed or heavy sliding shutters.",
+          "ucMumbaiBenchmark": 299,
+          "proposedPrice": 279,
+          "existingPrice": null,
+          "duration": 60,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "3WoIziOIhde33n7l3NVs",
+      "createIfMissing": false,
+      "existingName": "New door installation",
+      "existingPrice": 999,
+      "existingDuration": 120,
+      "name": "New Wooden Door Installation",
+      "slug": "new-wooden-door-installation",
+      "serviceCategoryId": "rutv27eiF3Y5T1sH7xQh",
+      "isPackage": false,
+      "displayOrder": 3,
+      "duration": 120,
+      "revisitDays": 30,
+      "proposedPrice": 899,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "wooden_door",
+      "imageAlt": "New Wooden Door Installation service by Repair Series",
+      "shortDescription": "End-to-end fitting for a new flush, solid wood or sliding wooden door into an existing frame. Covers sizing checks, hinge mounting, alignment and",
+      "description": "End-to-end fitting for a new flush, solid wood or sliding wooden door into an existing frame. Covers sizing checks, hinge mounting, alignment and lock cut-out readiness. Door shutter, frame and hardware must be supplied by the customer or billed separately.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "New Wooden Door Installation at Home | Repair Series",
+      "seoDescription": "End-to-end fitting for a new flush, solid wood or sliding wooden door into an existing frame. Covers sizing checks, hinge mounting, alignment and lock cut-",
+      "searchKeywords": [
+        "new door installation",
+        "wooden door fitting",
+        "sliding door installation"
+      ],
+      "variations": [
+        {
+          "id": "wd-new-hinged",
+          "title": "Standard Wooden Door",
+          "tagline": "Hinged door shutter fitting",
+          "description": "Installs one wooden door shutter onto an existing frame with proper gap leveling and hinge mounting.",
+          "ucMumbaiBenchmark": 999,
+          "proposedPrice": 899,
+          "existingPrice": null,
+          "duration": 120,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "wd-new-sliding",
+          "title": "Sliding Wooden Door",
+          "tagline": "Track & shutter installation",
+          "description": "Mounts overhead sliding rail, hangs wooden shutter and calibrates soft movement and stoppers.",
+          "ucMumbaiBenchmark": 999,
+          "proposedPrice": 949,
+          "existingPrice": null,
+          "duration": 150,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "W3RVkbnABMx1dLAohiQl",
+      "createIfMissing": false,
+      "existingName": "Door accessories & mesh installation",
+      "existingPrice": 129,
+      "existingDuration": 30,
+      "name": "Door Accessories & Mesh Installation",
+      "slug": "door-accessories-mesh-installation",
+      "serviceCategoryId": "rutv27eiF3Y5T1sH7xQh",
+      "isPackage": false,
+      "displayOrder": 4,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 119,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "lock_hinge",
+      "imageAlt": "Door Accessories & Mesh Installation service by Repair Series",
+      "shortDescription": "Professional fitting for door closers, stoppers, peepholes, latches and mesh screens. Our carpenter drills cleanly, levels each fitting and tests",
+      "description": "Professional fitting for door closers, stoppers, peepholes, latches and mesh screens. Our carpenter drills cleanly, levels each fitting and tests smooth operation. Accessories, closers and mesh sheets are charged separately if not already purchased.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Door Accessories & Mesh Installation at Home | Repair Series",
+      "seoDescription": "Professional fitting for door closers, stoppers, peepholes, latches and mesh screens. Our carpenter drills cleanly, levels each fitting and tests smooth op",
+      "searchKeywords": [
+        "door closer installation",
+        "door stopper",
+        "peephole",
+        "door mesh replacement"
+      ],
+      "variations": [
+        {
+          "id": "wd-acc-chain",
+          "title": "Chain Latch Installation",
+          "tagline": "Added entrance security",
+          "description": "Installs a customer-provided chain latch cleanly on wooden main doors.",
+          "ucMumbaiBenchmark": 129,
+          "proposedPrice": 119,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "wd-acc-latch",
+          "title": "Lockable Latch / Aldrop",
+          "tagline": "Main or bedroom door",
+          "description": "Mounts a sturdy aldrop or lockable latch aligned accurately with the frame.",
+          "ucMumbaiBenchmark": 129,
+          "proposedPrice": 119,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "wd-acc-tower",
+          "title": "Tower Bolt Installation",
+          "tagline": "Top or bottom door bolt",
+          "description": "Fits a new tower bolt for tight door closure.",
+          "ucMumbaiBenchmark": 129,
+          "proposedPrice": 119,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "wd-acc-stopper",
+          "title": "Bottom Door Stopper",
+          "tagline": "Protects walls & holds doors",
+          "description": "Installs kick-down or magnetic bottom stopper with proper floor clearance.",
+          "ucMumbaiBenchmark": 149,
+          "proposedPrice": 129,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "wd-acc-peephole",
+          "title": "Door Viewer / Peephole",
+          "tagline": "Clean core drilling & mount",
+          "description": "Drills the door panel carefully and mounts a wide-angle security peephole.",
+          "ucMumbaiBenchmark": 129,
+          "proposedPrice": 119,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "wd-acc-closer-oh",
+          "title": "Overhead Door Closer",
+          "tagline": "Wall/surface mounted closer",
+          "description": "Installs and tunes hydraulic closing speed for an overhead door closer.",
+          "ucMumbaiBenchmark": 199,
+          "proposedPrice": 189,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "wd-acc-closer-conc",
+          "title": "Concealed Door Closer",
+          "tagline": "Recessed hydraulic closer",
+          "description": "Chisels and installs a concealed closer neatly inside the door and frame.",
+          "ucMumbaiBenchmark": 299,
+          "proposedPrice": 279,
+          "existingPrice": null,
+          "duration": 60,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "wd-acc-mesh",
+          "title": "Door Mesh Replacement",
+          "tagline": "Mosquito mesh frame re-fitting",
+          "description": "Replaces torn wire or fiber mesh on one standard wooden mesh door shutter.",
+          "ucMumbaiBenchmark": 349,
+          "proposedPrice": 319,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "Munng5099cKw8vrCvpyg",
+      "createIfMissing": false,
+      "existingName": "Combo for cupboard & drawer",
+      "existingPrice": 149,
+      "existingDuration": 40,
+      "name": "Cupboard & Drawer Repair Combo",
+      "slug": "cupboard-drawer-repair-combo",
+      "serviceCategoryId": "Mt9xCJWBtrNAt3jN0y3B",
+      "isPackage": true,
+      "displayOrder": 1,
+      "duration": 45,
+      "revisitDays": 30,
+      "proposedPrice": 139,
+      "ucMumbaiBenchmark": 149,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "cupboard_drawer",
+      "imageAlt": "Cupboard & Drawer Repair Combo service by Repair Series",
+      "shortDescription": "Convenient bundle for fixing loose wardrobe hinges, sticky drawer channels, broken handles and sliding shutters in a single visit. Ideal for annu",
+      "description": "Convenient bundle for fixing loose wardrobe hinges, sticky drawer channels, broken handles and sliding shutters in a single visit. Ideal for annual bedroom or kitchen cabinet tune-ups. Replacement channels, hinges and handles are extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Cupboard & Drawer Repair Combo at Home | Repair Series",
+      "seoDescription": "Convenient bundle for fixing loose wardrobe hinges, sticky drawer channels, broken handles and sliding shutters in a single visit. Ideal for annual bedroom",
+      "searchKeywords": [
+        "cupboard repair combo",
+        "wardrobe maintenance",
+        "drawer repair package"
+      ],
+      "variations": []
+    },
+    {
+      "id": "8zUaHGEDzLyuAp3K7qRp",
+      "createIfMissing": false,
+      "existingName": "Cupboard repair & installation",
+      "existingPrice": 89,
+      "existingDuration": 45,
+      "name": "Cupboard Repair & Installation",
+      "slug": "cupboard-repair-installation",
+      "serviceCategoryId": "Mt9xCJWBtrNAt3jN0y3B",
+      "isPackage": false,
+      "displayOrder": 2,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 89,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "cupboard_drawer",
+      "imageAlt": "Cupboard Repair & Installation service by Repair Series",
+      "shortDescription": "Fix sagging cupboard shutters, noisy concealed hinges, broken handles, hanger rods and jammed sliding wardrobe doors. Our carpenter inspects alig",
+      "description": "Fix sagging cupboard shutters, noisy concealed hinges, broken handles, hanger rods and jammed sliding wardrobe doors. Our carpenter inspects alignment and hardware condition before servicing. Spare parts are billed separately if replaced.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Cupboard Repair & Installation at Home | Repair Series",
+      "seoDescription": "Fix sagging cupboard shutters, noisy concealed hinges, broken handles, hanger rods and jammed sliding wardrobe doors. Our carpenter inspects alignment and ",
+      "searchKeywords": [
+        "cupboard repair",
+        "wardrobe hinge replacement",
+        "sliding wardrobe repair",
+        "cupboard handle"
+      ],
+      "variations": [
+        {
+          "id": "cb-handle",
+          "title": "Handle Repair / Replacement",
+          "tagline": "Cupboard or wardrobe handle",
+          "description": "Tightens loose handles or replaces damaged ones with matching screw spacing.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 89,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "cb-rod",
+          "title": "Wardrobe Hanger Rod Install",
+          "tagline": "Clothes hanging rod & brackets",
+          "description": "Mounts a wardrobe rod securely with end brackets for heavy clothing loads.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 99,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "cb-hinge",
+          "title": "Hinge Repair / Replace (up to 2)",
+          "tagline": "Concealed or auto-close hinges",
+          "description": "Adjusts alignment or replaces up to 2 damaged hinges on one cupboard door.",
+          "ucMumbaiBenchmark": 149,
+          "proposedPrice": 139,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "cb-chan-reg",
+          "title": "Regular Channel Repair",
+          "tagline": "Standard telescopic slide",
+          "description": "Repairs or replaces one pair of standard drawer/cupboard channels.",
+          "ucMumbaiBenchmark": 199,
+          "proposedPrice": 179,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "cb-chan-soft",
+          "title": "Soft-Close Channel Repair",
+          "tagline": "Damped telescopic slide",
+          "description": "Aligns or replaces one pair of soft-close heavy-duty channels.",
+          "ucMumbaiBenchmark": 299,
+          "proposedPrice": 269,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "cb-sliding",
+          "title": "Sliding Door Repair",
+          "tagline": "Wardrobe track & wheels",
+          "description": "Repairs off-track sliding wardrobe shutters, tightens rollers and clears jammed rails.",
+          "ucMumbaiBenchmark": 349,
+          "proposedPrice": 319,
+          "existingPrice": null,
+          "duration": 60,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "Dnl0mH0j7Ob8jUTQDXkt",
+      "createIfMissing": false,
+      "existingName": "Drawer repair & installation",
+      "existingPrice": 89,
+      "existingDuration": 30,
+      "name": "Drawer Repair & Installation",
+      "slug": "drawer-repair-installation",
+      "serviceCategoryId": "Mt9xCJWBtrNAt3jN0y3B",
+      "isPackage": false,
+      "displayOrder": 3,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 79,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "cupboard_drawer",
+      "imageAlt": "Drawer Repair & Installation service by Repair Series",
+      "shortDescription": "Restore smooth, quiet opening for stuck, crooked or broken bedroom, desk and kitchen drawers. Covers handle changes, drawer lock fitting and tele",
+      "description": "Restore smooth, quiet opening for stuck, crooked or broken bedroom, desk and kitchen drawers. Covers handle changes, drawer lock fitting and telescopic channel servicing. Hardware parts are charged extra at actuals.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Drawer Repair & Installation at Home | Repair Series",
+      "seoDescription": "Restore smooth, quiet opening for stuck, crooked or broken bedroom, desk and kitchen drawers. Covers handle changes, drawer lock fitting and telescopic cha",
+      "searchKeywords": [
+        "drawer repair",
+        "drawer channel replacement",
+        "drawer lock",
+        "stuck drawer"
+      ],
+      "variations": [
+        {
+          "id": "dr-handle",
+          "title": "Drawer Handle Repair / Replace",
+          "tagline": "Single drawer handle",
+          "description": "Secures loose drawer pulls or fits a new handle cleanly.",
+          "ucMumbaiBenchmark": 89,
+          "proposedPrice": 79,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dr-lock",
+          "title": "Drawer Lock Installation",
+          "tagline": "Keyed cam or drawer lock",
+          "description": "Installs or replaces a single drawer lock and tests smooth key engagement.",
+          "ucMumbaiBenchmark": 149,
+          "proposedPrice": 139,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dr-chan-reg",
+          "title": "Regular Channel Repair",
+          "tagline": "Standard ball-bearing rail",
+          "description": "Fixes or replaces one pair of standard metal drawer runners.",
+          "ucMumbaiBenchmark": 199,
+          "proposedPrice": 179,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dr-chan-soft",
+          "title": "Soft-Close Channel Repair",
+          "tagline": "Smooth soft-close runner",
+          "description": "Installs or services one pair of soft-close drawer channels.",
+          "ucMumbaiBenchmark": 299,
+          "proposedPrice": 269,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "eI6hrfyjFvo2Gkxil9N4",
+      "createIfMissing": false,
+      "existingName": "Combo for decor installation",
+      "existingPrice": 79,
+      "existingDuration": 20,
+      "name": "Décor & Mirror Mounting Combo",
+      "slug": "decor-mirror-mounting-combo",
+      "serviceCategoryId": "0tCueKZiUZ3hTrWMHvRM",
+      "isPackage": true,
+      "displayOrder": 1,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 79,
+      "ucMumbaiBenchmark": 79,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "decor_mirror",
+      "imageAlt": "Décor & Mirror Mounting Combo service by Repair Series",
+      "shortDescription": "Save time and money by combining wall frames, clocks, paintings, mirrors and small floating shelves in a single visit. Ideal for new homes and ro",
+      "description": "Save time and money by combining wall frames, clocks, paintings, mirrors and small floating shelves in a single visit. Ideal for new homes and room makeovers. Porcelain tile drilling bits and special anchors may cost extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Décor & Mirror Mounting Combo at Home | Repair Series",
+      "seoDescription": "Save time and money by combining wall frames, clocks, paintings, mirrors and small floating shelves in a single visit. Ideal for new homes and room makeove",
+      "searchKeywords": [
+        "decor installation combo",
+        "wall frame hanging package",
+        "mirror mounting bundle"
+      ],
+      "variations": []
+    },
+    {
+      "id": "c92ufC34fBG487zwp6EJ",
+      "createIfMissing": false,
+      "existingName": "Décor installation (Small)",
+      "existingPrice": 79,
+      "existingDuration": 20,
+      "name": "Décor Installation (Small Items)",
+      "slug": "decor-installation-small",
+      "serviceCategoryId": "0tCueKZiUZ3hTrWMHvRM",
+      "isPackage": false,
+      "displayOrder": 2,
+      "duration": 15,
+      "revisitDays": 30,
+      "proposedPrice": 79,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "decor_mirror",
+      "imageAlt": "Décor Installation (Small Items) service by Repair Series",
+      "shortDescription": "Neat, level wall mounting for lightweight items up to 8 × 8 inches such as photo frames, wall clocks, key holders and small plaques. Includes bas",
+      "description": "Neat, level wall mounting for lightweight items up to 8 × 8 inches such as photo frames, wall clocks, key holders and small plaques. Includes basic wall plugs and screws; specialized anchors for tiles or gypsum walls are extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Décor Installation (Small Items) at Home | Repair Series",
+      "seoDescription": "Neat, level wall mounting for lightweight items up to 8 × 8 inches such as photo frames, wall clocks, key holders and small plaques. Includes basic wall pl",
+      "searchKeywords": [
+        "small photo frame hanging",
+        "clock installation",
+        "key holder mount"
+      ],
+      "variations": [
+        {
+          "id": "dec-sm-1",
+          "title": "1 Item (up to 8×8 in)",
+          "tagline": "Single small wall item",
+          "description": "Precision drilling and leveling for 1 photo frame, clock or key holder.",
+          "ucMumbaiBenchmark": 79,
+          "proposedPrice": 79,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dec-sm-2",
+          "title": "2 Items",
+          "tagline": "Two small wall items",
+          "description": "Hanging and alignment for 2 lightweight décor items.",
+          "ucMumbaiBenchmark": 158,
+          "proposedPrice": 149,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dec-sm-3",
+          "title": "3 Items",
+          "tagline": "Three small wall items",
+          "description": "Hanging and alignment for 3 lightweight décor items.",
+          "ucMumbaiBenchmark": 237,
+          "proposedPrice": 219,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dec-sm-4",
+          "title": "4 Items",
+          "tagline": "Four small wall items",
+          "description": "Gallery alignment for 4 small frames or wall accents.",
+          "ucMumbaiBenchmark": 316,
+          "proposedPrice": 289,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dec-sm-6",
+          "title": "6 Items",
+          "tagline": "Six small wall items",
+          "description": "Coordinated spacing and mounting for 6 small décor pieces.",
+          "ucMumbaiBenchmark": 474,
+          "proposedPrice": 419,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dec-sm-8",
+          "title": "8 Items",
+          "tagline": "Eight small wall items",
+          "description": "Full mini gallery-wall installation for 8 small pieces.",
+          "ucMumbaiBenchmark": 632,
+          "proposedPrice": 549,
+          "existingPrice": null,
+          "duration": 60,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "G3kmQ1SJOOSwdzpAQvQF",
+      "createIfMissing": false,
+      "existingName": "Décor installation (Large)",
+      "existingPrice": 129,
+      "existingDuration": 30,
+      "name": "Décor Installation (Large Items)",
+      "slug": "decor-installation-large",
+      "serviceCategoryId": "0tCueKZiUZ3hTrWMHvRM",
+      "isPackage": false,
+      "displayOrder": 3,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 119,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "decor_mirror",
+      "imageAlt": "Décor Installation (Large Items) service by Repair Series",
+      "shortDescription": "Secure drilling and spirit-level alignment for large frames, heavy canvases, wall art, oversized clocks and panels larger than 8 × 8 inches. Spec",
+      "description": "Secure drilling and spirit-level alignment for large frames, heavy canvases, wall art, oversized clocks and panels larger than 8 × 8 inches. Special anchors for hollow/gypsum walls or porcelain tiles are billed separately.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Décor Installation (Large Items) at Home | Repair Series",
+      "seoDescription": "Secure drilling and spirit-level alignment for large frames, heavy canvases, wall art, oversized clocks and panels larger than 8 × 8 inches. Special anchor",
+      "searchKeywords": [
+        "large frame installation",
+        "heavy painting mount",
+        "wall art hanging"
+      ],
+      "variations": [
+        {
+          "id": "dec-lg-1",
+          "title": "1 Large Item (> 8×8 in)",
+          "tagline": "Single heavy/large piece",
+          "description": "Level mounting for 1 large painting, frame or decorative panel.",
+          "ucMumbaiBenchmark": 129,
+          "proposedPrice": 119,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dec-lg-2",
+          "title": "2 Large Items",
+          "tagline": "Two large wall items",
+          "description": "Aligned installation for 2 large artworks or panels.",
+          "ucMumbaiBenchmark": 258,
+          "proposedPrice": 229,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dec-lg-3",
+          "title": "3 Large Items",
+          "tagline": "Three large wall items",
+          "description": "Balanced mounting for 3 large wall frames.",
+          "ucMumbaiBenchmark": 387,
+          "proposedPrice": 339,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dec-lg-4",
+          "title": "4 Large Items",
+          "tagline": "Four large wall items",
+          "description": "Complete large-format wall installation for 4 items.",
+          "ucMumbaiBenchmark": 516,
+          "proposedPrice": 449,
+          "existingPrice": null,
+          "duration": 60,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dec-lg-6",
+          "title": "6 Large Items",
+          "tagline": "Six large wall items",
+          "description": "Aligned mounting for 6 large artworks or frames.",
+          "ucMumbaiBenchmark": 774,
+          "proposedPrice": 649,
+          "existingPrice": null,
+          "duration": 75,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "GYaaLZr7Ws611onWNcGj",
+      "createIfMissing": false,
+      "existingName": "Mirror installation",
+      "existingPrice": 149,
+      "existingDuration": 30,
+      "name": "Mirror Installation",
+      "slug": "mirror-installation",
+      "serviceCategoryId": "0tCueKZiUZ3hTrWMHvRM",
+      "isPackage": false,
+      "displayOrder": 4,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 139,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "bath_fittings",
+      "imageAlt": "Mirror Installation service by Repair Series",
+      "shortDescription": "Safe, bubble-level wall mounting for dressing, living room and bathroom mirrors. Our carpenter checks wall strength and fastener placement to pre",
+      "description": "Safe, bubble-level wall mounting for dressing, living room and bathroom mirrors. Our carpenter checks wall strength and fastener placement to prevent slippage. Porcelain tile drilling requires specialized bits at an additional charge.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Porcelain or vitrified tile drilling may require special diamond bits charged extra. Mirror hardware brackets are charged separately if not supplied.",
+      "seoTitle": "Mirror Installation at Home | Repair Series",
+      "seoDescription": "Safe, bubble-level wall mounting for dressing, living room and bathroom mirrors. Our carpenter checks wall strength and fastener placement to prevent slipp",
+      "searchKeywords": [
+        "mirror installation",
+        "wall mirror mounting",
+        "dressing mirror fitting"
+      ],
+      "variations": [
+        {
+          "id": "mir-sm",
+          "title": "Small Mirror (up to 2 × 3 ft)",
+          "tagline": "Vanity or washbasin mirror",
+          "description": "Secure drilling and leveling for one mirror up to 2 × 3 ft.",
+          "ucMumbaiBenchmark": 149,
+          "proposedPrice": 139,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "mir-lg",
+          "title": "Large Mirror (up to 2 × 6 ft)",
+          "tagline": "Full-length or statement mirror",
+          "description": "Heavy-duty anchoring and level installation for one mirror up to 2 × 6 ft.",
+          "ucMumbaiBenchmark": 399,
+          "proposedPrice": 349,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "Dr90fJYpRE5kDPQmm1bF",
+      "createIfMissing": false,
+      "existingName": "Combo for shelves & cabinets",
+      "existingPrice": 99,
+      "existingDuration": 20,
+      "name": "Shelves & Cabinets Combo",
+      "slug": "shelves-cabinets-combo",
+      "serviceCategoryId": "TDSoj3cTPrtVVN27H1gH",
+      "isPackage": true,
+      "displayOrder": 1,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 99,
+      "ucMumbaiBenchmark": 99,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "shelf_cabinet",
+      "imageAlt": "Shelves & Cabinets Combo service by Repair Series",
+      "shortDescription": "Combine floating shelf installations, wall cabinet mounting and mirror cabinet fittings into one convenient visit. Ideal for bedrooms, living roo",
+      "description": "Combine floating shelf installations, wall cabinet mounting and mirror cabinet fittings into one convenient visit. Ideal for bedrooms, living rooms and bathrooms. Special tile drilling bits and anchors are extra if needed.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Shelves & Cabinets Combo at Home | Repair Series",
+      "seoDescription": "Combine floating shelf installations, wall cabinet mounting and mirror cabinet fittings into one convenient visit. Ideal for bedrooms, living rooms and bat",
+      "searchKeywords": [
+        "shelf cabinet combo",
+        "wall storage package",
+        "cabinet mounting bundle"
+      ],
+      "variations": []
+    },
+    {
+      "id": "TfCYb7JID87TQqMGfUNW",
+      "createIfMissing": false,
+      "existingName": "Shelf installation",
+      "existingPrice": 99,
+      "existingDuration": 20,
+      "name": "Shelf Installation",
+      "slug": "shelf-installation",
+      "serviceCategoryId": "TDSoj3cTPrtVVN27H1gH",
+      "isPackage": false,
+      "displayOrder": 2,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 99,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "shelf_cabinet",
+      "imageAlt": "Shelf Installation service by Repair Series",
+      "shortDescription": "Level, sturdy wall mounting for floating wooden shelves, corner shelves and glass shelves. Includes standard wall plugs and alignment checks. Por",
+      "description": "Level, sturdy wall mounting for floating wooden shelves, corner shelves and glass shelves. Includes standard wall plugs and alignment checks. Porcelain tiles require special drilling bits at extra cost; brackets/shelves are customer-supplied.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Porcelain or granite tile drilling may require specialized bits charged separately.",
+      "seoTitle": "Shelf Installation at Home | Repair Series",
+      "seoDescription": "Level, sturdy wall mounting for floating wooden shelves, corner shelves and glass shelves. Includes standard wall plugs and alignment checks. Porcelain til",
+      "searchKeywords": [
+        "shelf installation",
+        "floating wooden shelf",
+        "glass shelf mounting",
+        "corner shelf"
+      ],
+      "variations": [
+        {
+          "id": "sh-corner",
+          "title": "Corner Shelf",
+          "tagline": "Bathroom or kitchen corner",
+          "description": "Secure drilling and leveling for one corner shelf.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 99,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "sh-glass",
+          "title": "Glass Floating Shelf",
+          "tagline": "Glass shelf with clamps",
+          "description": "Careful mounting of glass brackets and tightening without cracking.",
+          "ucMumbaiBenchmark": 149,
+          "proposedPrice": 139,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "sh-wood",
+          "title": "Wooden Floating Shelf",
+          "tagline": "Standard wooden wall shelf",
+          "description": "Marks, drills and levels one wooden shelf with sturdy fasteners.",
+          "ucMumbaiBenchmark": 179,
+          "proposedPrice": 159,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "MMQN4GrgBOUpcqp5pC6R",
+      "createIfMissing": false,
+      "existingName": "Wall cabinet assembly & installation",
+      "existingPrice": 199,
+      "existingDuration": 45,
+      "name": "Wall Cabinet Assembly & Installation",
+      "slug": "wall-cabinet-assembly-installation",
+      "serviceCategoryId": "TDSoj3cTPrtVVN27H1gH",
+      "isPackage": false,
+      "displayOrder": 3,
+      "duration": 45,
+      "revisitDays": 30,
+      "proposedPrice": 189,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "shelf_cabinet",
+      "imageAlt": "Wall Cabinet Assembly & Installation service by Repair Series",
+      "shortDescription": "Assembles flat-pack wall cabinets and mounts them safely onto masonry walls with proper leveling and load-bearing anchors. Suitable for living ro",
+      "description": "Assembles flat-pack wall cabinets and mounts them safely onto masonry walls with proper leveling and load-bearing anchors. Suitable for living rooms, kitchens and utility spaces. Wall anchors or heavy brackets may cost extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Wall Cabinet Assembly & Installation at Home | Repair Series",
+      "seoDescription": "Assembles flat-pack wall cabinets and mounts them safely onto masonry walls with proper leveling and load-bearing anchors. Suitable for living rooms, kitch",
+      "searchKeywords": [
+        "wall cabinet installation",
+        "hanging cabinet assembly",
+        "tv wall cabinet"
+      ],
+      "variations": [
+        {
+          "id": "wc-sm",
+          "title": "Small Cabinet (up to 2 × 2 ft)",
+          "tagline": "Compact wall storage unit",
+          "description": "Assembly, leveling and mounting of one small wall cabinet.",
+          "ucMumbaiBenchmark": 199,
+          "proposedPrice": 189,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "wc-lg",
+          "title": "Large Cabinet (up to 4 × 3 ft)",
+          "tagline": "Wide wall-mounted cabinet",
+          "description": "Assembly and heavy-duty anchoring of one large wall cabinet.",
+          "ucMumbaiBenchmark": 299,
+          "proposedPrice": 279,
+          "existingPrice": null,
+          "duration": 60,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "EZY8aTFnOJPE0TOUGzZf",
+      "createIfMissing": false,
+      "existingName": "Cabinet assembly",
+      "existingPrice": 499,
+      "existingDuration": 45,
+      "name": "Cabinet Assembly",
+      "slug": "cabinet-assembly",
+      "serviceCategoryId": "TDSoj3cTPrtVVN27H1gH",
+      "isPackage": false,
+      "displayOrder": 4,
+      "duration": 90,
+      "revisitDays": 30,
+      "proposedPrice": 449,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "furniture_assembly",
+      "imageAlt": "Cabinet Assembly service by Repair Series",
+      "shortDescription": "Complete assembly and hinge alignment of one floor-standing flat-pack storage cabinet or crockery unit. Includes door leveling and post-work clea",
+      "description": "Complete assembly and hinge alignment of one floor-standing flat-pack storage cabinet or crockery unit. Includes door leveling and post-work cleanup. Customer supplies cabinet hardware kit; missing spare parts are extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Cabinet Assembly at Home | Repair Series",
+      "seoDescription": "Complete assembly and hinge alignment of one floor-standing flat-pack storage cabinet or crockery unit. Includes door leveling and post-work cleanup. Custo",
+      "searchKeywords": [
+        "cabinet assembly",
+        "crockery unit assembly",
+        "storage cabinet fitting"
+      ],
+      "variations": [
+        {
+          "id": "cab-1d",
+          "title": "1-Door Cabinet",
+          "tagline": "Single shutter unit",
+          "description": "Full assembly and leveling of a 1-door storage cabinet.",
+          "ucMumbaiBenchmark": 499,
+          "proposedPrice": 449,
+          "existingPrice": null,
+          "duration": 60,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "cab-2d",
+          "title": "2-Door Cabinet",
+          "tagline": "Double shutter unit",
+          "description": "Full assembly and hinge alignment of a 2-door cabinet.",
+          "ucMumbaiBenchmark": 549,
+          "proposedPrice": 499,
+          "existingPrice": null,
+          "duration": 90,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "cab-3d",
+          "title": "3-Door Cabinet",
+          "tagline": "Three shutter unit",
+          "description": "Full assembly and door leveling of a 3-door cabinet.",
+          "ucMumbaiBenchmark": 599,
+          "proposedPrice": 549,
+          "existingPrice": null,
+          "duration": 105,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "cab-glass",
+          "title": "Glass-Door Cabinet",
+          "tagline": "Display or crockery cabinet",
+          "description": "Careful assembly of glass panels, hinges and magnetic catches.",
+          "ucMumbaiBenchmark": 549,
+          "proposedPrice": 499,
+          "existingPrice": null,
+          "duration": 90,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "EX6V5XvngjoxgSJ6vsec",
+      "createIfMissing": false,
+      "existingName": "Combo for door locks",
+      "existingPrice": 99,
+      "existingDuration": 20,
+      "name": "Door Locks Repair & Fitting Combo",
+      "slug": "door-locks-combo",
+      "serviceCategoryId": "pEjRlqXjCsjSiEK6VbvY",
+      "isPackage": true,
+      "displayOrder": 1,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 99,
+      "ucMumbaiBenchmark": 99,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "lock_hinge",
+      "imageAlt": "Door Locks Repair & Fitting Combo service by Repair Series",
+      "shortDescription": "Combine multiple door lock repairs, replacements, latch installations and cupboard locks into a single visit. Ideal after moving into a new home ",
+      "description": "Combine multiple door lock repairs, replacements, latch installations and cupboard locks into a single visit. Ideal after moving into a new home or upgrading security hardware. Lock units and spare parts are billed separately.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Door Locks Repair & Fitting Combo at Home | Repair Series",
+      "seoDescription": "Combine multiple door lock repairs, replacements, latch installations and cupboard locks into a single visit. Ideal after moving into a new home or upgradi",
+      "searchKeywords": [
+        "door lock combo",
+        "home lock upgrade",
+        "latch and lock package"
+      ],
+      "variations": []
+    },
+    {
+      "id": "hnPW7GBuzO6OT8J960Ee",
+      "createIfMissing": false,
+      "existingName": "Combo for hinges & channels",
+      "existingPrice": 149,
+      "existingDuration": 30,
+      "name": "Hinges & Channels Repair Combo",
+      "slug": "hinges-channels-combo",
+      "serviceCategoryId": "pEjRlqXjCsjSiEK6VbvY",
+      "isPackage": true,
+      "displayOrder": 2,
+      "duration": 45,
+      "revisitDays": 30,
+      "proposedPrice": 139,
+      "ucMumbaiBenchmark": 149,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "cupboard_drawer",
+      "imageAlt": "Hinges & Channels Repair Combo service by Repair Series",
+      "shortDescription": "Group squeaky door hinges, sagging wardrobe shutters, window hinges and jammed drawer channels in one carpenter appointment. Keeps doors and cabi",
+      "description": "Group squeaky door hinges, sagging wardrobe shutters, window hinges and jammed drawer channels in one carpenter appointment. Keeps doors and cabinets aligned smoothly. Spare hinges and channels cost extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Hinges & Channels Repair Combo at Home | Repair Series",
+      "seoDescription": "Group squeaky door hinges, sagging wardrobe shutters, window hinges and jammed drawer channels in one carpenter appointment. Keeps doors and cabinets align",
+      "searchKeywords": [
+        "hinge channel combo",
+        "wardrobe hinge bundle",
+        "drawer slide package"
+      ],
+      "variations": []
+    },
+    {
+      "id": "dFho6WKRMZEuBGfqL5yC",
+      "createIfMissing": false,
+      "existingName": "Door locks & latches repair",
+      "existingPrice": 99,
+      "existingDuration": 30,
+      "name": "Door Locks & Latches Repair",
+      "slug": "door-locks-latches-repair",
+      "serviceCategoryId": "pEjRlqXjCsjSiEK6VbvY",
+      "isPackage": false,
+      "displayOrder": 3,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 89,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "lock_hinge",
+      "imageAlt": "Door Locks & Latches Repair service by Repair Series",
+      "shortDescription": "Repair jammed, loose or misaligned door locks, latches, tower bolts and round knobs. Our carpenter tests key turn, latch catch and strike plate a",
+      "description": "Repair jammed, loose or misaligned door locks, latches, tower bolts and round knobs. Our carpenter tests key turn, latch catch and strike plate alignment before completion. Replacement lock cylinders or parts are extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Door Locks & Latches Repair at Home | Repair Series",
+      "seoDescription": "Repair jammed, loose or misaligned door locks, latches, tower bolts and round knobs. Our carpenter tests key turn, latch catch and strike plate alignment b",
+      "searchKeywords": [
+        "door lock repair",
+        "latch repair",
+        "round knob lock repair",
+        "tower bolt repair"
+      ],
+      "variations": [
+        {
+          "id": "dlr-chain",
+          "title": "Chain Latch Repair",
+          "tagline": "Fix loose chain guard",
+          "description": "Re-secures screws and aligns the sliding chain plate.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 89,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dlr-latch",
+          "title": "Lockable Latch / Aldrop Repair",
+          "tagline": "Fix sticking aldrop",
+          "description": "Adjusts strike alignment and lubricates stiff latch movement.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 89,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dlr-tower",
+          "title": "Tower Bolt Repair",
+          "tagline": "Realign jammed bolt",
+          "description": "Re-drills receiver hole or tightens loose tower bolt mounting.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 89,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dlr-handle",
+          "title": "Handle / Mortise Lock Repair",
+          "tagline": "Fix lever or internal spring",
+          "description": "Services lever handle, spindle and strike catch for smooth locking.",
+          "ucMumbaiBenchmark": 199,
+          "proposedPrice": 179,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dlr-knob",
+          "title": "Round Knob Lock Repair",
+          "tagline": "Bedroom cylindrical lock",
+          "description": "Disassembles, adjusts and tests jammed cylindrical knob locks.",
+          "ucMumbaiBenchmark": 249,
+          "proposedPrice": 219,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "WGa1cqbtN5DBxljrKKJS",
+      "createIfMissing": false,
+      "existingName": "Door lock replace/install",
+      "existingPrice": 129,
+      "existingDuration": 30,
+      "name": "Door Lock Replacement & Installation",
+      "slug": "door-lock-replacement-installation",
+      "serviceCategoryId": "pEjRlqXjCsjSiEK6VbvY",
+      "isPackage": false,
+      "displayOrder": 4,
+      "duration": 45,
+      "revisitDays": 30,
+      "proposedPrice": 119,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "lock_hinge",
+      "imageAlt": "Door Lock Replacement & Installation service by Repair Series",
+      "shortDescription": "Clean, secure replacement or fresh installation of mortise handle locks, cylindrical knob locks, tower bolts, aldrops and chain latches. Lock har",
+      "description": "Clean, secure replacement or fresh installation of mortise handle locks, cylindrical knob locks, tower bolts, aldrops and chain latches. Lock hardware must be supplied by the customer or sourced at actual cost separately.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Door Lock Replacement & Installation at Home | Repair Series",
+      "seoDescription": "Clean, secure replacement or fresh installation of mortise handle locks, cylindrical knob locks, tower bolts, aldrops and chain latches. Lock hardware must",
+      "searchKeywords": [
+        "door lock replacement",
+        "mortise lock installation",
+        "cylindrical lock",
+        "main door lock",
+        "safety lock"
+      ],
+      "variations": [
+        {
+          "id": "dli-latch",
+          "title": "Lockable Latch / Aldrop",
+          "tagline": "Replace or mount aldrop",
+          "description": "Fits a new lockable latch cleanly onto wooden door and frame.",
+          "ucMumbaiBenchmark": 129,
+          "proposedPrice": 119,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dli-tower",
+          "title": "Tower Bolt",
+          "tagline": "Top/bottom security bolt",
+          "description": "Mounts a new steel or brass tower bolt accurately.",
+          "ucMumbaiBenchmark": 129,
+          "proposedPrice": 119,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dli-chain",
+          "title": "Chain Latch / Safety Lock",
+          "tagline": "Entrance security chain",
+          "description": "Installs a safety chain latch on main entrance wooden doors.",
+          "ucMumbaiBenchmark": 129,
+          "proposedPrice": 119,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dli-handle-rep",
+          "title": "Mortise / Handle Lock Replacement",
+          "tagline": "Replace in existing slot",
+          "description": "Removes old lock body and fits a matching new mortise/handle lock.",
+          "ucMumbaiBenchmark": 299,
+          "proposedPrice": 279,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dli-knob",
+          "title": "Cylindrical / Round Knob Lock",
+          "tagline": "Fresh or replacement fit",
+          "description": "Core drills or swaps cylindrical knob lock and aligns strike plate.",
+          "ucMumbaiBenchmark": 499,
+          "proposedPrice": 399,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dli-handle-new",
+          "title": "Main Door Handle Lock (New Fit)",
+          "tagline": "New mortise pocket carving",
+          "description": "Chisels a fresh cavity on a wooden door to install a brand-new mortise handle lock.",
+          "ucMumbaiBenchmark": 699,
+          "proposedPrice": 599,
+          "existingPrice": null,
+          "duration": 60,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "oz76OIbLl3OuOohLHwXN",
+      "createIfMissing": false,
+      "existingName": "Cupboard & drawer locks",
+      "existingPrice": 79,
+      "existingDuration": 30,
+      "name": "Cupboard & Drawer Locks",
+      "slug": "cupboard-drawer-locks",
+      "serviceCategoryId": "pEjRlqXjCsjSiEK6VbvY",
+      "isPackage": false,
+      "displayOrder": 5,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 89,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "lock_hinge",
+      "imageAlt": "Cupboard & Drawer Locks service by Repair Series",
+      "shortDescription": "Install or repair magnetic catches, cupboard latches, wardrobe locks and keyed drawer locks to keep storage units secure and shut tightly. Hardwa",
+      "description": "Install or repair magnetic catches, cupboard latches, wardrobe locks and keyed drawer locks to keep storage units secure and shut tightly. Hardware items are charged separately if not provided.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Cupboard & Drawer Locks at Home | Repair Series",
+      "seoDescription": "Install or repair magnetic catches, cupboard latches, wardrobe locks and keyed drawer locks to keep storage units secure and shut tightly. Hardware items a",
+      "searchKeywords": [
+        "cupboard lock",
+        "wardrobe lock",
+        "drawer lock",
+        "magnetic catch"
+      ],
+      "variations": [
+        {
+          "id": "cdl-mag",
+          "title": "Magnetic Catch Repair / Install",
+          "tagline": "Keeps shutters firmly closed",
+          "description": "Replaces weak or misaligned magnetic door catches.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 89,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "cdl-latch",
+          "title": "Cupboard Latch Repair / Install",
+          "tagline": "Internal cabinet latch",
+          "description": "Fits or adjusts simple latch/tower bolt on cupboard doors.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 89,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "cdl-drawer",
+          "title": "Drawer Lock Installation",
+          "tagline": "Office or bedroom drawer",
+          "description": "Drills keyhole and mounts a new cam/deadbolt drawer lock.",
+          "ucMumbaiBenchmark": 149,
+          "proposedPrice": 139,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "cdl-cupboard",
+          "title": "Cupboard / Wardrobe Lock Install",
+          "tagline": "Two-way or cam lock",
+          "description": "Installs a keyed wardrobe or cabinet lock with accurate striker fit.",
+          "ucMumbaiBenchmark": 149,
+          "proposedPrice": 139,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "HNJWfYfD8tBoAGqbAJKu",
+      "createIfMissing": false,
+      "existingName": "Door hinges repair/replacement",
+      "existingPrice": 199,
+      "existingDuration": 30,
+      "name": "Door Hinge Repair & Replacement",
+      "slug": "door-hinge-repair-replacement",
+      "serviceCategoryId": "pEjRlqXjCsjSiEK6VbvY",
+      "isPackage": false,
+      "displayOrder": 6,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 139,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "wooden_door",
+      "imageAlt": "Door Hinge Repair & Replacement service by Repair Series",
+      "shortDescription": "Get professional repair or replacement of loose, noisy or damaged hinges on wooden doors, windows and cupboards. Our carpenter checks hinge morti",
+      "description": "Get professional repair or replacement of loose, noisy or damaged hinges on wooden doors, windows and cupboards. Our carpenter checks hinge mortise depth, screw grip and shutter balance so everything swings smoothly. Replacement hinges are extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Door Hinge Repair & Replacement at Home | Repair Series",
+      "seoDescription": "Get professional repair or replacement of loose, noisy or damaged hinges on wooden doors, windows and cupboards. Our carpenter checks hinge mortise depth, ",
+      "searchKeywords": [
+        "door hinge repair",
+        "hinge replacement",
+        "window hinge",
+        "cupboard hinge"
+      ],
+      "variations": [
+        {
+          "id": "hr-cupboard",
+          "title": "Cupboard Hinge Repair (up to 2)",
+          "tagline": "Concealed auto-close hinges",
+          "description": "Tunes or replaces up to 2 wardrobe/cabinet hinges.",
+          "ucMumbaiBenchmark": 149,
+          "proposedPrice": 139,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "hr-window",
+          "title": "Window Hinge Repair / Replace",
+          "tagline": "Wooden window hinge",
+          "description": "Fixes loose or rusted hinges on one wooden casement window.",
+          "ucMumbaiBenchmark": 149,
+          "proposedPrice": 139,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "hr-door-rep",
+          "title": "Door Hinge Repair (per hinge)",
+          "tagline": "Tighten & align existing hinge",
+          "description": "Re-anchors loose screws and restores smooth door swing.",
+          "ucMumbaiBenchmark": 199,
+          "proposedPrice": 169,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "hr-door-new",
+          "title": "Door Hinge Replacement (per hinge)",
+          "tagline": "Swap damaged butt hinge",
+          "description": "Removes worn hinge and mortise-fits a new heavy-duty hinge.",
+          "ucMumbaiBenchmark": 269,
+          "proposedPrice": 229,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "qhqCgvweQErq4n8RrHah",
+      "createIfMissing": false,
+      "existingName": "Channel repair & replacement",
+      "existingPrice": 199,
+      "existingDuration": 30,
+      "name": "Channel Repair & Replacement",
+      "slug": "channel-repair-replacement",
+      "serviceCategoryId": "pEjRlqXjCsjSiEK6VbvY",
+      "isPackage": false,
+      "displayOrder": 7,
+      "duration": 45,
+      "revisitDays": 30,
+      "proposedPrice": 179,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "cupboard_drawer",
+      "imageAlt": "Channel Repair & Replacement service by Repair Series",
+      "shortDescription": "Fix bent, noisy or stuck telescopic runners on wardrobe and kitchen drawers. Covers alignment checks, screw reinforcement and pair replacement. N",
+      "description": "Fix bent, noisy or stuck telescopic runners on wardrobe and kitchen drawers. Covers alignment checks, screw reinforcement and pair replacement. New regular or soft-close channel hardware is charged separately.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Channel Repair & Replacement at Home | Repair Series",
+      "seoDescription": "Fix bent, noisy or stuck telescopic runners on wardrobe and kitchen drawers. Covers alignment checks, screw reinforcement and pair replacement. New regular",
+      "searchKeywords": [
+        "drawer channel repair",
+        "wardrobe channel replacement",
+        "soft close channel"
+      ],
+      "variations": [
+        {
+          "id": "ch-reg",
+          "title": "Regular Channel Repair / Replace",
+          "tagline": "1 pair standard runners",
+          "description": "Repairs or swaps one pair of normal telescopic ball-bearing channels.",
+          "ucMumbaiBenchmark": 199,
+          "proposedPrice": 179,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "ch-soft",
+          "title": "Soft-Close Channel Repair / Replace",
+          "tagline": "1 pair soft-close runners",
+          "description": "Repairs or swaps one pair of damped soft-close channels.",
+          "ucMumbaiBenchmark": 299,
+          "proposedPrice": 269,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "1r7AhczN161pkNRuzVUr",
+      "createIfMissing": false,
+      "existingName": "Combo for curtains & windows",
+      "existingPrice": 49,
+      "existingDuration": 15,
+      "name": "Curtains & Windows Combo",
+      "slug": "curtains-windows-combo",
+      "serviceCategoryId": "GEcohfW1yLx44GYwxbmz",
+      "isPackage": true,
+      "displayOrder": 1,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 49,
+      "ucMumbaiBenchmark": 49,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "curtain_window",
+      "imageAlt": "Curtains & Windows Combo service by Repair Series",
+      "shortDescription": "Bundle curtain rods, window blinds, mosquito mesh, latches and AC frame fitting in a single visit. Perfect for room setups and seasonal window pr",
+      "description": "Bundle curtain rods, window blinds, mosquito mesh, latches and AC frame fitting in a single visit. Perfect for room setups and seasonal window prep. Rods, blinds, mesh and brackets are charged separately.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Curtains & Windows Combo at Home | Repair Series",
+      "seoDescription": "Bundle curtain rods, window blinds, mosquito mesh, latches and AC frame fitting in a single visit. Perfect for room setups and seasonal window prep. Rods, ",
+      "searchKeywords": [
+        "curtain window combo",
+        "blinds and rod package"
+      ],
+      "variations": []
+    },
+    {
+      "id": "TtKbAS5Dh6vXTlM0ZZ9x",
+      "createIfMissing": false,
+      "existingName": "Curtain rod installation",
+      "existingPrice": 199,
+      "existingDuration": 20,
+      "name": "Curtain Rod Installation",
+      "slug": "curtain-rod-installation",
+      "serviceCategoryId": "GEcohfW1yLx44GYwxbmz",
+      "isPackage": false,
+      "displayOrder": 2,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 169,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "curtain_window",
+      "imageAlt": "Curtain Rod Installation service by Repair Series",
+      "shortDescription": "Precise measurement, masonry drilling and bubble-level bracket mounting for single or double curtain rods. Ensures even drape hang without saggin",
+      "description": "Precise measurement, masonry drilling and bubble-level bracket mounting for single or double curtain rods. Ensures even drape hang without sagging. Curtain rods, finials and brackets must be supplied by the customer or billed extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Curtain Rod Installation at Home | Repair Series",
+      "seoDescription": "Precise measurement, masonry drilling and bubble-level bracket mounting for single or double curtain rods. Ensures even drape hang without sagging. Curtain",
+      "searchKeywords": [
+        "curtain rod installation",
+        "double curtain rod",
+        "curtain bracket drilling"
+      ],
+      "variations": [
+        {
+          "id": "cr-1-2b",
+          "title": "Single Rod (up to 2 brackets)",
+          "tagline": "Standard window width",
+          "description": "Drills and mounts one single curtain rod with up to 2 brackets.",
+          "ucMumbaiBenchmark": 199,
+          "proposedPrice": 169,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "cr-1-3b",
+          "title": "Single Rod (3 brackets)",
+          "tagline": "Wide window or balcony door",
+          "description": "Drills and levels one wide single rod with center support bracket.",
+          "ucMumbaiBenchmark": 229,
+          "proposedPrice": 199,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "cr-2-2b",
+          "title": "Double Rod (up to 2 brackets)",
+          "tagline": "Sheer + blackout rod set",
+          "description": "Mounts double-layer curtain brackets accurately with level check.",
+          "ucMumbaiBenchmark": 229,
+          "proposedPrice": 199,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "cr-2-3b",
+          "title": "Double Rod (3 brackets)",
+          "tagline": "Wide double-layer rod",
+          "description": "Heavy-duty 3-bracket double curtain rod installation.",
+          "ucMumbaiBenchmark": 249,
+          "proposedPrice": 229,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "4TYgHsWR2i39QZAROg7h",
+      "createIfMissing": false,
+      "existingName": "Mosquito net installation",
+      "existingPrice": 149,
+      "existingDuration": 30,
+      "name": "Mosquito Net Installation",
+      "slug": "mosquito-net-installation",
+      "serviceCategoryId": "GEcohfW1yLx44GYwxbmz",
+      "isPackage": false,
+      "displayOrder": 3,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 139,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "curtain_window",
+      "imageAlt": "Mosquito Net Installation service by Repair Series",
+      "shortDescription": "Clean fitting for magnetic, Velcro or framed mosquito nets on apartment windows and ventilators. Keeps bugs out while maintaining airflow. Mosqui",
+      "description": "Clean fitting for magnetic, Velcro or framed mosquito nets on apartment windows and ventilators. Keeps bugs out while maintaining airflow. Mosquito net fabric and Velcro/frame materials are billed extra if required.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Mosquito Net Installation at Home | Repair Series",
+      "seoDescription": "Clean fitting for magnetic, Velcro or framed mosquito nets on apartment windows and ventilators. Keeps bugs out while maintaining airflow. Mosquito net fab",
+      "searchKeywords": [
+        "mosquito net installation",
+        "window mesh fitting",
+        "anti mosquito screen"
+      ],
+      "variations": [
+        {
+          "id": "mn-sm",
+          "title": "Small Window (up to 2 × 3 ft)",
+          "tagline": "Bathroom or kitchen vent",
+          "description": "Measures and mounts mosquito mesh on one small window.",
+          "ucMumbaiBenchmark": 149,
+          "proposedPrice": 139,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "mn-md",
+          "title": "Medium Window (up to 5 × 6 ft)",
+          "tagline": "Bedroom standard window",
+          "description": "Fits mesh cleanly around one medium window frame.",
+          "ucMumbaiBenchmark": 249,
+          "proposedPrice": 229,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "mn-lg",
+          "title": "Large Window / Balcony (up to 7 × 8 ft)",
+          "tagline": "Large sliding or balcony bay",
+          "description": "Installs full-coverage mosquito net on one large opening.",
+          "ucMumbaiBenchmark": 399,
+          "proposedPrice": 349,
+          "existingPrice": null,
+          "duration": 60,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "mfcjaCLWkY1ial4ax07m",
+      "createIfMissing": false,
+      "existingName": "Blinds fitting inspection & measurement",
+      "existingPrice": 49,
+      "existingDuration": 20,
+      "name": "Window Blinds Fitting & Measurement",
+      "slug": "window-blinds-fitting-measurement",
+      "serviceCategoryId": "GEcohfW1yLx44GYwxbmz",
+      "isPackage": false,
+      "displayOrder": 4,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 49,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "curtain_window",
+      "imageAlt": "Window Blinds Fitting & Measurement service by Repair Series",
+      "shortDescription": "Exact window measurements before ordering blinds, plus neat level installation for manual roller/zebra or motorized blinds. Includes smooth roll-",
+      "description": "Exact window measurements before ordering blinds, plus neat level installation for manual roller/zebra or motorized blinds. Includes smooth roll-test and bracket check. Blinds and electrical power points for motorized units are extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Window Blinds Fitting & Measurement at Home | Repair Series",
+      "seoDescription": "Exact window measurements before ordering blinds, plus neat level installation for manual roller/zebra or motorized blinds. Includes smooth roll-test and b",
+      "searchKeywords": [
+        "blinds installation",
+        "roller blinds fitting",
+        "blinds measurement"
+      ],
+      "variations": [
+        {
+          "id": "bl-measure",
+          "title": "Measurement for Blinds",
+          "tagline": "Site visit & sizing sheet",
+          "description": "Accurate width/drop measurements for blinds ordering; adjustable on installation.",
+          "ucMumbaiBenchmark": 49,
+          "proposedPrice": 49,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "bl-manual",
+          "title": "Non-Motorized Blinds Fitting",
+          "tagline": "Roller, zebra or Venetian",
+          "description": "Drills brackets and fits one manual blind set with cord safety test.",
+          "ucMumbaiBenchmark": 199,
+          "proposedPrice": 179,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "bl-motor",
+          "title": "Motorized Blinds Fitting",
+          "tagline": "Smart motorized blind unit",
+          "description": "Mounts motorized blind brackets and checks smooth mechanical travel.",
+          "ucMumbaiBenchmark": 299,
+          "proposedPrice": 269,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "J6YNeE6Mi3eo5CJNVqXy",
+      "createIfMissing": false,
+      "existingName": "Window accessories",
+      "existingPrice": 99,
+      "existingDuration": 30,
+      "name": "Window Accessories Installation",
+      "slug": "window-accessories-installation",
+      "serviceCategoryId": "GEcohfW1yLx44GYwxbmz",
+      "isPackage": false,
+      "displayOrder": 5,
+      "duration": 15,
+      "revisitDays": 30,
+      "proposedPrice": 89,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "curtain_window",
+      "imageAlt": "Window Accessories Installation service by Repair Series",
+      "shortDescription": "Quick fitting or replacement of wooden window hooks, latches and handles for safer, tighter closing. Hardware accessories are billed extra if not",
+      "description": "Quick fitting or replacement of wooden window hooks, latches and handles for safer, tighter closing. Hardware accessories are billed extra if not already on hand.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Window Accessories Installation at Home | Repair Series",
+      "seoDescription": "Quick fitting or replacement of wooden window hooks, latches and handles for safer, tighter closing. Hardware accessories are billed extra if not already o",
+      "searchKeywords": [
+        "window hook",
+        "window latch",
+        "window handle replacement"
+      ],
+      "variations": [
+        {
+          "id": "wa-hook",
+          "title": "Window Hook",
+          "tagline": "Wind hook / stay fitting",
+          "description": "Mounts or replaces a window wind hook.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 89,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "wa-latch",
+          "title": "Window Latch",
+          "tagline": "Safety latch or tower bolt",
+          "description": "Installs a new window latch aligned to the frame.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 89,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "wa-handle",
+          "title": "Window Handle",
+          "tagline": "Grip handle replacement",
+          "description": "Fits or replaces one wooden window pull handle.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 89,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "ZoZSolvsCLt5b7N2NmKO",
+      "createIfMissing": false,
+      "existingName": "Window AC frame install/uninstall",
+      "existingPrice": 99,
+      "existingDuration": 30,
+      "name": "Window AC Frame Install / Removal",
+      "slug": "window-ac-frame-install-removal",
+      "serviceCategoryId": "GEcohfW1yLx44GYwxbmz",
+      "isPackage": false,
+      "displayOrder": 6,
+      "duration": 45,
+      "revisitDays": 30,
+      "proposedPrice": 99,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "curtain_window",
+      "imageAlt": "Window AC Frame Install / Removal service by Repair Series",
+      "shortDescription": "Carpentry support for wooden Window AC frames — installing a sturdy mounting frame or neatly closing the window opening with plywood after AC rem",
+      "description": "Carpentry support for wooden Window AC frames — installing a sturdy mounting frame or neatly closing the window opening with plywood after AC removal. Plywood sheets, sealant and framing timber are billed extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Window AC Frame Install / Removal at Home | Repair Series",
+      "seoDescription": "Carpentry support for wooden Window AC frames — installing a sturdy mounting frame or neatly closing the window opening with plywood after AC removal. Plyw",
+      "searchKeywords": [
+        "window ac frame",
+        "ac wooden frame",
+        "close window after ac removal"
+      ],
+      "variations": [
+        {
+          "id": "ac-close",
+          "title": "Window Closing (post AC removal)",
+          "tagline": "Temporary/wood panel sealing",
+          "description": "Covers empty AC cutout with customer-supplied board/panel.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 99,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "ac-frame",
+          "title": "Window AC Frame Installation",
+          "tagline": "Timber frame carpentry",
+          "description": "Measures, fits and secures a wooden support frame ready for AC mounting.",
+          "ucMumbaiBenchmark": 349,
+          "proposedPrice": 319,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "NzHwGdjJCwG2uWyhYPs7",
+      "createIfMissing": false,
+      "existingName": "Window misalignment/jam repair",
+      "existingPrice": 149,
+      "existingDuration": 30,
+      "name": "Window Misalignment & Jam Repair",
+      "slug": "window-misalignment-jam-repair",
+      "serviceCategoryId": "GEcohfW1yLx44GYwxbmz",
+      "isPackage": false,
+      "displayOrder": 7,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 139,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "curtain_window",
+      "imageAlt": "Window Misalignment & Jam Repair service by Repair Series",
+      "shortDescription": "Fixes stuck, swollen or crooked wooden windows that refuse to latch cleanly. Includes hinge servicing and clearance tuning so windows glide easil",
+      "description": "Fixes stuck, swollen or crooked wooden windows that refuse to latch cleanly. Includes hinge servicing and clearance tuning so windows glide easily. Spare hinges or handles cost extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Window Misalignment & Jam Repair at Home | Repair Series",
+      "seoDescription": "Fixes stuck, swollen or crooked wooden windows that refuse to latch cleanly. Includes hinge servicing and clearance tuning so windows glide easily. Spare h",
+      "searchKeywords": [
+        "window jam repair",
+        "window alignment",
+        "wooden window repair"
+      ],
+      "variations": [
+        {
+          "id": "wm-hinge",
+          "title": "Window Hinge Repair / Replace",
+          "tagline": "1 window hinge",
+          "description": "Tightens or replaces a damaged wooden window hinge.",
+          "ucMumbaiBenchmark": 149,
+          "proposedPrice": 139,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "wm-align",
+          "title": "Misalignment / Jam Repair",
+          "tagline": "Planing & frame alignment",
+          "description": "Adjusts rubbing edges so one stuck wooden window shuts effortlessly.",
+          "ucMumbaiBenchmark": 199,
+          "proposedPrice": 179,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "2zCyM9kmG3WqHtjfHsNA",
+      "createIfMissing": false,
+      "existingName": "Combo for furniture repair",
+      "existingPrice": 199,
+      "existingDuration": 30,
+      "name": "Furniture Repair Combo",
+      "slug": "furniture-repair-combo",
+      "serviceCategoryId": "2tzmhyTzFdFwAkw6mJAW",
+      "isPackage": true,
+      "displayOrder": 1,
+      "duration": 45,
+      "revisitDays": 30,
+      "proposedPrice": 179,
+      "ucMumbaiBenchmark": 199,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "furniture_repair",
+      "imageAlt": "Furniture Repair Combo service by Repair Series",
+      "shortDescription": "Tackle creaky beds, wobbly dining chairs, unstable tables and loose wooden sofa legs together in one carpenter visit. Includes inspection and fir",
+      "description": "Tackle creaky beds, wobbly dining chairs, unstable tables and loose wooden sofa legs together in one carpenter visit. Includes inspection and firm structural tightening; wood adhesive, brackets or timber replacements are extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Furniture Repair Combo at Home | Repair Series",
+      "seoDescription": "Tackle creaky beds, wobbly dining chairs, unstable tables and loose wooden sofa legs together in one carpenter visit. Includes inspection and firm structur",
+      "searchKeywords": [
+        "furniture repair combo",
+        "bed chair repair package"
+      ],
+      "variations": []
+    },
+    {
+      "id": "8SnVyYzp71FE31Xz0Mpb",
+      "createIfMissing": false,
+      "existingName": "Wooden bed repair",
+      "existingPrice": 199,
+      "existingDuration": 45,
+      "name": "Wooden Bed Repair",
+      "slug": "wooden-bed-repair",
+      "serviceCategoryId": "2tzmhyTzFdFwAkw6mJAW",
+      "isPackage": false,
+      "displayOrder": 2,
+      "duration": 45,
+      "revisitDays": 30,
+      "proposedPrice": 179,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "furniture_repair",
+      "imageAlt": "Wooden Bed Repair service by Repair Series",
+      "shortDescription": "Stop squeaking, shaking or sagging wooden beds. Our carpenter inspects bed frame joints, headboards and under-mattress support slats, reinforces ",
+      "description": "Stop squeaking, shaking or sagging wooden beds. Our carpenter inspects bed frame joints, headboards and under-mattress support slats, reinforces weak fasteners and checks balance. Brackets, extra planks and screws are charged separately.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Wooden Bed Repair at Home | Repair Series",
+      "seoDescription": "Stop squeaking, shaking or sagging wooden beds. Our carpenter inspects bed frame joints, headboards and under-mattress support slats, reinforces weak faste",
+      "searchKeywords": [
+        "wooden bed repair",
+        "creaky bed fix",
+        "bed headboard repair",
+        "bed support slat"
+      ],
+      "variations": [
+        {
+          "id": "br-head",
+          "title": "Headboard Repair",
+          "tagline": "Tighten loose headboard joints",
+          "description": "Re-secures wobbling headboards and strengthens wall/frame mounts.",
+          "ucMumbaiBenchmark": 199,
+          "proposedPrice": 179,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "br-support",
+          "title": "Bed Frame / Support Repair",
+          "tagline": "Slats, corner L-clamps & legs",
+          "description": "Reinforces sagging frame rails, slats or loose leg joints.",
+          "ucMumbaiBenchmark": 299,
+          "proposedPrice": 269,
+          "existingPrice": null,
+          "duration": 60,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "CNXc5k2kTNQQ97zlk53b",
+      "createIfMissing": false,
+      "existingName": "Wooden chair, table, sofa repair",
+      "existingPrice": 49,
+      "existingDuration": 30,
+      "name": "Wooden Chair, Table & Sofa Repair",
+      "slug": "wooden-chair-table-sofa-repair",
+      "serviceCategoryId": "2tzmhyTzFdFwAkw6mJAW",
+      "isPackage": false,
+      "displayOrder": 3,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 49,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "furniture_repair",
+      "imageAlt": "Wooden Chair, Table & Sofa Repair service by Repair Series",
+      "shortDescription": "Fixes squeaky, wobbly or unbalanced wooden chairs, dining tables and sofa frames at home. Includes joint tightening, basic leveling and stability",
+      "description": "Fixes squeaky, wobbly or unbalanced wooden chairs, dining tables and sofa frames at home. Includes joint tightening, basic leveling and stability testing. Spare legs, brackets, buffers and wood glue are extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Wooden Chair, Table & Sofa Repair at Home | Repair Series",
+      "seoDescription": "Fixes squeaky, wobbly or unbalanced wooden chairs, dining tables and sofa frames at home. Includes joint tightening, basic leveling and stability testing. ",
+      "searchKeywords": [
+        "wooden chair repair",
+        "wooden table repair",
+        "wooden sofa repair",
+        "furniture joint repair"
+      ],
+      "variations": [
+        {
+          "id": "fr-buf-chair",
+          "title": "Chair Plastic Buffer Install",
+          "tagline": "Protect floors & stop wobble",
+          "description": "Fits protective plastic buffers on chair legs.",
+          "ucMumbaiBenchmark": 49,
+          "proposedPrice": 49,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "fr-buf-table",
+          "title": "Table Plastic Buffer Install",
+          "tagline": "Floor-safe leg caps",
+          "description": "Installs leveling buffers under table legs.",
+          "ucMumbaiBenchmark": 49,
+          "proposedPrice": 49,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "fr-table-bal",
+          "title": "Table Balance Issue",
+          "tagline": "Stop table rocking",
+          "description": "Levels uneven wooden table legs for steady seating.",
+          "ucMumbaiBenchmark": 49,
+          "proposedPrice": 69,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "fr-sofa-leg",
+          "title": "Wooden Sofa Leg Repair",
+          "tagline": "Tighten or re-mount sofa leg",
+          "description": "Secures loose or tilted wooden sofa legs.",
+          "ucMumbaiBenchmark": 79,
+          "proposedPrice": 89,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "fr-chair-sq",
+          "title": "Wooden Chair Repair (Wobbly / Balance)",
+          "tagline": "Tighten joints & balance",
+          "description": "Eliminates squeaks and wobble on one wooden chair.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 89,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "fr-table-sq",
+          "title": "Wooden Table Squeaky / Wobbly",
+          "tagline": "Tighten aprons & legs",
+          "description": "Reinforces loose bolts and timber joints on one table.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 89,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "fr-sofa-sq",
+          "title": "Wooden Sofa Squeaky / Frame",
+          "tagline": "Frame creak & joint fix",
+          "description": "Tightens sofa frame fasteners to reduce movement and creaking.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 99,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "Y71ER8aT4eN46GGOiaZj",
+      "createIfMissing": false,
+      "existingName": "Single bed assembly",
+      "existingPrice": 449,
+      "existingDuration": 45,
+      "name": "Single Bed Assembly",
+      "slug": "single-bed-assembly",
+      "serviceCategoryId": "cEI7ajVKejMu187s3QIj",
+      "isPackage": false,
+      "displayOrder": 1,
+      "duration": 90,
+      "revisitDays": 30,
+      "proposedPrice": 399,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "furniture_assembly",
+      "imageAlt": "Single Bed Assembly service by Repair Series",
+      "shortDescription": "Careful unpacking checks, full flat-pack assembly, bolt tightening and leveling of one single wooden or engineered-wood bed. Packaging cleanup in",
+      "description": "Careful unpacking checks, full flat-pack assembly, bolt tightening and leveling of one single wooden or engineered-wood bed. Packaging cleanup included; missing hardware or replacement brackets are extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Single Bed Assembly at Home | Repair Series",
+      "seoDescription": "Careful unpacking checks, full flat-pack assembly, bolt tightening and leveling of one single wooden or engineered-wood bed. Packaging cleanup included; mi",
+      "searchKeywords": [
+        "single bed assembly",
+        "bed installation",
+        "flat pack bed"
+      ],
+      "variations": [
+        {
+          "id": "sba-no-st",
+          "title": "Without Storage",
+          "tagline": "Standard single bed frame",
+          "description": "Assembles one non-storage single bed and checks slat alignment.",
+          "ucMumbaiBenchmark": 449,
+          "proposedPrice": 399,
+          "existingPrice": null,
+          "duration": 90,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "sba-st",
+          "title": "With Storage",
+          "tagline": "Box or drawer storage bed",
+          "description": "Assembles storage panels, headboard and mattress deck.",
+          "ucMumbaiBenchmark": 549,
+          "proposedPrice": 499,
+          "existingPrice": null,
+          "duration": 120,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "lC7wGIv6lrpoBgWIKGYY",
+      "createIfMissing": false,
+      "existingName": "Double bed assembly",
+      "existingPrice": 599,
+      "existingDuration": 60,
+      "name": "Double Bed Assembly",
+      "slug": "double-bed-assembly",
+      "serviceCategoryId": "cEI7ajVKejMu187s3QIj",
+      "isPackage": false,
+      "displayOrder": 2,
+      "duration": 150,
+      "revisitDays": 30,
+      "proposedPrice": 549,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "furniture_assembly",
+      "imageAlt": "Double Bed Assembly service by Repair Series",
+      "shortDescription": "Complete assembly and stability inspection for one queen or king double bed (solid or engineered wood). Ensures creak-free joints and level legs.",
+      "description": "Complete assembly and stability inspection for one queen or king double bed (solid or engineered wood). Ensures creak-free joints and level legs. Spare screws/brackets outside the box are charged extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Double Bed Assembly at Home | Repair Series",
+      "seoDescription": "Complete assembly and stability inspection for one queen or king double bed (solid or engineered wood). Ensures creak-free joints and level legs. Spare scr",
+      "searchKeywords": [
+        "double bed assembly",
+        "queen bed assembly",
+        "king bed installation"
+      ],
+      "variations": [
+        {
+          "id": "dba-no-st",
+          "title": "Without Storage",
+          "tagline": "Standard double/queen bed",
+          "description": "Full frame assembly and bolt torque check.",
+          "ucMumbaiBenchmark": 599,
+          "proposedPrice": 549,
+          "existingPrice": null,
+          "duration": 120,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "dba-st",
+          "title": "With Storage",
+          "tagline": "Box or pull-out storage bed",
+          "description": "Complete assembly of storage compartments, drawers and frame.",
+          "ucMumbaiBenchmark": 899,
+          "proposedPrice": 799,
+          "existingPrice": null,
+          "duration": 180,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "nB71BxayCSxYTS0Pr8JO",
+      "createIfMissing": false,
+      "existingName": "Hydraulic bed assembly",
+      "existingPrice": 1299,
+      "existingDuration": 90,
+      "name": "Hydraulic Bed Assembly",
+      "slug": "hydraulic-bed-assembly",
+      "serviceCategoryId": "cEI7ajVKejMu187s3QIj",
+      "isPackage": false,
+      "displayOrder": 3,
+      "duration": 120,
+      "revisitDays": 30,
+      "proposedPrice": 1149,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "furniture_assembly",
+      "imageAlt": "Hydraulic Bed Assembly service by Repair Series",
+      "shortDescription": "Precision assembly and lift-mechanism calibration for single or double hydraulic storage beds. Ensures balanced gas-lift movement and safe closin",
+      "description": "Precision assembly and lift-mechanism calibration for single or double hydraulic storage beds. Ensures balanced gas-lift movement and safe closing. Hydraulic pistons outside the original kit are extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Hydraulic Bed Assembly at Home | Repair Series",
+      "seoDescription": "Precision assembly and lift-mechanism calibration for single or double hydraulic storage beds. Ensures balanced gas-lift movement and safe closing. Hydraul",
+      "searchKeywords": [
+        "hydraulic bed assembly",
+        "lift bed installation",
+        "storage bed carpenter"
+      ],
+      "variations": [
+        {
+          "id": "hba-single",
+          "title": "Single Hydraulic Bed",
+          "tagline": "Single gas-lift storage",
+          "description": "Full assembly and piston tension balancing.",
+          "ucMumbaiBenchmark": 1299,
+          "proposedPrice": 1149,
+          "existingPrice": null,
+          "duration": 120,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "hba-double",
+          "title": "Double Hydraulic Bed",
+          "tagline": "Queen/king gas-lift bed",
+          "description": "Full double frame, box and dual hydraulic lift installation.",
+          "ucMumbaiBenchmark": 1499,
+          "proposedPrice": 1349,
+          "existingPrice": null,
+          "duration": 180,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "AUx517ezduLoEsjDwuHa",
+      "createIfMissing": false,
+      "existingName": "Single door wardrobe assembly",
+      "existingPrice": 599,
+      "existingDuration": 120,
+      "name": "Single Door Wardrobe Assembly",
+      "slug": "single-door-wardrobe-assembly",
+      "serviceCategoryId": "cEI7ajVKejMu187s3QIj",
+      "isPackage": false,
+      "displayOrder": 4,
+      "duration": 120,
+      "revisitDays": 30,
+      "proposedPrice": 549,
+      "ucMumbaiBenchmark": 599,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "furniture_assembly",
+      "imageAlt": "Single Door Wardrobe Assembly service by Repair Series",
+      "shortDescription": "Flat-pack assembly, hinge leveling and shelf fitting for one single-door engineered or solid wood wardrobe. Includes basic cleanup; wall-anchorin",
+      "description": "Flat-pack assembly, hinge leveling and shelf fitting for one single-door engineered or solid wood wardrobe. Includes basic cleanup; wall-anchoring L-brackets or missing parts are billed extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Single Door Wardrobe Assembly at Home | Repair Series",
+      "seoDescription": "Flat-pack assembly, hinge leveling and shelf fitting for one single-door engineered or solid wood wardrobe. Includes basic cleanup; wall-anchoring L-bracke",
+      "searchKeywords": [
+        "single door wardrobe assembly",
+        "almirah assembly",
+        "1 door cupboard"
+      ],
+      "variations": []
+    },
+    {
+      "id": "bdxy3VwJInw5q9jDmqYE",
+      "createIfMissing": false,
+      "existingName": "Double door wardrobe assembly",
+      "existingPrice": 849,
+      "existingDuration": 120,
+      "name": "Double Door Wardrobe Assembly",
+      "slug": "double-door-wardrobe-assembly",
+      "serviceCategoryId": "cEI7ajVKejMu187s3QIj",
+      "isPackage": false,
+      "displayOrder": 5,
+      "duration": 120,
+      "revisitDays": 30,
+      "proposedPrice": 749,
+      "ucMumbaiBenchmark": 849,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "furniture_assembly",
+      "imageAlt": "Double Door Wardrobe Assembly service by Repair Series",
+      "shortDescription": "End-to-end assembly of one two-door wardrobe including back panel alignment, concealed hinges, handles and hanging rods. Verified straight doors ",
+      "description": "End-to-end assembly of one two-door wardrobe including back panel alignment, concealed hinges, handles and hanging rods. Verified straight doors and cleanup included; extra hardware is billed separately.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Double Door Wardrobe Assembly at Home | Repair Series",
+      "seoDescription": "End-to-end assembly of one two-door wardrobe including back panel alignment, concealed hinges, handles and hanging rods. Verified straight doors and cleanu",
+      "searchKeywords": [
+        "double door wardrobe assembly",
+        "2 door wardrobe fitting"
+      ],
+      "variations": []
+    },
+    {
+      "id": "cd7MkofRnUlNd7TIeXzF",
+      "createIfMissing": false,
+      "existingName": "Three door wardrobe assembly",
+      "existingPrice": 949,
+      "existingDuration": 150,
+      "name": "Three Door Wardrobe Assembly",
+      "slug": "three-door-wardrobe-assembly",
+      "serviceCategoryId": "cEI7ajVKejMu187s3QIj",
+      "isPackage": false,
+      "displayOrder": 6,
+      "duration": 150,
+      "revisitDays": 30,
+      "proposedPrice": 899,
+      "ucMumbaiBenchmark": 949,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "furniture_assembly",
+      "imageAlt": "Three Door Wardrobe Assembly service by Repair Series",
+      "shortDescription": "Complete assembly and shutter alignment for one three-door modular wardrobe with internal shelves and drawers. Missing kit fasteners or wall-safe",
+      "description": "Complete assembly and shutter alignment for one three-door modular wardrobe with internal shelves and drawers. Missing kit fasteners or wall-safety anchors are charged separately.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Three Door Wardrobe Assembly at Home | Repair Series",
+      "seoDescription": "Complete assembly and shutter alignment for one three-door modular wardrobe with internal shelves and drawers. Missing kit fasteners or wall-safety anchors",
+      "searchKeywords": [
+        "three door wardrobe assembly",
+        "3 door wardrobe carpenter"
+      ],
+      "variations": []
+    },
+    {
+      "id": "HrWKo6PLEE20V2sDdvQa",
+      "createIfMissing": false,
+      "existingName": "Four door wardrobe assembly",
+      "existingPrice": 1049,
+      "existingDuration": 180,
+      "name": "Four Door Wardrobe Assembly",
+      "slug": "four-door-wardrobe-assembly",
+      "serviceCategoryId": "cEI7ajVKejMu187s3QIj",
+      "isPackage": false,
+      "displayOrder": 7,
+      "duration": 180,
+      "revisitDays": 30,
+      "proposedPrice": 999,
+      "ucMumbaiBenchmark": 1049,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "furniture_assembly",
+      "imageAlt": "Four Door Wardrobe Assembly service by Repair Series",
+      "shortDescription": "Full assembly of a large four-door wardrobe including internal dividers, drawer channels, soft-close hinges and final door leveling. Spare hardwa",
+      "description": "Full assembly of a large four-door wardrobe including internal dividers, drawer channels, soft-close hinges and final door leveling. Spare hardware or wall-anchoring kits are extra if required.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Four Door Wardrobe Assembly at Home | Repair Series",
+      "seoDescription": "Full assembly of a large four-door wardrobe including internal dividers, drawer channels, soft-close hinges and final door leveling. Spare hardware or wall",
+      "searchKeywords": [
+        "four door wardrobe assembly",
+        "4 door almirah assembly"
+      ],
+      "variations": []
+    },
+    {
+      "id": "wsgFcffi7trjOUdYn5kp",
+      "createIfMissing": false,
+      "existingName": "Study table assembly",
+      "existingPrice": 449,
+      "existingDuration": 45,
+      "name": "Study Table Assembly",
+      "slug": "study-table-assembly",
+      "serviceCategoryId": "cEI7ajVKejMu187s3QIj",
+      "isPackage": false,
+      "displayOrder": 8,
+      "duration": 90,
+      "revisitDays": 30,
+      "proposedPrice": 399,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "furniture_assembly",
+      "imageAlt": "Study Table Assembly service by Repair Series",
+      "shortDescription": "Neat assembly and leveling of flat-pack study or computer desks, including leg alignment and optional drawers. Replacement cam locks or screws be",
+      "description": "Neat assembly and leveling of flat-pack study or computer desks, including leg alignment and optional drawers. Replacement cam locks or screws beyond the supplied box are extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Study Table Assembly at Home | Repair Series",
+      "seoDescription": "Neat assembly and leveling of flat-pack study or computer desks, including leg alignment and optional drawers. Replacement cam locks or screws beyond the s",
+      "searchKeywords": [
+        "study table assembly",
+        "computer desk assembly",
+        "work from home table"
+      ],
+      "variations": [
+        {
+          "id": "sta-no-dr",
+          "title": "Without Drawers",
+          "tagline": "Open frame desk",
+          "description": "Assembles table top, legs and modesty panel with wobble check.",
+          "ucMumbaiBenchmark": 449,
+          "proposedPrice": 399,
+          "existingPrice": null,
+          "duration": 60,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "sta-dr",
+          "title": "With Drawers",
+          "tagline": "Desk with storage drawers",
+          "description": "Full desk assembly plus drawer channel installation and alignment.",
+          "ucMumbaiBenchmark": 699,
+          "proposedPrice": 599,
+          "existingPrice": null,
+          "duration": 120,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "eMCoxQvsz0Kgyy9S1HcV",
+      "createIfMissing": false,
+      "existingName": "Standing table assembly",
+      "existingPrice": 999,
+      "existingDuration": 150,
+      "name": "Standing Desk Assembly",
+      "slug": "standing-desk-assembly",
+      "serviceCategoryId": "cEI7ajVKejMu187s3QIj",
+      "isPackage": false,
+      "displayOrder": 9,
+      "duration": 120,
+      "revisitDays": 30,
+      "proposedPrice": 899,
+      "ucMumbaiBenchmark": 999,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "furniture_assembly",
+      "imageAlt": "Standing Desk Assembly service by Repair Series",
+      "shortDescription": "Mechanical frame assembly, desktop mounting and cable-tray fitting for one sit-stand or height-adjustable desk. Includes basic lift test; electri",
+      "description": "Mechanical frame assembly, desktop mounting and cable-tray fitting for one sit-stand or height-adjustable desk. Includes basic lift test; electrical socket work is excluded.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Standing Desk Assembly at Home | Repair Series",
+      "seoDescription": "Mechanical frame assembly, desktop mounting and cable-tray fitting for one sit-stand or height-adjustable desk. Includes basic lift test; electrical socket",
+      "searchKeywords": [
+        "standing desk assembly",
+        "height adjustable desk carpenter"
+      ],
+      "variations": []
+    },
+    {
+      "id": "Mm5TZ34duxQwqNdx8K9B",
+      "createIfMissing": false,
+      "existingName": "Coffee table assembly",
+      "existingPrice": 269,
+      "existingDuration": 30,
+      "name": "Coffee Table Assembly",
+      "slug": "coffee-table-assembly",
+      "serviceCategoryId": "cEI7ajVKejMu187s3QIj",
+      "isPackage": false,
+      "displayOrder": 10,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 249,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "furniture_assembly",
+      "imageAlt": "Coffee Table Assembly service by Repair Series",
+      "shortDescription": "Quick, wobble-free assembly of center, coffee or nested tables with glass/wood top care. Extra missing fasteners are billed at actual cost.",
+      "description": "Quick, wobble-free assembly of center, coffee or nested tables with glass/wood top care. Extra missing fasteners are billed at actual cost.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Coffee Table Assembly at Home | Repair Series",
+      "seoDescription": "Quick, wobble-free assembly of center, coffee or nested tables with glass/wood top care. Extra missing fasteners are billed at actual cost.",
+      "searchKeywords": [
+        "coffee table assembly",
+        "center table fitting",
+        "nested table"
+      ],
+      "variations": [
+        {
+          "id": "cta-reg",
+          "title": "Regular Coffee Table",
+          "tagline": "Single table frame",
+          "description": "Assembles legs, lower shelf and tabletop cleanly.",
+          "ucMumbaiBenchmark": 269,
+          "proposedPrice": 249,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "cta-fold",
+          "title": "Foldable / Lift-Top Table",
+          "tagline": "Hinged or foldable mechanism",
+          "description": "Mounts folding hinges and verifies smooth lift action.",
+          "ucMumbaiBenchmark": 399,
+          "proposedPrice": 349,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "cta-nest",
+          "title": "Nest of Tables",
+          "tagline": "Set of 2–3 nested tables",
+          "description": "Complete assembly and spacing check for nested sets.",
+          "ucMumbaiBenchmark": 499,
+          "proposedPrice": 449,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "wCt6hwqpGU32d7gx4Mn6",
+      "createIfMissing": false,
+      "existingName": "Office chair assembly",
+      "existingPrice": 249,
+      "existingDuration": 30,
+      "name": "Office Chair Assembly",
+      "slug": "office-chair-assembly",
+      "serviceCategoryId": "cEI7ajVKejMu187s3QIj",
+      "isPackage": false,
+      "displayOrder": 11,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 219,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "furniture_assembly",
+      "imageAlt": "Office Chair Assembly service by Repair Series",
+      "shortDescription": "Assembles one flat-pack office, study or ergonomic chair including caster wheels, gas lift, armrest alignment and swivel test. Includes cleanup; ",
+      "description": "Assembles one flat-pack office, study or ergonomic chair including caster wheels, gas lift, armrest alignment and swivel test. Includes cleanup; spare parts beyond the box cost extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Office Chair Assembly at Home | Repair Series",
+      "seoDescription": "Assembles one flat-pack office, study or ergonomic chair including caster wheels, gas lift, armrest alignment and swivel test. Includes cleanup; spare part",
+      "searchKeywords": [
+        "office chair assembly",
+        "ergonomic chair fitting",
+        "computer chair"
+      ],
+      "variations": [
+        {
+          "id": "oca-nowheel",
+          "title": "Without Wheels",
+          "tagline": "Fixed-leg visitor/study chair",
+          "description": "Assembles seat, backrest and fixed leg frame.",
+          "ucMumbaiBenchmark": 249,
+          "proposedPrice": 219,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "oca-hyd-noarm",
+          "title": "Hydraulic (Without Arms)",
+          "tagline": "Swivel chair, armless",
+          "description": "Fits wheel base, gas lift cylinder and backrest.",
+          "ucMumbaiBenchmark": 299,
+          "proposedPrice": 249,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "oca-hyd-arm",
+          "title": "Hydraulic (With Arm Support)",
+          "tagline": "Standard ergonomic chair",
+          "description": "Full assembly of armrests, tilt mechanism, wheels and gas lift.",
+          "ucMumbaiBenchmark": 299,
+          "proposedPrice": 269,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "52RR2hNPadYVWpqZZMOu",
+      "createIfMissing": false,
+      "existingName": "Book shelf/bookcase assembly & installation",
+      "existingPrice": 249,
+      "existingDuration": 45,
+      "name": "Bookshelf Assembly & Installation",
+      "slug": "bookshelf-assembly-installation",
+      "serviceCategoryId": "cEI7ajVKejMu187s3QIj",
+      "isPackage": false,
+      "displayOrder": 12,
+      "duration": 45,
+      "revisitDays": 30,
+      "proposedPrice": 219,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "shelf_cabinet",
+      "imageAlt": "Bookshelf Assembly & Installation service by Repair Series",
+      "shortDescription": "Assembles flat-pack bookcases or modular bookshelves with tight cam joints, shelf pins and anti-tip leveling. Wall anchoring brackets/drilling bi",
+      "description": "Assembles flat-pack bookcases or modular bookshelves with tight cam joints, shelf pins and anti-tip leveling. Wall anchoring brackets/drilling bits for porcelain tiles cost extra if required.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Bookshelf Assembly & Installation at Home | Repair Series",
+      "seoDescription": "Assembles flat-pack bookcases or modular bookshelves with tight cam joints, shelf pins and anti-tip leveling. Wall anchoring brackets/drilling bits for por",
+      "searchKeywords": [
+        "bookshelf assembly",
+        "bookcase installation",
+        "library rack fitting"
+      ],
+      "variations": [
+        {
+          "id": "bs-1",
+          "title": "Single Shelf Unit",
+          "tagline": "Compact 1-tier unit",
+          "description": "Assembly and leveling of 1-shelf unit.",
+          "ucMumbaiBenchmark": 249,
+          "proposedPrice": 219,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "bs-3",
+          "title": "3-Shelf Bookcase",
+          "tagline": "Small standing bookcase",
+          "description": "Full assembly and alignment of 3-shelf rack.",
+          "ucMumbaiBenchmark": 299,
+          "proposedPrice": 269,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "bs-6",
+          "title": "6-Shelf Bookcase",
+          "tagline": "Medium bookcase",
+          "description": "Assembly of tall 6-tier bookcase.",
+          "ucMumbaiBenchmark": 399,
+          "proposedPrice": 349,
+          "existingPrice": null,
+          "duration": 60,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "bs-9",
+          "title": "9-Shelf Bookcase",
+          "tagline": "Large display rack",
+          "description": "Assembly and brace tightening for 9-tier rack.",
+          "ucMumbaiBenchmark": 499,
+          "proposedPrice": 449,
+          "existingPrice": null,
+          "duration": 75,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "bs-12",
+          "title": "12-Shelf Bookcase",
+          "tagline": "Extra-large library unit",
+          "description": "Complete assembly of 12-compartment shelving unit.",
+          "ucMumbaiBenchmark": 599,
+          "proposedPrice": 549,
+          "existingPrice": null,
+          "duration": 90,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "SJ5m8BXjmP5FgoFdE2Cd",
+      "createIfMissing": false,
+      "existingName": "Shelving unit assembly & installation",
+      "existingPrice": 199,
+      "existingDuration": 30,
+      "name": "Shelving Unit Assembly & Installation",
+      "slug": "shelving-unit-assembly-installation",
+      "serviceCategoryId": "cEI7ajVKejMu187s3QIj",
+      "isPackage": false,
+      "displayOrder": 13,
+      "duration": 45,
+      "revisitDays": 30,
+      "proposedPrice": 179,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "shelf_cabinet",
+      "imageAlt": "Shelving Unit Assembly & Installation service by Repair Series",
+      "shortDescription": "Professional assembly of modular utility or display shelving racks. Includes cross-brace tightening and basic leveling. Customer supplies the uni",
+      "description": "Professional assembly of modular utility or display shelving racks. Includes cross-brace tightening and basic leveling. Customer supplies the unit; wall mounting anchors are extra if requested.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Shelving Unit Assembly & Installation at Home | Repair Series",
+      "seoDescription": "Professional assembly of modular utility or display shelving racks. Includes cross-brace tightening and basic leveling. Customer supplies the unit; wall mo",
+      "searchKeywords": [
+        "shelving unit assembly",
+        "storage rack installation",
+        "display shelf"
+      ],
+      "variations": [
+        {
+          "id": "su-1",
+          "title": "Compact Shelving Unit",
+          "tagline": "Basic utility rack",
+          "description": "Assembles one compact shelving rack.",
+          "ucMumbaiBenchmark": 199,
+          "proposedPrice": 179,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "su-4",
+          "title": "Up to 4 Shelves",
+          "tagline": "Medium multi-tier unit",
+          "description": "Full assembly and leveling of up to 4 tiers.",
+          "ucMumbaiBenchmark": 299,
+          "proposedPrice": 269,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "su-16",
+          "title": "Up to 16 Shelves / Cubes",
+          "tagline": "Modular cube system",
+          "description": "Assembly of large multi-cube shelving systems.",
+          "ucMumbaiBenchmark": 699,
+          "proposedPrice": 599,
+          "existingPrice": null,
+          "duration": 90,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "r5bEUAYoYjZytjBOLsNb",
+      "createIfMissing": false,
+      "existingName": "Shoe rack assembly",
+      "existingPrice": 199,
+      "existingDuration": 30,
+      "name": "Shoe Rack Assembly",
+      "slug": "shoe-rack-assembly",
+      "serviceCategoryId": "cEI7ajVKejMu187s3QIj",
+      "isPackage": false,
+      "displayOrder": 14,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 179,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "furniture_assembly",
+      "imageAlt": "Shoe Rack Assembly service by Repair Series",
+      "shortDescription": "Quick assembly for open, tiered or tilt-out wooden shoe racks with clean door alignment. Missing spare screws or wall anchors are charged separat",
+      "description": "Quick assembly for open, tiered or tilt-out wooden shoe racks with clean door alignment. Missing spare screws or wall anchors are charged separately.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Shoe Rack Assembly at Home | Repair Series",
+      "seoDescription": "Quick assembly for open, tiered or tilt-out wooden shoe racks with clean door alignment. Missing spare screws or wall anchors are charged separately.",
+      "searchKeywords": [
+        "shoe rack assembly",
+        "tilt out shoe rack"
+      ],
+      "variations": [
+        {
+          "id": "sr-reg",
+          "title": "Regular Shoe Rack",
+          "tagline": "Standard tiered rack",
+          "description": "Assembles one regular open or single-door shoe rack.",
+          "ucMumbaiBenchmark": 199,
+          "proposedPrice": 179,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "sr-tilt",
+          "title": "Tilt-Out Shoe Rack",
+          "tagline": "Flip-drawer shoe unit",
+          "description": "Fits tilt mechanisms carefully and levels front flaps.",
+          "ucMumbaiBenchmark": 349,
+          "proposedPrice": 299,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "muDMDmbzH5SGbMd6gNeT",
+      "createIfMissing": false,
+      "existingName": "Shoe cabinet assembly",
+      "existingPrice": 299,
+      "existingDuration": 45,
+      "name": "Shoe Cabinet Assembly",
+      "slug": "shoe-cabinet-assembly",
+      "serviceCategoryId": "cEI7ajVKejMu187s3QIj",
+      "isPackage": false,
+      "displayOrder": 15,
+      "duration": 60,
+      "revisitDays": 30,
+      "proposedPrice": 269,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "furniture_assembly",
+      "imageAlt": "Shoe Cabinet Assembly service by Repair Series",
+      "shortDescription": "Complete assembly and shutter leveling for enclosed shoe cabinets based on compartment count. Keeps entryway storage sturdy and wobble-free; extr",
+      "description": "Complete assembly and shutter leveling for enclosed shoe cabinets based on compartment count. Keeps entryway storage sturdy and wobble-free; extra hardware is billed separately.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Shoe Cabinet Assembly at Home | Repair Series",
+      "seoDescription": "Complete assembly and shutter leveling for enclosed shoe cabinets based on compartment count. Keeps entryway storage sturdy and wobble-free; extra hardware",
+      "searchKeywords": [
+        "shoe cabinet assembly",
+        "wooden shoe almirah",
+        "entryway cabinet"
+      ],
+      "variations": [
+        {
+          "id": "sc-2",
+          "title": "2 Compartments",
+          "tagline": "Compact enclosed cabinet",
+          "description": "Assembly and door leveling.",
+          "ucMumbaiBenchmark": 299,
+          "proposedPrice": 269,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "sc-3",
+          "title": "3 Compartments",
+          "tagline": "Medium shoe cabinet",
+          "description": "Assembly and hinge/flap alignment.",
+          "ucMumbaiBenchmark": 349,
+          "proposedPrice": 319,
+          "existingPrice": null,
+          "duration": 60,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "sc-4",
+          "title": "4 Compartments",
+          "tagline": "Large family cabinet",
+          "description": "Full assembly and back-panel stabilization.",
+          "ucMumbaiBenchmark": 449,
+          "proposedPrice": 399,
+          "existingPrice": null,
+          "duration": 75,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "sc-4p",
+          "title": "4+ Compartments",
+          "tagline": "Tall multi-door cabinet",
+          "description": "Complete assembly with shelf leveling.",
+          "ucMumbaiBenchmark": 549,
+          "proposedPrice": 499,
+          "existingPrice": null,
+          "duration": 90,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "aF5HHZ6dRNc0j0HeUUu9",
+      "createIfMissing": false,
+      "existingName": "Mandir assembly & installation",
+      "existingPrice": 199,
+      "existingDuration": 30,
+      "name": "Mandir Assembly & Installation",
+      "slug": "mandir-assembly-installation",
+      "serviceCategoryId": "cEI7ajVKejMu187s3QIj",
+      "isPackage": false,
+      "displayOrder": 16,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 199,
+      "ucMumbaiBenchmark": 199,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "shelf_cabinet",
+      "imageAlt": "Mandir Assembly & Installation service by Repair Series",
+      "shortDescription": "Careful assembly and optional wall mounting of one wooden home mandir/pooja unit with precise leveling and neat finish. Wall anchors or heavy til",
+      "description": "Careful assembly and optional wall mounting of one wooden home mandir/pooja unit with precise leveling and neat finish. Wall anchors or heavy tile drilling bits are extra if required.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Mandir Assembly & Installation at Home | Repair Series",
+      "seoDescription": "Careful assembly and optional wall mounting of one wooden home mandir/pooja unit with precise leveling and neat finish. Wall anchors or heavy tile drilling",
+      "searchKeywords": [
+        "mandir installation",
+        "wooden pooja unit assembly",
+        "wall mandir"
+      ],
+      "variations": []
+    },
+    {
+      "id": "DcHJTBIfHV1WbM3kHqtr",
+      "createIfMissing": false,
+      "existingName": "Cot assembly",
+      "existingPrice": 399,
+      "existingDuration": 30,
+      "name": "Baby Cot / Crib Assembly",
+      "slug": "baby-cot-crib-assembly",
+      "serviceCategoryId": "cEI7ajVKejMu187s3QIj",
+      "isPackage": false,
+      "displayOrder": 17,
+      "duration": 45,
+      "revisitDays": 30,
+      "proposedPrice": 349,
+      "ucMumbaiBenchmark": 399,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "furniture_assembly",
+      "imageAlt": "Baby Cot / Crib Assembly service by Repair Series",
+      "shortDescription": "Safe, thorough assembly of one wooden baby cot or crib with double-checked rail locks, fasteners and stability testing. Spare parts outside the b",
+      "description": "Safe, thorough assembly of one wooden baby cot or crib with double-checked rail locks, fasteners and stability testing. Spare parts outside the box are charged separately.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Baby Cot / Crib Assembly at Home | Repair Series",
+      "seoDescription": "Safe, thorough assembly of one wooden baby cot or crib with double-checked rail locks, fasteners and stability testing. Spare parts outside the box are cha",
+      "searchKeywords": [
+        "baby cot assembly",
+        "crib installation",
+        "wooden cot"
+      ],
+      "variations": []
+    },
+    {
+      "id": "ooj2yuAJfNUsMOQ16xgX",
+      "createIfMissing": false,
+      "existingName": "Table/chair wheel fitting",
+      "existingPrice": 119,
+      "existingDuration": 15,
+      "name": "Table & Chair Wheel Fitting",
+      "slug": "table-chair-wheel-fitting",
+      "serviceCategoryId": "cEI7ajVKejMu187s3QIj",
+      "isPackage": false,
+      "displayOrder": 18,
+      "duration": 15,
+      "revisitDays": 30,
+      "proposedPrice": 109,
+      "ucMumbaiBenchmark": 119,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "furniture_repair",
+      "imageAlt": "Table & Chair Wheel Fitting service by Repair Series",
+      "shortDescription": "Installs or replaces caster wheels on office chairs, wooden tables or rolling trolleys and tests smooth floor glide. Caster wheels are billed sep",
+      "description": "Installs or replaces caster wheels on office chairs, wooden tables or rolling trolleys and tests smooth floor glide. Caster wheels are billed separately if not provided.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Table & Chair Wheel Fitting at Home | Repair Series",
+      "seoDescription": "Installs or replaces caster wheels on office chairs, wooden tables or rolling trolleys and tests smooth floor glide. Caster wheels are billed separately if",
+      "searchKeywords": [
+        "chair wheel replacement",
+        "caster wheel fitting",
+        "trolley wheel"
+      ],
+      "variations": []
+    },
+    {
+      "id": "lHZIfcsLCdJNPDV5pwra",
+      "createIfMissing": false,
+      "existingName": "Combo for kitchen fittings",
+      "existingPrice": 149,
+      "existingDuration": 20,
+      "name": "Kitchen Fittings Combo",
+      "slug": "kitchen-fittings-combo",
+      "serviceCategoryId": "CrEu5bakvYMyR6gST2nq",
+      "isPackage": true,
+      "displayOrder": 1,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 139,
+      "ucMumbaiBenchmark": 149,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "kitchen_fittings",
+      "imageAlt": "Kitchen Fittings Combo service by Repair Series",
+      "shortDescription": "Bundle modular kitchen hinges, hydraulic stays, pull-out drawer channels, utensil racks and shelves into one visit. Ideal for keeping kitchen cab",
+      "description": "Bundle modular kitchen hinges, hydraulic stays, pull-out drawer channels, utensil racks and shelves into one visit. Ideal for keeping kitchen cabinets smooth and organized. Spare parts are charged extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Kitchen Fittings Combo at Home | Repair Series",
+      "seoDescription": "Bundle modular kitchen hinges, hydraulic stays, pull-out drawer channels, utensil racks and shelves into one visit. Ideal for keeping kitchen cabinets smoo",
+      "searchKeywords": [
+        "kitchen fittings combo",
+        "modular kitchen repair package"
+      ],
+      "variations": []
+    },
+    {
+      "id": "KwRPb45ic8iqo6Gp5png",
+      "createIfMissing": false,
+      "existingName": "Drawer & cabinet",
+      "existingPrice": 99,
+      "existingDuration": 30,
+      "name": "Kitchen Drawer & Cabinet Repair",
+      "slug": "kitchen-drawer-cabinet-repair",
+      "serviceCategoryId": "CrEu5bakvYMyR6gST2nq",
+      "isPackage": false,
+      "displayOrder": 2,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 99,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "kitchen_fittings",
+      "imageAlt": "Kitchen Drawer & Cabinet Repair service by Repair Series",
+      "shortDescription": "Restores smooth opening for modular kitchen overhead shutters, pull-out baskets and cutlery drawers. Covers hydraulic lifts, concealed hinges and",
+      "description": "Restores smooth opening for modular kitchen overhead shutters, pull-out baskets and cutlery drawers. Covers hydraulic lifts, concealed hinges and telescopic channels. Hardware replacements are billed separately.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Kitchen Drawer & Cabinet Repair at Home | Repair Series",
+      "seoDescription": "Restores smooth opening for modular kitchen overhead shutters, pull-out baskets and cutlery drawers. Covers hydraulic lifts, concealed hinges and telescopi",
+      "searchKeywords": [
+        "kitchen cabinet repair",
+        "kitchen hydraulic lift",
+        "modular kitchen hinge",
+        "pull out basket"
+      ],
+      "variations": [
+        {
+          "id": "kd-hyd",
+          "title": "Cabinet Hydraulic Lift Repair",
+          "tagline": "Overhead flap stay",
+          "description": "Adjusts tension or swaps one kitchen cabinet gas spring/hydraulic lift.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 99,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "kd-hinge",
+          "title": "Kitchen Hinge Repair / Replace (up to 2)",
+          "tagline": "Rust-proof auto-close hinges",
+          "description": "Aligns sagging shutters or replaces up to 2 cabinet hinges.",
+          "ucMumbaiBenchmark": 149,
+          "proposedPrice": 139,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "kd-chan-reg",
+          "title": "Regular Channel Repair",
+          "tagline": "1 pair basket/drawer rails",
+          "description": "Services or replaces standard telescopic kitchen drawer slides.",
+          "ucMumbaiBenchmark": 199,
+          "proposedPrice": 179,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "kd-chan-soft",
+          "title": "Soft-Close Channel Repair",
+          "tagline": "1 pair damped rails",
+          "description": "Aligns or replaces heavy-duty soft-close modular kitchen channels.",
+          "ucMumbaiBenchmark": 299,
+          "proposedPrice": 269,
+          "existingPrice": null,
+          "duration": 45,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "rinGO29PR9UBfcJpEzwi",
+      "createIfMissing": false,
+      "existingName": "Utensil rack installation",
+      "existingPrice": 199,
+      "existingDuration": 20,
+      "name": "Utensil Rack Installation",
+      "slug": "utensil-rack-installation",
+      "serviceCategoryId": "CrEu5bakvYMyR6gST2nq",
+      "isPackage": false,
+      "displayOrder": 3,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 179,
+      "ucMumbaiBenchmark": 199,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "kitchen_fittings",
+      "imageAlt": "Utensil Rack Installation service by Repair Series",
+      "shortDescription": "Level wall mounting for stainless-steel dish drainers, utensil racks and spice organizers over kitchen counters or sinks. Specialized tile drilli",
+      "description": "Level wall mounting for stainless-steel dish drainers, utensil racks and spice organizers over kitchen counters or sinks. Specialized tile drilling bits are billed separately if needed.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Porcelain or granite tile drilling may require special drilling bits at extra cost.",
+      "seoTitle": "Utensil Rack Installation at Home | Repair Series",
+      "seoDescription": "Level wall mounting for stainless-steel dish drainers, utensil racks and spice organizers over kitchen counters or sinks. Specialized tile drilling bits ar",
+      "searchKeywords": [
+        "utensil rack installation",
+        "dish drainer mount",
+        "kitchen wall rack"
+      ],
+      "variations": []
+    },
+    {
+      "id": "ODiqXOSvDRIm4FTXFZ8D",
+      "createIfMissing": false,
+      "existingName": "Bathroom mirror cabinet installation",
+      "existingPrice": 499,
+      "existingDuration": 60,
+      "name": "Bathroom Mirror Cabinet Installation",
+      "slug": "bathroom-mirror-cabinet-installation",
+      "serviceCategoryId": "vUsioNEA7WsX9SYXKr7U",
+      "isPackage": false,
+      "displayOrder": 1,
+      "duration": 60,
+      "revisitDays": 30,
+      "proposedPrice": 449,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "bath_fittings",
+      "imageAlt": "Bathroom Mirror Cabinet Installation service by Repair Series",
+      "shortDescription": "Safe drilling and level mounting for waterproof bathroom mirror cabinets above washbasins. Includes door check and neat tile cleanup. Specialized",
+      "description": "Safe drilling and level mounting for waterproof bathroom mirror cabinets above washbasins. Includes door check and neat tile cleanup. Specialized diamond bits for vitrified/porcelain tiles cost extra.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Porcelain/vitrified tiles require special drilling bits charged separately.",
+      "seoTitle": "Bathroom Mirror Cabinet Installation at Home | Repair Series",
+      "seoDescription": "Safe drilling and level mounting for waterproof bathroom mirror cabinets above washbasins. Includes door check and neat tile cleanup. Specialized diamond b",
+      "searchKeywords": [
+        "bathroom mirror cabinet",
+        "washbasin cabinet mount",
+        "medicine cabinet"
+      ],
+      "variations": [
+        {
+          "id": "bmc-1d",
+          "title": "1-Door Mirror Cabinet",
+          "tagline": "Single-door vanity cabinet",
+          "description": "Anchors and levels one 1-door bathroom mirror cabinet.",
+          "ucMumbaiBenchmark": 499,
+          "proposedPrice": 449,
+          "existingPrice": null,
+          "duration": 60,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "bmc-2d",
+          "title": "2-Door Mirror Cabinet",
+          "tagline": "Wide double-door unit",
+          "description": "Heavy-duty wall anchoring and door alignment for 2-door cabinet.",
+          "ucMumbaiBenchmark": 699,
+          "proposedPrice": 599,
+          "existingPrice": null,
+          "duration": 75,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "carpenter-bath-accessories-install",
+      "createIfMissing": true,
+      "existingName": null,
+      "existingPrice": null,
+      "existingDuration": null,
+      "name": "Bath Accessories Installation",
+      "slug": "bath-accessories-installation",
+      "serviceCategoryId": "vUsioNEA7WsX9SYXKr7U",
+      "isPackage": false,
+      "displayOrder": 2,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 89,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "bath_fittings",
+      "imageAlt": "Bath Accessories Installation service by Repair Series",
+      "shortDescription": "Careful tile drilling and mounting for everyday bathroom hardware including soap dishes, towel rods, tumbler holders and racks. Tile-safe drillin",
+      "description": "Careful tile drilling and mounting for everyday bathroom hardware including soap dishes, towel rods, tumbler holders and racks. Tile-safe drilling bits for porcelain/vitrified tiles are charged extra if required.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Porcelain or vitrified tile drilling may require specialized bits charged separately.",
+      "seoTitle": "Bath Accessories Installation at Home | Repair Series",
+      "seoDescription": "Careful tile drilling and mounting for everyday bathroom hardware including soap dishes, towel rods, tumbler holders and racks. Tile-safe drilling bits for",
+      "searchKeywords": [
+        "bath accessories installation",
+        "towel rack mounting",
+        "soap holder drilling"
+      ],
+      "variations": [
+        {
+          "id": "ba-soap",
+          "title": "Soap Holder",
+          "tagline": "Wall-mounted soap dish",
+          "description": "Careful tile drilling and firm mounting of one soap holder.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 89,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "ba-small",
+          "title": "Small Holder (Toothbrush / Tissue)",
+          "tagline": "Compact bathroom fixture",
+          "description": "Mounts one small holder level on ceramic or masonry wall.",
+          "ucMumbaiBenchmark": 99,
+          "proposedPrice": 89,
+          "existingPrice": null,
+          "duration": 15,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "ba-rod",
+          "title": "Towel / Holding Rod",
+          "tagline": "Single bar or grab rail",
+          "description": "Secure dual-bracket wall installation for one towel rod.",
+          "ucMumbaiBenchmark": 149,
+          "proposedPrice": 139,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "ba-rack",
+          "title": "Towel Rack",
+          "tagline": "Foldable or shelf towel rack",
+          "description": "Level installation with load check for one towel rack.",
+          "ucMumbaiBenchmark": 149,
+          "proposedPrice": 139,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "carpenter-combo-bath-fittings",
+      "createIfMissing": true,
+      "existingName": null,
+      "existingPrice": null,
+      "existingDuration": null,
+      "name": "Bath Fittings Combo",
+      "slug": "bath-fittings-combo",
+      "serviceCategoryId": "vUsioNEA7WsX9SYXKr7U",
+      "isPackage": true,
+      "displayOrder": 3,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 99,
+      "ucMumbaiBenchmark": 99,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "bath_fittings",
+      "imageAlt": "Bath Fittings Combo service by Repair Series",
+      "shortDescription": "Bundle mirror installation, bathroom mirror cabinets, corner shelves, towel racks and soap holders in one tidy visit. Tile-safe drilling bits and",
+      "description": "Bundle mirror installation, bathroom mirror cabinets, corner shelves, towel racks and soap holders in one tidy visit. Tile-safe drilling bits and hardware items are billed separately.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Bath Fittings Combo at Home | Repair Series",
+      "seoDescription": "Bundle mirror installation, bathroom mirror cabinets, corner shelves, towel racks and soap holders in one tidy visit. Tile-safe drilling bits and hardware ",
+      "searchKeywords": [
+        "bath fittings combo",
+        "bathroom mounting package"
+      ],
+      "variations": []
+    },
+    {
+      "id": "1vKVinjdVnuc6Diusd6Z",
+      "createIfMissing": false,
+      "existingName": "Clothes hanger installation",
+      "existingPrice": 199,
+      "existingDuration": 30,
+      "name": "Clothes Hanger Installation",
+      "slug": "clothes-hanger-installation",
+      "serviceCategoryId": "SFTh1io5vLyMUHBGeHc9",
+      "isPackage": false,
+      "displayOrder": 1,
+      "duration": 45,
+      "revisitDays": 30,
+      "proposedPrice": 179,
+      "ucMumbaiBenchmark": null,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "balcony_fittings",
+      "imageAlt": "Clothes Hanger Installation service by Repair Series",
+      "shortDescription": "Professional installation of wall-mounted or ceiling pulley cloth drying hangers in balconies and utility areas. Includes load-bearing anchor che",
+      "description": "Professional installation of wall-mounted or ceiling pulley cloth drying hangers in balconies and utility areas. Includes load-bearing anchor checks and rope/pulley calibration. Hanger kit is customer-supplied.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Clothes Hanger Installation at Home | Repair Series",
+      "seoDescription": "Professional installation of wall-mounted or ceiling pulley cloth drying hangers in balconies and utility areas. Includes load-bearing anchor checks and ro",
+      "searchKeywords": [
+        "clothes hanger installation",
+        "ceiling cloth drying hanger",
+        "pulley drying rack"
+      ],
+      "variations": [
+        {
+          "id": "ch-wall",
+          "title": "Wall-Mounted Hanger",
+          "tagline": "Accordion or fixed wall rack",
+          "description": "Drills masonry brackets and mounts one wall-mounted clothes hanger.",
+          "ucMumbaiBenchmark": 199,
+          "proposedPrice": 179,
+          "existingPrice": null,
+          "duration": 30,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "ch-ceil-fix",
+          "title": "Ceiling-Mounted (Fixed Frame)",
+          "tagline": "Overhead drying frame",
+          "description": "Installs fixed ceiling brackets, anchors and rods neatly.",
+          "ucMumbaiBenchmark": 449,
+          "proposedPrice": 399,
+          "existingPrice": null,
+          "duration": 60,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        },
+        {
+          "id": "ch-ceil-mod",
+          "title": "Ceiling-Mounted (Modular Pulley)",
+          "tagline": "6-rod pulley drying system",
+          "description": "Full ceiling pulley drilling, stainless rod threading and smooth-lift tuning.",
+          "ucMumbaiBenchmark": 799,
+          "proposedPrice": 699,
+          "existingPrice": null,
+          "duration": 90,
+          "status": "Active",
+          "priceApprovalStatus": "PENDING_ADMIN_REVIEW"
+        }
+      ]
+    },
+    {
+      "id": "pE7aHigx37oYee2RNWY5",
+      "createIfMissing": false,
+      "existingName": "Cloth drying rope installation",
+      "existingPrice": 159,
+      "existingDuration": 15,
+      "name": "Cloth Drying Rope Installation",
+      "slug": "cloth-drying-rope-installation",
+      "serviceCategoryId": "SFTh1io5vLyMUHBGeHc9",
+      "isPackage": false,
+      "displayOrder": 2,
+      "duration": 15,
+      "revisitDays": 30,
+      "proposedPrice": 139,
+      "ucMumbaiBenchmark": 159,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "balcony_fittings",
+      "imageAlt": "Cloth Drying Rope Installation service by Repair Series",
+      "shortDescription": "Drills wall anchor hooks and stretches tensioned drying ropes across balconies or wash areas for sag-free everyday laundry drying. Hooks and rope",
+      "description": "Drills wall anchor hooks and stretches tensioned drying ropes across balconies or wash areas for sag-free everyday laundry drying. Hooks and ropes are billed extra if not provided.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Cloth Drying Rope Installation at Home | Repair Series",
+      "seoDescription": "Drills wall anchor hooks and stretches tensioned drying ropes across balconies or wash areas for sag-free everyday laundry drying. Hooks and ropes are bill",
+      "searchKeywords": [
+        "cloth drying rope",
+        "balcony rope hooks",
+        "laundry line installation"
+      ],
+      "variations": []
+    },
+    {
+      "id": "lmup1oHOQPfiRX4mCAJr",
+      "createIfMissing": false,
+      "existingName": "Ceiling Hook/Fastener Installation",
+      "existingPrice": 99,
+      "existingDuration": 20,
+      "name": "Ceiling Hook & Fastener Installation",
+      "slug": "ceiling-hook-fastener-installation",
+      "serviceCategoryId": "SFTh1io5vLyMUHBGeHc9",
+      "isPackage": false,
+      "displayOrder": 3,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 99,
+      "ucMumbaiBenchmark": 99,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "balcony_fittings",
+      "imageAlt": "Ceiling Hook & Fastener Installation service by Repair Series",
+      "shortDescription": "Heavy-duty anchor fastener drilling into RCC ceilings for jhula swings, hanging planters, ceiling lights or laundry lines. Heavy fasteners are bi",
+      "description": "Heavy-duty anchor fastener drilling into RCC ceilings for jhula swings, hanging planters, ceiling lights or laundry lines. Heavy fasteners are billed separately at actual cost.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Hardware, spare parts and raw materials are charged separately at actuals if required.",
+      "seoTitle": "Ceiling Hook & Fastener Installation at Home | Repair Series",
+      "seoDescription": "Heavy-duty anchor fastener drilling into RCC ceilings for jhula swings, hanging planters, ceiling lights or laundry lines. Heavy fasteners are billed separ",
+      "searchKeywords": [
+        "ceiling hook installation",
+        "swing hook drilling",
+        "planter ceiling fastener"
+      ],
+      "variations": []
+    },
+    {
+      "id": "GqjPmwOcVQEm60fj0nCW",
+      "createIfMissing": false,
+      "existingName": "Book a carpenter",
+      "existingPrice": 99,
+      "existingDuration": 20,
+      "name": "Carpenter Inspection & Consultation",
+      "slug": "carpenter-inspection-consultation",
+      "serviceCategoryId": "yejlajiCmb4AYxsJhBRk",
+      "isPackage": false,
+      "displayOrder": 1,
+      "duration": 30,
+      "revisitDays": 30,
+      "proposedPrice": 99,
+      "ucMumbaiBenchmark": 49,
+      "priceApprovalStatus": "PENDING_ADMIN_REVIEW",
+      "imageKey": "consultation",
+      "imageAlt": "Carpenter Inspection & Consultation service by Repair Series",
+      "shortDescription": "Not sure what woodwork, repair or material is needed? Book a skilled carpenter for on-site inspection, measurements and a transparent written est",
+      "description": "Not sure what woodwork, repair or material is needed? Book a skilled carpenter for on-site inspection, measurements and a transparent written estimate before work begins. Consultation fee is adjusted in your final invoice if approved.",
+      "keyPoints": [
+        "Verified carpenter with professional tools",
+        "Post-service cleanup included",
+        "30-day service warranty on workmanship"
+      ],
+      "extraPoint": "Inspection/consultation fee is adjusted when you approve the service quote.",
+      "seoTitle": "Carpenter Inspection & Consultation at Home | Repair Series",
+      "seoDescription": "Not sure what woodwork, repair or material is needed? Book a skilled carpenter for on-site inspection, measurements and a transparent written estimate befo",
+      "searchKeywords": [
+        "book a carpenter",
+        "carpenter consultation",
+        "custom woodwork estimate",
+        "carpenter near me"
+      ],
+      "variations": []
+    }
+  ],
+  "spareParts": [
+    {
+      "id": "carp-sp-mortise-lock",
+      "title": "Mortise Door Lock Set (SS)",
+      "proposedPrice": 1299,
+      "description": "Standard brushed stainless-steel mortise lock body with lever handles and 3 keys."
+    },
+    {
+      "id": "carp-sp-cylindrical-lock",
+      "title": "Cylindrical Knob Lock",
+      "proposedPrice": 549,
+      "description": "Bedroom/bathroom round knob privacy lock with latch and strike plate."
+    },
+    {
+      "id": "carp-sp-tower-bolt-6",
+      "title": "Tower Bolt (6 inch SS)",
+      "proposedPrice": 149,
+      "description": "Stainless steel sliding tower bolt for bedroom or wooden doors."
+    },
+    {
+      "id": "carp-sp-tower-bolt-12",
+      "title": "Tower Bolt (12 inch Heavy Duty)",
+      "proposedPrice": 279,
+      "description": "Heavy-gauge main door top/bottom tower bolt."
+    },
+    {
+      "id": "carp-sp-aldrop",
+      "title": "Door Aldrop / Lockable Latch (10 inch)",
+      "proposedPrice": 399,
+      "description": "Heavy stainless steel aldrop for main entrance wooden doors."
+    },
+    {
+      "id": "carp-sp-chain-latch",
+      "title": "Door Chain Security Latch",
+      "proposedPrice": 249,
+      "description": "Solid brass/SS chain guard latch for main entrance doors."
+    },
+    {
+      "id": "carp-sp-door-stopper",
+      "title": "Magnetic / Kick-Down Door Stopper",
+      "proposedPrice": 199,
+      "description": "Heavy-duty door stopper to protect walls and hold doors open."
+    },
+    {
+      "id": "carp-sp-peephole",
+      "title": "Wide-Angle Door Peephole",
+      "proposedPrice": 219,
+      "description": "180° brass/steel security door viewer."
+    },
+    {
+      "id": "carp-sp-door-closer-oh",
+      "title": "Hydraulic Overhead Door Closer",
+      "proposedPrice": 1199,
+      "description": "Adjustable-speed hydraulic closer for doors up to 60 kg."
+    },
+    {
+      "id": "carp-sp-butt-hinge",
+      "title": "SS Butt Door Hinge (4 inch, per piece)",
+      "proposedPrice": 129,
+      "description": "Heavy stainless steel ball-bearing door hinge."
+    },
+    {
+      "id": "carp-sp-concealed-hinge",
+      "title": "Soft-Close Concealed Cupboard Hinge (Pair)",
+      "proposedPrice": 299,
+      "description": "Auto-close hydraulic concealed hinge pair for wardrobe/kitchen shutters."
+    },
+    {
+      "id": "carp-sp-channel-reg",
+      "title": "Telescopic Drawer Channel — Regular (Pair)",
+      "proposedPrice": 349,
+      "description": "18-inch ball-bearing drawer runner pair (standard close)."
+    },
+    {
+      "id": "carp-sp-channel-soft",
+      "title": "Telescopic Drawer Channel — Soft Close (Pair)",
+      "proposedPrice": 649,
+      "description": "18-inch damped soft-close drawer runner pair."
+    },
+    {
+      "id": "carp-sp-wardrobe-lock",
+      "title": "Wardrobe / Drawer Cam Lock",
+      "proposedPrice": 179,
+      "description": "Keyed cupboard/drawer lock with striker plate."
+    },
+    {
+      "id": "carp-sp-magnetic-catch",
+      "title": "Magnetic Cupboard Catch (Pack of 2)",
+      "proposedPrice": 99,
+      "description": "Strong magnetic shutter catches with mounting screws."
+    },
+    {
+      "id": "carp-sp-cabinet-handle",
+      "title": "SS Cabinet / Drawer Handle (6 inch)",
+      "proposedPrice": 129,
+      "description": "Brushed finish pull handle with mounting screws."
+    },
+    {
+      "id": "carp-sp-hydraulic-stay",
+      "title": "Kitchen Cabinet Hydraulic Gas Lift (1 pc)",
+      "proposedPrice": 299,
+      "description": "100N gas spring stay for overhead kitchen cabinet flaps."
+    },
+    {
+      "id": "carp-sp-curtain-bracket",
+      "title": "Curtain Rod Bracket (Single, 1 pc)",
+      "proposedPrice": 149,
+      "description": "Metal wall support bracket with screws & wall plugs."
+    },
+    {
+      "id": "carp-sp-anchor-kit",
+      "title": "Heavy-Duty Wall Plugs & Anchor Fastener Kit",
+      "proposedPrice": 99,
+      "description": "Assorted masonry wall plugs, screws and anchor fasteners."
+    },
+    {
+      "id": "carp-sp-caster-wheel",
+      "title": "Furniture Caster Wheel (Set of 4)",
+      "proposedPrice": 399,
+      "description": "Heavy-duty swivel caster wheels for chairs, tables or trolleys."
+    }
+  ],
+  "stats": {
+    "existingServicesAudited": 80,
+    "existingServiceIdsAccountedFor": 80,
+    "activeCanonicalServices": 58,
+    "newServicesProposed": 2,
+    "duplicatesToDeactivate": 22,
+    "totalVariations": 137,
+    "comboPackages": 10,
+    "sparePartsProposed": 20
+  }
+}

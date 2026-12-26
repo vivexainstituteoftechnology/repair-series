@@ -262,7 +262,7 @@ export function Button({
       type={type}
       disabled={disabled || loading}
       className={cn(
-        'inline-flex items-center justify-center transition-all duration-150 select-none outline-none disabled:opacity-50 disabled:pointer-events-none cursor-pointer',
+        'inline-flex items-center justify-center transition-all duration-150 select-none outline-none active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none cursor-pointer',
         variants[variant],
         sizes[size],
         className,

@@ -1379,7 +1379,7 @@ export function CartCheckoutClient() {
                     </div>
                     {charges.convenienceFee > 0 ? (
                       <div className="flex justify-between">
-                        <span className="text-slate-600">Platform &amp; convenience fee</span>
+                        <span className="text-slate-600">Platform &amp; Convenience Fee</span>
                         <span className="font-semibold text-slate-900">
                           ₹{charges.convenienceFee.toLocaleString("en-IN")}
                         </span>

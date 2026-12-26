@@ -87,7 +87,7 @@ export async function POST(req: NextRequest) {
       ) {
         return jsonWithCors(
           req,
-          { error: "Valid YYYY-MM-DD dateKey and slotIndex (1-10) are required." },
+          { error: `Valid YYYY-MM-DD dateKey and slotIndex (1-${BOOKING_SLOT_COUNT}) are required.` },
           { status: 400 },
         );
       }

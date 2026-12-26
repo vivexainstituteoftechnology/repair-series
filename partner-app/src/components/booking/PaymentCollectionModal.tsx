@@ -214,7 +214,7 @@ export const PaymentCollectionModal: React.FC<PaymentCollectionModalProps> = ({
               ) : null}
               {convenienceFee > 0 ? (
                 <View style={styles.billRow}>
-                  <Text style={styles.billKey}>Convenience Fee</Text>
+                  <Text style={styles.billKey}>Platform &amp; Convenience Fee</Text>
                   <Text style={styles.billVal}>₹{convenienceFee}</Text>
                 </View>
               ) : null}

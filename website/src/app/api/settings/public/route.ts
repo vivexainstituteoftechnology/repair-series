@@ -1,0 +1,85 @@
+import { NextRequest } from "next/server";
+import { getAdminDb } from "@/lib/firebase/admin";
+import { apiOptions, jsonWithCors } from "@/lib/server/http";
+import { createRouteLogger } from "@/lib/server/logger";
+
+export const runtime = "nodejs";
+
+export function OPTIONS(req: NextRequest) {
+  return apiOptions(req);
+}
+
+const DEFAULT_FEATURE_FLAGS = {
+  wallPanel: true,
+  chat: true,
+  onlineVisitOnly: true,
+  promoBanners: true,
+  partnerOtpFallback: true,
+  dynamicLogo: true,
+};
+
+/**
+ * Cached public settings endpoint returning dynamic brand logo + feature flags.
+ * Enables browser/CDN SWR caching (`stale-while-revalidate`).
+ */
+export async function GET(req: NextRequest) {
+  const log = createRouteLogger("/api/settings/public", req.headers.get("x-request-id"));
+  try {
+    const db = getAdminDb();
+    const [generalSnap, appSnap, flagsSnap] = await Promise.all([
+      db.doc("settings/general").get(),
+      db.doc("settings/app").get(),
+      db.doc("settings/featureFlags").get(),
+    ]);
+
+    const general = generalSnap.exists ? (generalSnap.data() as Record<string, unknown>) : {};
+    const appCfg = appSnap.exists ? (appSnap.data() as Record<string, unknown>) : {};
+    const rawFlags = flagsSnap.exists ? (flagsSnap.data() as Record<string, unknown>) : {};
+
+    const brandLogoUrl = String(
+      appCfg.brandLogoUrl || general.brandLogoUrl || "",
+    ).trim();
+    const brandLogoUpdatedAt =
+      appCfg.brandLogoUpdatedAt || general.brandLogoUpdatedAt || null;
+
+    const featureFlags: Record<string, boolean> = { ...DEFAULT_FEATURE_FLAGS };
+    for (const [k, v] of Object.entries(rawFlags)) {
+      if (typeof v === "boolean") featureFlags[k] = v;
+    }
+
+    log.info("Served public settings", {
+      meta: { hasBrandLogo: Boolean(brandLogoUrl) },
+    });
+
+    const res = jsonWithCors(
+      req,
+      {
+        ok: true,
+        brandLogoUrl: brandLogoUrl || null,
+        brandLogoUpdatedAt,
+        featureFlags,
+      },
+      { status: 200 },
+    );
+    res.headers.set("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+    res.headers.set("x-request-id", log.requestId);
+    return res;
+  } catch (err) {
+    log.error("Failed to load public settings", {
+      errorCode: "PUBLIC_SETTINGS_FAILED",
+      meta: { reason: String((err as Error)?.message || err).slice(0, 200) },
+    });
+    const res = jsonWithCors(
+      req,
+      {
+        ok: false,
+        brandLogoUrl: null,
+        brandLogoUpdatedAt: null,
+        featureFlags: DEFAULT_FEATURE_FLAGS,
+      },
+      { status: 503 },
+    );
+    res.headers.set("Cache-Control", "no-store");
+    return res;
+  }
+}

@@ -23,6 +23,32 @@ import {
   startActiveTravelTracking,
   stopActiveTravelTracking,
 } from "../services/locationService";
+import { getServerNowMs } from "../hooks/useServerCallGate";
+
+const MAX_HOLD_MS = 48 * 60 * 60 * 1000;
+
+function toTimestampMs(val: any): number | null {
+  if (!val) return null;
+  if (typeof val === "number" && Number.isFinite(val) && val > 0) return val;
+  if (typeof val === "string") {
+    const ms = Date.parse(val);
+    return Number.isFinite(ms) && ms > 0 ? ms : null;
+  }
+  if (typeof val === "object") {
+    if (typeof val.toMillis === "function") return val.toMillis();
+    if (typeof val.toDate === "function") return val.toDate().getTime();
+    const secs = Number(val.seconds ?? val._seconds);
+    if (Number.isFinite(secs) && secs > 0) return secs * 1000;
+  }
+  return null;
+}
+
+export interface OverdueHoldBooking {
+  id: string;
+  bookingCode: string;
+  serviceName: string;
+  holdHours: number;
+}
 
 interface BookingContextType {
   bookings: BookingDoc[];
@@ -33,6 +59,7 @@ interface BookingContextType {
   newRequests: BookingDoc[];
   completedJobs: BookingDoc[];
   cancelledJobs: BookingDoc[];
+  overdueHoldBooking: OverdueHoldBooking | null;
   incomingAlertBooking: BookingDoc | null;
   dismissIncomingAlert: () => void;
   triggerIncomingAlertForBooking: (bookingId: string) => void;
@@ -57,7 +84,7 @@ interface BookingContextType {
     otp: string,
     coords?: { latitude: number; longitude: number },
     startPhotoUrl?: string,
-  ) => Promise<{ ok: boolean; error?: string }>;
+  ) => Promise<{ ok: boolean; error?: string; code?: string; blockingBooking?: OverdueHoldBooking }>;
   collectCashPayment: (
     bookingId: string,
     amount: number,
@@ -74,6 +101,7 @@ const BookingContext = createContext<BookingContextType>({
   newRequests: [],
   completedJobs: [],
   cancelledJobs: [],
+  overdueHoldBooking: null,
   incomingAlertBooking: null,
   dismissIncomingAlert: () => {},
   triggerIncomingAlertForBooking: () => {},
@@ -98,6 +126,7 @@ export const BookingProvider: React.FC<{ children: React.ReactNode }> = ({
 }) => {
   const { user, partnerDoc, isOperational } = useAuth();
   const [bookings, setBookings] = useState<BookingDoc[]>([]);
+  const [partnerCancelledRecords, setPartnerCancelledRecords] = useState<BookingDoc[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [incomingAlertBooking, setIncomingAlertBooking] =
     useState<BookingDoc | null>(null);
@@ -109,6 +138,7 @@ export const BookingProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     if (!partnerId || !isOperational) {
       setBookings([]);
+      setPartnerCancelledRecords([]);
       setIncomingAlertBooking(null);
       knownBookingIdsRef.current.clear();
       initialHydrationDoneRef.current = false;
@@ -165,8 +195,35 @@ export const BookingProvider: React.FC<{ children: React.ReactNode }> = ({
       },
     );
 
+    const unsubCancellations = onSnapshot(
+      query(collection(db, "bookingCancellations"), where("partnerId", "==", partnerId)),
+      (snap) => {
+        const list: BookingDoc[] = [];
+        snap.forEach((d) => {
+          const data = d.data() as Record<string, any>;
+          list.push({
+            id: String(data.bookingId || d.id),
+            bookingCode: data.bookingCode,
+            serviceName: data.serviceName || "Service",
+            customerId: data.customerId,
+            amount: Number(data.amount || 0),
+            status: "Cancelled",
+            lifecycleStatus: "CANCELLED",
+            cancellationReason: data.reasonDisplay || data.reason,
+            cancelledBy: "partner",
+            cancelledAt: data.cancelledAt,
+            createdAt: data.createdAt,
+            updatedAt: data.createdAt,
+          } as BookingDoc);
+        });
+        setPartnerCancelledRecords(list);
+      },
+      () => {},
+    );
+
     return () => {
       unsubscribe();
+      unsubCancellations();
     };
   }, [partnerId, isOperational]);
 
@@ -261,11 +318,78 @@ export const BookingProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [bookings]);
 
   const cancelledJobs = useMemo(() => {
-    return bookings.filter((b) => {
+    const byId = new Map<string, BookingDoc>();
+    for (const b of bookings) {
       const st = String(b.status || "").toLowerCase();
       const asgn = String(b.assignmentStatus || "").toUpperCase();
-      return st === "cancelled" || asgn === "DECLINED" || asgn === "UNRESPONDED";
-    });
+      if (st === "cancelled" || asgn === "DECLINED" || asgn === "UNRESPONDED") {
+        byId.set(b.id, b);
+      }
+    }
+    for (const c of partnerCancelledRecords) {
+      if (!byId.has(c.id)) {
+        byId.set(c.id, c);
+      }
+    }
+    return Array.from(byId.values()).sort(sortByRecent);
+  }, [bookings, partnerCancelledRecords]);
+
+  const overdueHoldBooking = useMemo<OverdueHoldBooking | null>(() => {
+    const nowMs = getServerNowMs();
+    let worst: OverdueHoldBooking | null = null;
+    for (const b of bookings) {
+      const st = String(b.status || "").toLowerCase().replace(/\s+/g, "");
+      const lc = String(b.lifecycleStatus || "").toUpperCase();
+      if (
+        st === "completed" ||
+        st === "cancelled" ||
+        st === "canceled" ||
+        st === "visitonly" ||
+        lc === "COMPLETED" ||
+        lc === "CANCELLED" ||
+        lc === "VISIT_ONLY"
+      ) {
+        continue;
+      }
+      const bAny = b as Record<string, any>;
+      if (bAny.holdPolicyOverride === true) continue;
+      const excUntil = toTimestampMs(bAny.holdPolicyExceptionUntil);
+      if (excUntil && excUntil > nowMs) continue;
+
+      const isStartedOrPaused =
+        st === "inprogress" ||
+        st === "started" ||
+        st === "paused" ||
+        lc === "JOB_STARTED" ||
+        lc === "DIAGNOSIS" ||
+        lc === "ADDITIONAL_APPROVAL" ||
+        lc === "WORK_IN_PROGRESS" ||
+        lc === "JOB_PAUSE_REQUESTED" ||
+        lc === "JOB_PAUSED" ||
+        lc === "WORK_COMPLETED" ||
+        lc === "PAYMENT_PENDING";
+      if (!isStartedOrPaused) continue;
+
+      const startMs =
+        toTimestampMs(bAny.jobStartedAt) ??
+        toTimestampMs(bAny.currentPause?.pausedAt) ??
+        toTimestampMs(bAny.pausedAt) ??
+        toTimestampMs(bAny.updatedAt) ??
+        toTimestampMs(bAny.createdAt);
+      if (!startMs) continue;
+      const elapsed = nowMs - startMs;
+      if (elapsed <= MAX_HOLD_MS) continue;
+      const holdHours = Math.floor(elapsed / (60 * 60 * 1000));
+      if (!worst || holdHours > worst.holdHours) {
+        worst = {
+          id: b.id,
+          bookingCode: String(b.bookingCode || b.id.slice(0, 8).toUpperCase()),
+          serviceName: String(b.serviceName || "Service"),
+          holdHours,
+        };
+      }
+    }
+    return worst;
   }, [bookings]);
 
   const acceptBooking = useCallback(async (bookingId: string): Promise<boolean> => {
@@ -376,7 +500,7 @@ export const BookingProvider: React.FC<{ children: React.ReactNode }> = ({
       otp: string,
       coords?: { latitude: number; longitude: number },
       startPhotoUrl?: string,
-    ): Promise<{ ok: boolean; error?: string }> => {
+    ): Promise<{ ok: boolean; error?: string; code?: string; blockingBooking?: OverdueHoldBooking }> => {
       const cleanOtp = otp.replace(/\D/g, "").slice(0, 4);
       if (cleanOtp.length !== 4) {
         return { ok: false, error: "Enter the 4-digit customer OTP." };
@@ -393,6 +517,8 @@ export const BookingProvider: React.FC<{ children: React.ReactNode }> = ({
       } catch (err: any) {
         return {
           ok: false,
+          code: err?.code,
+          blockingBooking: err?.data?.blockingBooking,
           error: err?.message || "Could not verify OTP with server.",
         };
       }
@@ -435,6 +561,7 @@ export const BookingProvider: React.FC<{ children: React.ReactNode }> = ({
         newRequests: incomingRequests,
         completedJobs,
         cancelledJobs,
+        overdueHoldBooking,
         incomingAlertBooking,
         dismissIncomingAlert,
         triggerIncomingAlertForBooking,

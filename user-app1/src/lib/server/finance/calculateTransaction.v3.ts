@@ -28,7 +28,7 @@ export function calculateTransactionFinanceV3(input: FinanceInput): FinanceSnaps
 
   const page1 = {
     ...base.page1,
-    itemLabel: "Convenience Fee",
+    itemLabel: "Platform & Convenience Fee",
     extraItems: visitPaise > 0 ? [{ label: "Visiting Charge", amount: visitingCharge }] : undefined,
     grossAmount: add(base.page1.grossAmount),
     taxableValue: base.page1.taxableValue,

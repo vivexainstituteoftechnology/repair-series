@@ -111,7 +111,7 @@ export function calculateTransactionFinanceV1(input: FinanceInput): FinanceSnaps
   const page1Inclusive = clampNonNegativePaise(page1BasePaise - page1DiscountPaise);
   const page2Inclusive = clampNonNegativePaise(page2BasePaise - page2DiscountPaise);
 
-  const page1 = pageFromInclusive("Convenience and Platform Fee", page1Inclusive, gstPct);
+  const page1 = pageFromInclusive("Platform & Convenience Fee", page1Inclusive, gstPct);
   page1.grossAmount = toRupees(page1BasePaise);
   page1.discount = toRupees(page1DiscountPaise);
   page1.totalAmount = toRupees(page1Inclusive);

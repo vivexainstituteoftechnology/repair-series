@@ -1,6 +1,6 @@
 import React from "react";
 import {
-  TouchableOpacity,
+  Pressable,
   Text,
   ActivityIndicator,
   StyleSheet,
@@ -98,15 +98,15 @@ export const Button: React.FC<ButtonProps> = ({
   const sizeStyles = getSizeStyles();
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.8}
+    <Pressable
       onPress={onPress}
       disabled={disabled || loading}
-      style={[
+      style={({ pressed }) => [
         styles.base,
         variantStyles.button,
         sizeStyles.button,
         (disabled || loading) && styles.disabled,
+        pressed && !(disabled || loading) && styles.pressed,
         style,
       ]}
     >
@@ -131,7 +131,7 @@ export const Button: React.FC<ButtonProps> = ({
           </Text>
         </>
       )}
-    </TouchableOpacity>
+    </Pressable>
   );
 };
 
@@ -146,5 +146,9 @@ const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.55,
+  },
+  pressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.975 }],
   },
 });

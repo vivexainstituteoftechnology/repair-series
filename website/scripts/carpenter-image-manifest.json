@@ -1,0 +1,62 @@
+{
+  "wooden_door": {
+    "folder": "repair-series/carpenter",
+    "publicId": "wooden-door-repair",
+    "localPath": "C:\\Users\\vivex\\.gemini\\antigravity\\brain\\1732c27e-6fe0-49d3-98f5-a85b901b7692\\wooden_door_repair_1798202060151.jpg"
+  },
+  "cupboard_drawer": {
+    "folder": "repair-series/carpenter",
+    "publicId": "cupboard-drawer-repair",
+    "localPath": "C:\\Users\\vivex\\.gemini\\antigravity\\brain\\1732c27e-6fe0-49d3-98f5-a85b901b7692\\carpenter_wardrobe_hinge_repair_1798202070980.jpg"
+  },
+  "decor_mirror": {
+    "folder": "repair-series/carpenter",
+    "publicId": "decor-mirror-installation",
+    "localPath": "C:\\Users\\vivex\\.gemini\\antigravity\\brain\\1732c27e-6fe0-49d3-98f5-a85b901b7692\\carpenter_wall_art_mirror_install_1798202058361.jpg"
+  },
+  "shelf_cabinet": {
+    "folder": "repair-series/carpenter",
+    "publicId": "shelf-cabinet-installation",
+    "localPath": "C:\\Users\\vivex\\.gemini\\antigravity\\brain\\1732c27e-6fe0-49d3-98f5-a85b901b7692\\carpenter_floating_shelf_1798202058509.jpg"
+  },
+  "lock_hinge": {
+    "folder": "repair-series/carpenter",
+    "publicId": "door-lock-hinge-installation",
+    "localPath": "C:\\Users\\vivex\\.gemini\\antigravity\\brain\\1732c27e-6fe0-49d3-98f5-a85b901b7692\\mortise_lock_installation_1798202055926.jpg"
+  },
+  "curtain_window": {
+    "folder": "repair-series/carpenter",
+    "publicId": "curtain-rod-window-installation",
+    "localPath": "C:\\Users\\vivex\\.gemini\\antigravity\\brain\\1732c27e-6fe0-49d3-98f5-a85b901b7692\\curtain_rod_bracket_install_1798202098527.jpg"
+  },
+  "furniture_repair": {
+    "folder": "repair-series/carpenter",
+    "publicId": "furniture-bed-repair",
+    "localPath": "C:\\Users\\vivex\\.gemini\\antigravity\\brain\\1732c27e-6fe0-49d3-98f5-a85b901b7692\\indian_carpenter_bed_repair_1798202121923.jpg"
+  },
+  "furniture_assembly": {
+    "folder": "repair-series/carpenter",
+    "publicId": "furniture-wardrobe-assembly",
+    "localPath": "C:\\Users\\vivex\\.gemini\\antigravity\\brain\\1732c27e-6fe0-49d3-98f5-a85b901b7692\\indian_carpenter_wardrobe_assembly_1798202121059.jpg"
+  },
+  "kitchen_fittings": {
+    "folder": "repair-series/carpenter",
+    "publicId": "kitchen-fittings-installation",
+    "localPath": "C:\\Users\\vivex\\.gemini\\antigravity\\brain\\1732c27e-6fe0-49d3-98f5-a85b901b7692\\indian_carpenter_modular_kitchen_1798202142873.jpg"
+  },
+  "bath_fittings": {
+    "folder": "repair-series/carpenter",
+    "publicId": "bath-fittings-mirror-installation",
+    "localPath": "C:\\Users\\vivex\\.gemini\\antigravity\\brain\\1732c27e-6fe0-49d3-98f5-a85b901b7692\\bathroom_mirror_installation_1798202150494.jpg"
+  },
+  "balcony_fittings": {
+    "folder": "repair-series/carpenter",
+    "publicId": "balcony-cloth-drying-hanger",
+    "localPath": "C:\\Users\\vivex\\.gemini\\antigravity\\brain\\1732c27e-6fe0-49d3-98f5-a85b901b7692\\balcony_cloth_drying_rack_installation_1798202285111.jpg"
+  },
+  "consultation": {
+    "folder": "repair-series/carpenter",
+    "publicId": "carpenter-inspection-consultation",
+    "localPath": "C:\\Users\\vivex\\.gemini\\antigravity\\brain\\1732c27e-6fe0-49d3-98f5-a85b901b7692\\indian_carpenter_service_card_1798202184074.jpg"
+  }
+}

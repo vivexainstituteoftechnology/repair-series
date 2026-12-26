@@ -22,7 +22,7 @@ export type SchedulingSettings = {
 
 export const DEFAULT_WORKING_HOURS: WorkingHoursConfig = {
   startHour: 8,
-  endHour: 18,
+  endHour: 20,
 };
 
 export const DEFAULT_SCHEDULING_SETTINGS: SchedulingSettings = {

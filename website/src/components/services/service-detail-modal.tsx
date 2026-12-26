@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   X,
@@ -60,10 +60,36 @@ function ServiceDetailModalBody({ service, closeServiceModal }: ModalBodyProps) 
   const variationsRef = useRef<HTMLDivElement>(null);
   const variationsSectionRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const contentScrollRef = useRef<HTMLDivElement>(null);
   const bookingLockRef = useRef(false);
 
   const variations = useMemo(() => getActiveVariations(service), [service]);
   const hasVariations = variations.length > 0;
+
+  // Always reset variation horizontal scroll & modal scroll position to top/start
+  // when opening any service (including reopening the same service).
+  useLayoutEffect(() => {
+    const resetScroll = () => {
+      if (variationsRef.current) {
+        variationsRef.current.scrollLeft = 0;
+        variationsRef.current.scrollTop = 0;
+      }
+      if (contentScrollRef.current) {
+        contentScrollRef.current.scrollTop = 0;
+      }
+    };
+    resetScroll();
+    const raf1 = requestAnimationFrame(() => {
+      resetScroll();
+      const raf2 = requestAnimationFrame(resetScroll);
+      return () => cancelAnimationFrame(raf2);
+    });
+    const timer = window.setTimeout(resetScroll, 120);
+    return () => {
+      cancelAnimationFrame(raf1);
+      window.clearTimeout(timer);
+    };
+  }, [service.id, hasVariations]);
 
   const initialCartItem = useMemo(
     () => items.find((i) => i.serviceId === service.id && i.quantity > 0),
@@ -282,7 +308,10 @@ function ServiceDetailModalBody({ service, closeServiceModal }: ModalBodyProps) 
       </button>
 
       {/* Main Scrollable Content */}
-      <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-6">
+      <div
+        ref={contentScrollRef}
+        className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-6"
+      >
         {/* 1. SERVICE IMAGE */}
         <div className="relative aspect-[16/10] sm:aspect-[16/9] w-full overflow-hidden rounded-2xl bg-slate-100 shadow-[0_2px_12px_rgba(0,0,0,0.04)] border border-slate-100">
           {img ? (
@@ -417,8 +446,9 @@ function ServiceDetailModalBody({ service, closeServiceModal }: ModalBodyProps) 
             </div>
 
             <div
+              key={`${service.id}-vars`}
               ref={variationsRef}
-              className="flex gap-3.5 overflow-x-auto pb-2 pt-1 scrollbar-none snap-x"
+              className="flex gap-3.5 overflow-x-auto pb-2 pt-1 scrollbar-none snap-x snap-mandatory"
             >
               {variations.map((v) => {
                 const varImg = getVariationImage(v);

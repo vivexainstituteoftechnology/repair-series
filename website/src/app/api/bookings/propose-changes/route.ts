@@ -101,7 +101,43 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Authoritative server catalog lookup (never trust client price)
+    // Resolve trusted booking category from backend booking/service data (never trust client)
+    let permittedCategoryId = String(
+      booking.categoryId || booking.category_id || "",
+    ).trim();
+    if (!permittedCategoryId && booking.serviceId) {
+      const origSvcSnap = await db.doc(`services/${String(booking.serviceId).trim()}`).get();
+      if (origSvcSnap.exists) {
+        const origData = (origSvcSnap.data() || {}) as Record<string, unknown>;
+        permittedCategoryId = String(
+          origData.categoryId || origData.category_id || "",
+        ).trim();
+      }
+    }
+
+    const extractDocCategories = (d: Record<string, unknown>): string[] => {
+      const out = new Set<string>();
+      const single = String(d.categoryId || d.category_id || "").trim();
+      if (single) out.add(single);
+      for (const field of ["categoryIds", "categories", "linkedCategoryIds"]) {
+        const val = d[field];
+        if (Array.isArray(val)) {
+          val.forEach((entry) => {
+            const s = String(entry || "").trim();
+            if (s) out.add(s);
+          });
+        }
+      }
+      return Array.from(out);
+    };
+
+    const matchesPermittedCategory = (d: Record<string, unknown>): boolean => {
+      if (!permittedCategoryId) return false;
+      const cats = extractDocCategories(d);
+      return cats.includes(permittedCategoryId);
+    };
+
+    // Authoritative server catalog lookup (never trust client price or category)
     let replacementService: Record<string, unknown> | null = null;
     if (repId) {
       const svcSnap = await db.doc(`services/${repId}`).get();
@@ -111,6 +147,20 @@ export async function POST(req: NextRequest) {
       const svcData = (svcSnap.data() || {}) as Record<string, unknown>;
       if (svcData.isActive === false || svcData.active === false) {
         return jsonWithCors(req, { error: "Selected main service is currently inactive." }, { status: 400 });
+      }
+      const svcStatus = String(svcData.status ?? "Active").trim().toLowerCase();
+      if (svcStatus === "inactive" || svcStatus === "disabled" || svcStatus === "deleted") {
+        return jsonWithCors(req, { error: "Selected main service is currently unavailable." }, { status: 400 });
+      }
+      if (!permittedCategoryId || !matchesPermittedCategory(svcData)) {
+        return jsonWithCors(
+          req,
+          {
+            error: "Replacement service does not belong to this booking's service category.",
+            code: "CATEGORY_MISMATCH",
+          },
+          { status: 403 },
+        );
       }
 
       const activeVars = getActiveVariations({ id: repId, ...(svcData as Partial<ServiceDoc>) });
@@ -198,6 +248,18 @@ export async function POST(req: NextRequest) {
         const d = (docSnap.data() || {}) as Record<string, unknown>;
         if (d.isActive === false || d.active === false) {
           throw Object.assign(new Error(`Item ${String(d.title || d.name || item.id)} is inactive`), { status: 400 });
+        }
+        const itemStatus = String(d.status ?? "Active").trim().toLowerCase();
+        if (itemStatus === "inactive" || itemStatus === "disabled" || itemStatus === "deleted") {
+          throw Object.assign(new Error(`Item ${String(d.title || d.name || item.id)} is inactive`), { status: 400 });
+        }
+        if (!permittedCategoryId || !matchesPermittedCategory(d)) {
+          throw Object.assign(
+            new Error(
+              `${String(d.title || d.name || "Selected item")} does not belong to this booking's permitted service category.`,
+            ),
+            { status: 403, code: "CATEGORY_MISMATCH" },
+          );
         }
         const unitPrice = Math.max(0, Number(d.price ?? d.basePrice ?? 0));
         const lineTotal = Math.round(unitPrice * item.quantity * 100) / 100;

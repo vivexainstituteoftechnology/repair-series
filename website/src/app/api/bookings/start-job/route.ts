@@ -11,6 +11,10 @@ import { assertActivePartnerAccount } from "@/lib/server/partner-auth";
 import { validatePartnerStartProximity } from "@/lib/booking/locationCheck";
 import { LIFECYCLE } from "@/lib/booking/lifecycle";
 import { sendBookingNotification } from "@/lib/notifications/send";
+import {
+  checkPartnerOverdueHoldBlock,
+  OVERDUE_HOLD_WARNING_MESSAGE,
+} from "@/lib/server/holdPolicyCheck";
 
 export const runtime = "nodejs";
 
@@ -66,6 +70,21 @@ export async function POST(req: NextRequest) {
         req,
         { error: `Cannot start a ${curStatus} booking.` },
         { status: 400 },
+      );
+    }
+
+    // Enforce maximum 48-hour active booking hold policy (server timestamps)
+    const partnerIdForHold = String(caller.uid || b.technicianId || "").trim();
+    const overdueHold = await checkPartnerOverdueHoldBlock(db, partnerIdForHold, bookingId);
+    if (overdueHold) {
+      return jsonWithCors(
+        req,
+        {
+          error: OVERDUE_HOLD_WARNING_MESSAGE,
+          code: "OVERDUE_HOLD_BLOCK",
+          blockingBooking: overdueHold,
+        },
+        { status: 409 },
       );
     }
 

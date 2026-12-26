@@ -1,13 +1,13 @@
 /**
  * Hourly schedule grid — aligned with User App (`bookingSlots.js`).
- * Slot indices are **1-based** (1–10) matching `technicians/{id}/busySlots/{YYYY-MM-DD}_{slotIndex}`.
- * Slot 1 = 8:00–9:00 IST … slot 10 = 5:00–6:00 IST.
+ * Slot indices are **1-based** (1–12) matching `technicians/{id}/busySlots/{YYYY-MM-DD}_{slotIndex}`.
+ * Slot 1 = 8:00–9:00 IST … slot 12 = 7:00–8:00 IST.
  */
 
 export const TIMEZONE = "Asia/Kolkata";
 export const SCHEDULE_SLOT_START_HOUR = 8;
-/** User-app slot count (indices 1–10). */
-export const BOOKING_SLOT_COUNT = 10;
+/** User-app slot count (indices 1–12: 8:00 AM – 8:00 PM IST). */
+export const BOOKING_SLOT_COUNT = 12;
 
 /** 1-based index → local start hour (matches mobile `BOOKING_SLOT_START_HOUR_LOCAL`). */
 export const BOOKING_SLOT_START_HOUR_BY_INDEX: Record<number, number> = {
@@ -21,6 +21,8 @@ export const BOOKING_SLOT_START_HOUR_BY_INDEX: Record<number, number> = {
   8: 15,
   9: 16,
   10: 17,
+  11: 18,
+  12: 19,
 };
 
 /** Canonical labels written to Firestore (`scheduledSlotLabel`) — same as User App. */
@@ -35,6 +37,8 @@ export const BOOKING_SLOT_LABELS: readonly string[] = [
   "3:00 - 4:00",
   "4:00 - 5:00",
   "5:00 - 6:00",
+  "6:00 - 7:00",
+  "7:00 - 8:00",
 ];
 
 export type SlotDescriptor = {
@@ -253,7 +257,7 @@ export function getSlotIndicesForTimeWindow(
 /** All hourly slot indices within a global working-hours range [startHour, endHour). */
 export function getWorkingHourSlotIndices(
   workStartHour = SCHEDULE_SLOT_START_HOUR,
-  workEndHour = 18,
+  workEndHour = 20,
 ): number[] {
   const s = Math.max(0, Math.min(23, Math.floor(workStartHour)));
   const e = Math.max(s + 1, Math.min(24, Math.ceil(workEndHour)));

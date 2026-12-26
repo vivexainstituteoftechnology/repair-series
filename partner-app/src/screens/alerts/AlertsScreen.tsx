@@ -113,6 +113,10 @@ export const AlertsScreen = ({ navigation }: any) => {
       <FlatList
         data={filtered}
         keyExtractor={(item) => item.id}
+        initialNumToRender={12}
+        maxToRenderPerBatch={10}
+        windowSize={7}
+        removeClippedSubviews
         renderItem={({ item }) => {
           const isBooking = item.type === "booking";
           const isPayment = item.type === "payment";

@@ -43,7 +43,7 @@ describe("commercial invoice totals", () => {
     expectFinal(
       { serviceName: "AC Repair", serviceSubtotal: 500, customerConvenienceFee: 50 },
       550,
-      ["AC Repair", "Convenience Fee"],
+      ["AC Repair", "Platform & Convenience Fee"],
     );
   });
 
@@ -58,7 +58,7 @@ describe("commercial invoice totals", () => {
         ],
       },
       3640,
-      ["AC Repair", "Service A × 3", "Convenience Fee"],
+      ["AC Repair", "Service A × 3", "Platform & Convenience Fee"],
     );
   });
 
@@ -72,7 +72,7 @@ describe("commercial invoice totals", () => {
         customerConvenienceFee: 50,
       },
       550,
-      ["Chimney Cleaning", "Convenience Fee"],
+      ["Chimney Cleaning", "Platform & Convenience Fee"],
     );
   });
 
@@ -92,7 +92,7 @@ describe("commercial invoice totals", () => {
       addedServicesAmount: 50,
     });
     assert.equal(inv.finalAmount, 187);
-    assert.deepEqual(labels(inv), ["Quick Fix", "Convenience Fee", "Visiting Charge"]);
+    assert.deepEqual(labels(inv), ["Quick Fix", "Platform & Convenience Fee", "Visiting Charge"]);
   });
 
   it("ignores historical GST fields on old bookings", () => {
@@ -107,7 +107,7 @@ describe("commercial invoice totals", () => {
     });
     assert.equal(inv.finalAmount, 649);
     assert.equal(inv.gstAmount, 0);
-    assert.deepEqual(labels(inv), ["RO Service", "Convenience Fee", "Visiting Charge"]);
+    assert.deepEqual(labels(inv), ["RO Service", "Platform & Convenience Fee", "Visiting Charge"]);
   });
 
   it("uses the stored committed booking total when extras are approved", () => {
@@ -120,7 +120,7 @@ describe("commercial invoice totals", () => {
         additionalServices: [{ title: "Gas top-up", price: 723, quantity: 1 }],
       },
       2271,
-      ["AC Repair", "Gas top-up", "Convenience Fee"],
+      ["AC Repair", "Gas top-up", "Platform & Convenience Fee"],
     );
   });
 });

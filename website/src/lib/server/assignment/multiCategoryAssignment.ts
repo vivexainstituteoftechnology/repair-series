@@ -204,7 +204,7 @@ export async function commitMultiCategoryAssignments(params: {
     ...new Set([
       ...getWorkingHourSlotIndices(
         Math.min(8, sched.workingHours.startHour),
-        Math.max(18, sched.workingHours.endHour),
+        Math.max(20, sched.workingHours.endHour),
       ),
       ...params.reserved,
     ]),

@@ -7,6 +7,7 @@ import { HeaderCartButton } from "@/components/header/header-cart";
 import { HeaderLocationDropdown } from "@/components/header/header-location";
 import { HeaderNotificationBell } from "@/components/header/header-notifications";
 import { HeaderSearch } from "@/components/header/header-search";
+import { BrandLogo } from "@/components/ui/brand-logo";
 
 export function SiteHeader() {
   const pathname = usePathname() || "/";
@@ -39,9 +40,10 @@ export function SiteHeader() {
             className="flex items-center gap-2.5 transition-transform active:scale-95"
           >
             <div className="flex size-10 items-center justify-center rounded-2xl bg-white p-1 border border-slate-200 shadow-xs">
-              <img
-                src="/logo.png"
+              <BrandLogo
+                variant="header"
                 alt="RepairSeries Logo"
+                priority
                 className="size-8 object-contain"
               />
             </div>

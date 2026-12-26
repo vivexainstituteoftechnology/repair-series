@@ -8,112 +8,68 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { Button } from "../../components/common/Button";
+import { BrandLogo } from "../../components/common/BrandLogo";
 import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { APP_INFO } from "../../config/env";
 
-type LoginMode = "password" | "otp";
-
+/**
+ * Partner App Authentication — Phone Number + OTP ONLY.
+ * Email/Password and Email-identifier login options have been removed.
+ * Existing approved partner accounts remain linked by registered 10-digit phone number.
+ */
 export const LoginScreen = ({ navigation }: any) => {
   const { t } = useLanguage();
-  const {
-    loginWithPassword,
-    sendLoginOtp,
-    verifyLoginOtp,
-    sendPasswordReset,
-    authError,
-  } = useAuth();
+  const { sendLoginOtp, verifyLoginOtp, authError } = useAuth();
 
-  const [mode, setMode] = useState<LoginMode>("password");
-  const [identifier, setIdentifier] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-
+  const [phone, setPhone] = useState("");
   const [otpSent, setOtpSent] = useState(false);
-  const [maskedEmail, setMaskedEmail] = useState("");
+  const [maskedTarget, setMaskedTarget] = useState("");
   const [otp, setOtp] = useState("");
   const [cooldown, setCooldown] = useState(0);
-
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
   useEffect(() => {
     if (cooldown <= 0) return;
-    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
   }, [cooldown]);
 
-  const cleanIdentifier = identifier.trim();
-  const isPhoneInput = /^\d{10}$/.test(cleanIdentifier.replace(/\D/g, "")) && !cleanIdentifier.includes("@");
-  const hasValidIdentifier = cleanIdentifier.includes("@")
-    ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanIdentifier)
-    : cleanIdentifier.replace(/\D/g, "").length === 10;
-
-  const handlePasswordLogin = async () => {
-    if (!hasValidIdentifier) {
-      setError("Enter a valid 10-digit mobile number or registered email address.");
-      return;
-    }
-    if (password.length < 6) {
-      setError("Enter your password (at least 6 characters).");
-      return;
-    }
-
-    setError(null);
-    setInfo(null);
-    setLoading(true);
-    try {
-      const normalized = isPhoneInput
-        ? cleanIdentifier.replace(/\D/g, "").slice(-10)
-        : cleanIdentifier.toLowerCase();
-      const res = await loginWithPassword(normalized, password);
-      if (!res.success) {
-        if (res.code === "PASSWORD_NOT_SET") {
-          setError(res.error || "Please sign in with Email OTP or complete Partner Registration.");
-        } else {
-          setError(res.error || "Sign in failed. Please check your credentials.");
-        }
-      }
-    } catch (err: any) {
-      setError(err?.message || "Unable to sign in right now.");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const cleanPhone = phone.replace(/\D/g, "").slice(-10);
+  const hasValidPhone = cleanPhone.length === 10 && /^[6-9]/.test(cleanPhone);
 
   const handleSendOtp = async () => {
-    if (!hasValidIdentifier) {
-      setError("Enter your 10-digit mobile number or registered email.");
+    if (!hasValidPhone) {
+      setError("Enter a valid 10-digit registered Indian mobile number.");
       return;
     }
     setError(null);
     setInfo(null);
     setLoading(true);
     try {
-      const normalized = isPhoneInput
-        ? cleanIdentifier.replace(/\D/g, "").slice(-10)
-        : cleanIdentifier.toLowerCase();
-      const res = await sendLoginOtp(normalized);
+      const res = await sendLoginOtp(cleanPhone);
       if (!res.ok) {
-        setError(res.error || "Could not send verification OTP.");
+        setError(res.error || "Could not send verification OTP. Please try again.");
         return;
       }
       setOtpSent(true);
-      setMaskedEmail(res.maskedEmail || "");
+      setMaskedTarget(res.maskedEmail || `+91 ••••••${cleanPhone.slice(-4)}`);
       setCooldown(res.cooldownSeconds || 45);
       setOtp("");
       setInfo(
         res.maskedEmail
-          ? `6-digit verification code sent to ${res.maskedEmail}`
-          : "Verification code sent to your registered email.",
+          ? `6-digit OTP sent for +91 ${cleanPhone} (verification delivered to ${res.maskedEmail}).`
+          : `6-digit verification OTP sent to +91 ${cleanPhone}.`,
       );
+    } catch (err: any) {
+      setError(err?.message || "Network error while sending OTP. Please retry.");
     } finally {
       setLoading(false);
     }
@@ -128,34 +84,14 @@ export const LoginScreen = ({ navigation }: any) => {
     setError(null);
     setLoading(true);
     try {
-      const normalized = isPhoneInput
-        ? cleanIdentifier.replace(/\D/g, "").slice(-10)
-        : cleanIdentifier.toLowerCase();
-      const res = await verifyLoginOtp(normalized, cleanOtp);
+      const res = await verifyLoginOtp(cleanPhone, cleanOtp);
       if (!res.success) {
-        setError(res.error || "Invalid or expired OTP.");
+        setError(res.error || "Invalid or expired OTP. Please retry.");
       }
+    } catch (err: any) {
+      setError(err?.message || "Could not verify OTP. Please retry.");
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleForgotPassword = async () => {
-    if (!cleanIdentifier.includes("@")) {
-      Alert.alert(
-        "Enter Registered Email",
-        "Enter your registered email address in the top field, then tap Forgot Password to receive a reset link (or use Email OTP).",
-      );
-      return;
-    }
-    setLoading(true);
-    const res = await sendPasswordReset(cleanIdentifier);
-    setLoading(false);
-    if (res.ok) {
-      setInfo(`Password reset link sent to ${cleanIdentifier.toLowerCase()}. Check your inbox.`);
-      setError(null);
-    } else {
-      setError(res.error || "Could not send password reset email.");
     }
   };
 
@@ -165,241 +101,189 @@ export const LoginScreen = ({ navigation }: any) => {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.container}
       >
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* Top Brand Banner */}
-        <View style={styles.brandContainer}>
-          <View style={styles.logoCircle}>
-            <Ionicons name="construct" size={34} color={COLORS.primary} />
-          </View>
-          <Text style={styles.brandTitle}>
-            Repair<Text style={{ color: COLORS.primary }}>Series</Text>
-          </Text>
-          <View style={styles.partnerBadge}>
-            <Text style={styles.partnerBadgeText}>PARTNER APP</Text>
-          </View>
-          <Text style={styles.brandSubtitle}>
-            Doorstep appliance repair & service partner operations
-          </Text>
-        </View>
-
-        {/* Login Form Card */}
-        <View style={styles.card}>
-          <Text style={styles.cardHeading}>Partner Sign In</Text>
-          <Text style={styles.cardSubtext}>
-            Sign in with your registered mobile number or email to manage jobs,
-            earnings, and KYC status.
-          </Text>
-
-          {/* Auth Method Toggle */}
-          <View style={styles.modeTabs}>
-            <TouchableOpacity
-              onPress={() => {
-                setMode("password");
-                setError(null);
-                setInfo(null);
-              }}
-              style={[styles.modeTab, mode === "password" && styles.modeTabActive]}
-            >
-              <Text
-                style={[
-                  styles.modeTabText,
-                  mode === "password" && styles.modeTabTextActive,
-                ]}
-              >
-                Password Login
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => {
-                setMode("otp");
-                setError(null);
-                setInfo(null);
-              }}
-              style={[styles.modeTab, mode === "otp" && styles.modeTabActive]}
-            >
-              <Text
-                style={[
-                  styles.modeTabText,
-                  mode === "otp" && styles.modeTabTextActive,
-                ]}
-              >
-                Email OTP
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          <Text style={styles.label}>Mobile Number or Email</Text>
-          <View style={styles.inputWrapper}>
-            <View style={styles.inputPrefix}>
-              <Ionicons
-                name={cleanIdentifier.includes("@") ? "mail-outline" : "call-outline"}
-                size={18}
-                color={COLORS.textSecondary}
-              />
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* Top Brand Header with Dynamic 512×512 PNG Logo */}
+          <View style={styles.brandContainer}>
+            <BrandLogo size={72} style={{ marginBottom: SPACING.sm }} />
+            <Text style={styles.brandTitle}>
+              Repair<Text style={{ color: COLORS.primary }}>Series</Text>
+            </Text>
+            <View style={styles.partnerBadge}>
+              <Text style={styles.partnerBadgeText}>PARTNER APP</Text>
             </View>
-            <TextInput
-              style={styles.textInput}
-              placeholder="9876543210 or partner@email.com"
-              placeholderTextColor={COLORS.textMuted}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              value={identifier}
-              onChangeText={(text) => {
-                setError(null);
-                setOtpSent(false);
-                setIdentifier(text);
-              }}
-            />
+            <Text style={styles.brandSubtitle}>
+              Sign in securely with your registered mobile number & OTP
+            </Text>
           </View>
 
-          {mode === "password" ? (
-            <>
-              <View style={styles.labelRow}>
-                <Text style={styles.label}>Password</Text>
-                <TouchableOpacity onPress={handleForgotPassword}>
-                  <Text style={styles.forgotLink}>Forgot Password?</Text>
-                </TouchableOpacity>
+          {/* Phone + OTP Login Card */}
+          <View style={styles.card}>
+            <Text style={styles.cardHeading}>Phone Number Sign In</Text>
+            <Text style={styles.cardSubtext}>
+              Enter your 10-digit registered mobile number to receive a one-time
+              verification code.
+            </Text>
+
+            <Text style={styles.label}>Mobile Number</Text>
+            <View style={styles.inputWrapper}>
+              <View style={styles.countryPrefix}>
+                <Text style={styles.countryCode}>+91</Text>
               </View>
-              <View style={styles.inputWrapper}>
-                <View style={styles.inputPrefix}>
-                  <Ionicons name="lock-closed-outline" size={18} color={COLORS.textSecondary} />
-                </View>
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="Enter your password"
-                  placeholderTextColor={COLORS.textMuted}
-                  secureTextEntry={!showPassword}
-                  value={password}
-                  onChangeText={(text) => {
-                    setError(null);
-                    setPassword(text);
-                  }}
-                />
+              <TextInput
+                style={styles.textInput}
+                placeholder="9876543210"
+                placeholderTextColor={COLORS.textMuted}
+                keyboardType="phone-pad"
+                maxLength={10}
+                editable={!loading}
+                value={cleanPhone}
+                onChangeText={(text) => {
+                  setError(null);
+                  setInfo(null);
+                  setOtpSent(false);
+                  setOtp("");
+                  setPhone(text.replace(/\D/g, "").slice(0, 10));
+                }}
+              />
+              {cleanPhone.length > 0 ? (
                 <TouchableOpacity
-                  onPress={() => setShowPassword((v) => !v)}
-                  style={styles.eyeBtn}
-                >
-                  <Ionicons
-                    name={showPassword ? "eye-off-outline" : "eye-outline"}
-                    size={18}
-                    color={COLORS.textSecondary}
-                  />
-                </TouchableOpacity>
-              </View>
-            </>
-          ) : otpSent ? (
-            <>
-              <Text style={styles.label}>
-                6-Digit OTP {maskedEmail ? `(${maskedEmail})` : ""}
-              </Text>
-              <View style={styles.inputWrapper}>
-                <View style={styles.inputPrefix}>
-                  <Ionicons name="key-outline" size={18} color={COLORS.primary} />
-                </View>
-                <TextInput
-                  style={[styles.textInput, { letterSpacing: 6, fontSize: 18 }]}
-                  placeholder="••••••"
-                  placeholderTextColor={COLORS.textMuted}
-                  keyboardType="number-pad"
-                  maxLength={6}
-                  value={otp}
-                  onChangeText={(t) => {
+                  onPress={() => {
+                    setPhone("");
+                    setOtpSent(false);
+                    setOtp("");
                     setError(null);
-                    setOtp(t.replace(/\D/g, "").slice(0, 6));
+                    setInfo(null);
                   }}
-                />
-              </View>
-            </>
-          ) : null}
-
-          {info ? (
-            <View style={styles.infoBox}>
-              <Ionicons name="checkmark-circle" size={16} color={COLORS.successDark} />
-              <Text style={styles.infoText}>{info}</Text>
-            </View>
-          ) : null}
-
-          {error || authError ? (
-            <View style={styles.errorBox}>
-              <Ionicons name="alert-circle" size={16} color={COLORS.danger} />
-              <Text style={styles.errorText}>{error || authError}</Text>
-            </View>
-          ) : null}
-
-          {mode === "password" ? (
-            <Button
-              title="Sign In to Partner Portal"
-              onPress={handlePasswordLogin}
-              loading={loading}
-              disabled={!hasValidIdentifier || password.length < 6}
-              size="lg"
-              style={styles.submitBtn}
-            />
-          ) : !otpSent ? (
-            <Button
-              title="Send Verification OTP"
-              onPress={handleSendOtp}
-              loading={loading}
-              disabled={!hasValidIdentifier}
-              size="lg"
-              style={styles.submitBtn}
-            />
-          ) : (
-            <View style={{ gap: 10 }}>
-              <Button
-                title="Verify OTP & Sign In"
-                onPress={handleVerifyOtp}
-                loading={loading}
-                disabled={otp.replace(/\D/g, "").length !== 6}
-                size="lg"
-              />
-              <TouchableOpacity
-                disabled={cooldown > 0 || loading}
-                onPress={handleSendOtp}
-                style={{ alignItems: "center", paddingVertical: 6 }}
-              >
-                <Text
-                  style={[
-                    styles.forgotLink,
-                    cooldown > 0 && { color: COLORS.textMuted },
-                  ]}
+                  style={styles.clearBtn}
+                  accessibilityLabel="Clear mobile number"
                 >
-                  {cooldown > 0 ? `Resend OTP in ${cooldown}s` : "Resend Verification OTP"}
+                  <Ionicons name="close-circle" size={18} color={COLORS.textMuted} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+
+            {otpSent ? (
+              <>
+                <View style={styles.labelRow}>
+                  <Text style={styles.label}>6-Digit OTP</Text>
+                  <Text style={styles.targetHint} numberOfLines={1}>
+                    {maskedTarget}
+                  </Text>
+                </View>
+                <View style={styles.inputWrapper}>
+                  <View style={styles.inputPrefix}>
+                    <Ionicons name="key-outline" size={18} color={COLORS.primary} />
+                  </View>
+                  <TextInput
+                    style={[styles.textInput, styles.otpInput]}
+                    placeholder="••••••"
+                    placeholderTextColor={COLORS.textMuted}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    editable={!loading}
+                    value={otp}
+                    onChangeText={(val) => {
+                      setError(null);
+                      setOtp(val.replace(/\D/g, "").slice(0, 6));
+                    }}
+                  />
+                </View>
+              </>
+            ) : null}
+
+            {info ? (
+              <View style={styles.infoBox}>
+                <Ionicons name="checkmark-circle" size={16} color={COLORS.successDark} />
+                <Text style={styles.infoText}>{info}</Text>
+              </View>
+            ) : null}
+
+            {error || authError ? (
+              <View style={styles.errorBox}>
+                <Ionicons name="alert-circle" size={16} color={COLORS.danger} />
+                <Text style={styles.errorText}>{error || authError}</Text>
+              </View>
+            ) : null}
+
+            {!otpSent ? (
+              <Button
+                title="Send OTP"
+                onPress={handleSendOtp}
+                loading={loading}
+                disabled={!hasValidPhone}
+                size="lg"
+                style={styles.submitBtn}
+              />
+            ) : (
+              <View style={{ gap: 10, marginTop: SPACING.md }}>
+                <Button
+                  title="Verify OTP & Sign In"
+                  onPress={handleVerifyOtp}
+                  loading={loading}
+                  disabled={otp.replace(/\D/g, "").length !== 6}
+                  size="lg"
+                />
+                <View style={styles.resendRow}>
+                  <TouchableOpacity
+                    disabled={cooldown > 0 || loading}
+                    onPress={handleSendOtp}
+                    style={{ paddingVertical: 6 }}
+                  >
+                    <Text
+                      style={[
+                        styles.resendLink,
+                        cooldown > 0 && { color: COLORS.textMuted },
+                      ]}
+                    >
+                      {cooldown > 0 ? `Resend OTP in ${cooldown}s` : "Resend OTP"}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    disabled={loading}
+                    onPress={() => {
+                      setOtpSent(false);
+                      setOtp("");
+                      setInfo(null);
+                      setError(null);
+                    }}
+                    style={{ paddingVertical: 6 }}
+                  >
+                    <Text style={styles.changePhoneLink}>Change Number</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+
+            <View style={styles.registerPrompt}>
+              <Text style={styles.registerPromptText}>
+                New service partner on Repair Series?
+              </Text>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() =>
+                  navigation.navigate("Register", {
+                    initialPhone: hasValidPhone ? cleanPhone : "",
+                  })
+                }
+                style={styles.registerLink}
+              >
+                <Text style={styles.registerLinkText}>
+                  {t("auth.registerCta")} →
                 </Text>
               </TouchableOpacity>
             </View>
-          )}
-
-          <View style={styles.registerPrompt}>
-            <Text style={styles.registerPromptText}>
-              New service partner on Repair Series?
-            </Text>
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={() =>
-                navigation.navigate("Register", {
-                  initialPhone: isPhoneInput ? cleanIdentifier.replace(/\D/g, "").slice(-10) : "",
-                })
-              }
-              style={styles.registerLink}
-            >
-              <Text style={styles.registerLinkText}>
-                {t("auth.registerCta")} →
-              </Text>
-            </TouchableOpacity>
           </View>
-        </View>
 
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>
-            Service coverage: {APP_INFO.operatingCities.join(" · ")}
-          </Text>
-          <Text style={styles.versionText}>Version {APP_INFO.version}</Text>
-        </View>
-      </ScrollView>
+          <View style={styles.footer}>
+            <Text style={styles.footerText}>
+              Service coverage: {APP_INFO.operatingCities.join(" · ")}
+            </Text>
+            <Text style={styles.versionText}>Version {APP_INFO.version}</Text>
+          </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -419,17 +303,6 @@ const styles = StyleSheet.create({
   brandContainer: {
     alignItems: "center",
     marginBottom: SPACING.xl,
-  },
-  logoCircle: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: COLORS.primaryLight,
-    borderWidth: 2,
-    borderColor: "#F5C29B",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: SPACING.sm,
   },
   brandTitle: {
     ...TYPOGRAPHY.h1,
@@ -460,166 +333,173 @@ const styles = StyleSheet.create({
     maxWidth: 280,
   },
   card: {
-    backgroundColor: COLORS.card,
+    backgroundColor: "#FFFFFF",
     borderRadius: RADIUS.xl,
     padding: SPACING.lg,
     borderWidth: 1,
     borderColor: COLORS.border,
-    shadowColor: COLORS.shadowDark,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
+    shadowColor: "#000",
+    shadowOpacity: 0.05,
     shadowRadius: 12,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
   cardHeading: {
     ...TYPOGRAPHY.h2,
     color: COLORS.text,
-    marginBottom: 4,
   },
   cardSubtext: {
     ...TYPOGRAPHY.caption,
     color: COLORS.textSecondary,
-    lineHeight: 18,
+    marginTop: 4,
     marginBottom: SPACING.md,
-  },
-  modeTabs: {
-    flexDirection: "row",
-    backgroundColor: COLORS.backgroundSecondary,
-    padding: 4,
-    borderRadius: RADIUS.md,
-    marginBottom: SPACING.md,
-  },
-  modeTab: {
-    flex: 1,
-    paddingVertical: 8,
-    alignItems: "center",
-    borderRadius: RADIUS.sm,
-  },
-  modeTabActive: {
-    backgroundColor: COLORS.card,
-    elevation: 1,
-  },
-  modeTabText: {
-    ...TYPOGRAPHY.small,
-    fontWeight: "700",
-    color: COLORS.textSecondary,
-  },
-  modeTabTextActive: {
-    color: COLORS.primaryDark,
   },
   labelRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: SPACING.sm,
   },
   label: {
     ...TYPOGRAPHY.small,
     fontWeight: "700",
     color: COLORS.text,
     marginBottom: 6,
+    marginTop: SPACING.xs,
   },
-  forgotLink: {
+  targetHint: {
     ...TYPOGRAPHY.small,
-    fontWeight: "700",
-    color: COLORS.primary,
-    marginBottom: 6,
+    color: COLORS.textSecondary,
+    maxWidth: "60%",
   },
   inputWrapper: {
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: 1.5,
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: RADIUS.lg,
-    backgroundColor: COLORS.backgroundSecondary,
+    borderRadius: RADIUS.md,
     overflow: "hidden",
-    marginBottom: SPACING.md,
+    minHeight: 50,
   },
-  inputPrefix: {
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 13,
+  countryPrefix: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     borderRightWidth: 1,
     borderRightColor: COLORS.border,
-    backgroundColor: COLORS.card,
+    backgroundColor: "#F1F5F9",
+  },
+  countryCode: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: COLORS.text,
+  },
+  inputPrefix: {
+    paddingLeft: 14,
+    paddingRight: 8,
   },
   textInput: {
     flex: 1,
-    paddingHorizontal: SPACING.md,
+    paddingHorizontal: 12,
     paddingVertical: 12,
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "600",
     color: COLORS.text,
   },
-  eyeBtn: {
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 12,
+  otpInput: {
+    letterSpacing: 6,
+    fontSize: 20,
+    fontWeight: "800",
+  },
+  clearBtn: {
+    paddingHorizontal: 12,
   },
   infoBox: {
     flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: COLORS.successLight,
+    alignItems: "flex-start",
+    gap: 8,
+    marginTop: SPACING.md,
     padding: SPACING.sm,
     borderRadius: RADIUS.md,
-    marginBottom: SPACING.md,
-    gap: 6,
+    backgroundColor: "#ECFDF5",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
   },
   infoText: {
-    ...TYPOGRAPHY.small,
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
     color: COLORS.successDark,
     fontWeight: "600",
-    flex: 1,
   },
   errorBox: {
     flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: COLORS.dangerLight,
+    alignItems: "flex-start",
+    gap: 8,
+    marginTop: SPACING.md,
     padding: SPACING.sm,
     borderRadius: RADIUS.md,
-    marginBottom: SPACING.md,
-    gap: 6,
+    backgroundColor: "#FEF2F2",
+    borderWidth: 1,
+    borderColor: "#FECACA",
   },
   errorText: {
-    ...TYPOGRAPHY.small,
-    color: COLORS.dangerDark,
-    fontWeight: "600",
     flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
+    color: COLORS.danger,
+    fontWeight: "600",
   },
   submitBtn: {
-    marginTop: 2,
+    marginTop: SPACING.md,
+  },
+  resendRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 4,
+  },
+  resendLink: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: COLORS.primary,
+  },
+  changePhoneLink: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: COLORS.textSecondary,
   },
   registerPrompt: {
     marginTop: SPACING.lg,
     paddingTop: SPACING.md,
     borderTopWidth: 1,
-    borderTopColor: COLORS.borderLight,
+    borderTopColor: COLORS.border,
     alignItems: "center",
   },
   registerPromptText: {
-    ...TYPOGRAPHY.small,
+    ...TYPOGRAPHY.caption,
     color: COLORS.textSecondary,
-    textAlign: "center",
-    marginBottom: 4,
   },
   registerLink: {
+    marginTop: 6,
     paddingVertical: 4,
-    paddingHorizontal: 8,
   },
   registerLinkText: {
-    ...TYPOGRAPHY.bodyBold,
+    fontSize: 14,
+    fontWeight: "800",
     color: COLORS.primary,
-    fontSize: 13,
   },
   footer: {
-    marginTop: SPACING.xl,
     alignItems: "center",
+    marginTop: SPACING.lg,
+    gap: 4,
   },
   footerText: {
     ...TYPOGRAPHY.small,
-    color: COLORS.textMuted,
+    color: COLORS.textSecondary,
   },
   versionText: {
     ...TYPOGRAPHY.small,
-    fontSize: 10,
     color: COLORS.textMuted,
-    marginTop: 2,
   },
 });

@@ -1983,10 +1983,13 @@ export function AppProvider({ children }) {
     const image = String(item.image || item.imageUrl || '').trim()
     let savedId = String(item.id || '').trim()
     await withMutating('variation', async () => {
+      const durationNum = Number(item.duration)
       const payload = {
         serviceId,
         title,
         tagline: String(item.tagline || '').trim(),
+        description: String(item.description || '').trim(),
+        duration: Number.isFinite(durationNum) && durationNum > 0 ? durationNum : null,
         price,
         image,
         imageUrl: image,

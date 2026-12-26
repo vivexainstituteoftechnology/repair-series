@@ -1,41 +1,57 @@
+import { Suspense, lazy } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { AdminLayout } from './components/Layout'
 import { useApp } from './context/useApp'
-import { AdminUsersPage } from './pages/AdminUsersPage'
-import { AdditionalServicesPage } from './pages/AdditionalServicesPage'
-import { BookingsPage } from './pages/BookingsPage'
-import { CustomersPage } from './pages/CustomersPage'
-import { DashboardPage } from './pages/DashboardPage'
-import { ImportServicesPage } from './pages/ImportServicesPage'
 import { LoginPage } from './pages/LoginPage'
-import { PlatformSettingsPage } from './pages/PlatformSettingsPage'
-import { SupportLegalPage } from './pages/SupportLegalPage'
-import { ServicesPage } from './pages/ServicesPage'
-import { ReviewsPage } from './pages/ReviewsPage'
-import { TechniciansPage } from './pages/TechniciansPage'
-import { BannersPage } from './pages/BannersPage'
-import { HomeSectionsPage } from './pages/HomeSectionsPage'
-import { PeakHoursPage } from './pages/PeakHoursPage'
-import { LocationHistoryPage } from './pages/LocationHistoryPage'
-import { PausedJobsPage } from './pages/PausedJobsPage'
-import { SchedulingSettingsPage } from './pages/SchedulingSettingsPage'
-import { CouponsPage } from './pages/CouponsPage'
-import { RevisitsPage } from './pages/RevisitsPage'
-import { InvoicesPage } from './pages/InvoicesPage'
-import { InvoiceSettingsPage } from './pages/InvoiceSettingsPage'
-import { NotificationsPage } from './pages/NotificationsPage'
-import { FinanceReportsPage } from './pages/FinanceReportsPage'
-import { PartnerWalletsPage } from './pages/PartnerWalletsPage'
-import { ServiceAreasPage } from './pages/ServiceAreasPage'
-import { WallPanelDesignsPage } from './pages/WallPanelDesignsPage'
-import { WallPanelEmployeesPage } from './pages/WallPanelEmployeesPage'
-import { WallPanelBookingsPage } from './pages/WallPanelBookingsPage'
-import { WallPanelMyJobsPage } from './pages/WallPanelMyJobsPage'
-import { SupportChatPage } from './pages/SupportChatPage'
 import { canAccessPath, getDefaultRoute } from './utils/rbac'
+
+const lazyNamed = (loader, name) =>
+  lazy(() => loader().then((m) => ({ default: m[name] })))
+
+const AdminUsersPage = lazyNamed(() => import('./pages/AdminUsersPage'), 'AdminUsersPage')
+const AdditionalServicesPage = lazyNamed(() => import('./pages/AdditionalServicesPage'), 'AdditionalServicesPage')
+const BookingsPage = lazyNamed(() => import('./pages/BookingsPage'), 'BookingsPage')
+const CustomersPage = lazyNamed(() => import('./pages/CustomersPage'), 'CustomersPage')
+const DashboardPage = lazyNamed(() => import('./pages/DashboardPage'), 'DashboardPage')
+const ImportServicesPage = lazyNamed(() => import('./pages/ImportServicesPage'), 'ImportServicesPage')
+const PlatformSettingsPage = lazyNamed(() => import('./pages/PlatformSettingsPage'), 'PlatformSettingsPage')
+const SupportLegalPage = lazyNamed(() => import('./pages/SupportLegalPage'), 'SupportLegalPage')
+const ServicesPage = lazyNamed(() => import('./pages/ServicesPage'), 'ServicesPage')
+const ReviewsPage = lazyNamed(() => import('./pages/ReviewsPage'), 'ReviewsPage')
+const TechniciansPage = lazyNamed(() => import('./pages/TechniciansPage'), 'TechniciansPage')
+const BannersPage = lazyNamed(() => import('./pages/BannersPage'), 'BannersPage')
+const HomeSectionsPage = lazyNamed(() => import('./pages/HomeSectionsPage'), 'HomeSectionsPage')
+const PeakHoursPage = lazyNamed(() => import('./pages/PeakHoursPage'), 'PeakHoursPage')
+const LocationHistoryPage = lazyNamed(() => import('./pages/LocationHistoryPage'), 'LocationHistoryPage')
+const PausedJobsPage = lazyNamed(() => import('./pages/PausedJobsPage'), 'PausedJobsPage')
+const SchedulingSettingsPage = lazyNamed(() => import('./pages/SchedulingSettingsPage'), 'SchedulingSettingsPage')
+const CouponsPage = lazyNamed(() => import('./pages/CouponsPage'), 'CouponsPage')
+const RevisitsPage = lazyNamed(() => import('./pages/RevisitsPage'), 'RevisitsPage')
+const InvoicesPage = lazyNamed(() => import('./pages/InvoicesPage'), 'InvoicesPage')
+const InvoiceSettingsPage = lazyNamed(() => import('./pages/InvoiceSettingsPage'), 'InvoiceSettingsPage')
+const NotificationsPage = lazyNamed(() => import('./pages/NotificationsPage'), 'NotificationsPage')
+const FinanceReportsPage = lazyNamed(() => import('./pages/FinanceReportsPage'), 'FinanceReportsPage')
+const PartnerWalletsPage = lazyNamed(() => import('./pages/PartnerWalletsPage'), 'PartnerWalletsPage')
+const ServiceAreasPage = lazyNamed(() => import('./pages/ServiceAreasPage'), 'ServiceAreasPage')
+const WallPanelDesignsPage = lazyNamed(() => import('./pages/WallPanelDesignsPage'), 'WallPanelDesignsPage')
+const WallPanelEmployeesPage = lazyNamed(() => import('./pages/WallPanelEmployeesPage'), 'WallPanelEmployeesPage')
+const WallPanelBookingsPage = lazyNamed(() => import('./pages/WallPanelBookingsPage'), 'WallPanelBookingsPage')
+const WallPanelMyJobsPage = lazyNamed(() => import('./pages/WallPanelMyJobsPage'), 'WallPanelMyJobsPage')
+const SupportChatPage = lazyNamed(() => import('./pages/SupportChatPage'), 'SupportChatPage')
+
+function RouteFallback() {
+  return (
+    <div className="flex min-h-[260px] items-center justify-center">
+      <div className="flex flex-col items-center gap-2.5">
+        <LoaderCircle className="size-7 animate-spin text-primary-600" />
+        <p className="text-xs font-semibold text-slate-500">Loading module…</p>
+      </div>
+    </div>
+  )
+}
 
 function ProtectedRoute({ children }) {
   const { session, authLoading } = useApp()
@@ -56,7 +72,13 @@ function ProtectedRoute({ children }) {
   if (!canAccessPath(session.role, pathname)) {
     return <Navigate to={getDefaultRoute(session.role)} replace />
   }
-  return <AdminLayout>{children}</AdminLayout>
+  return (
+    <AdminLayout>
+      <ErrorBoundary>
+        <Suspense fallback={<RouteFallback />}>{children}</Suspense>
+      </ErrorBoundary>
+    </AdminLayout>
+  )
 }
 
 function RoleAwareRedirect() {

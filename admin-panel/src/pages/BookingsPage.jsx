@@ -34,6 +34,7 @@ import { getBookingLatLng, getTechnicianLatLng, haversineDistanceKm, parseCoord,
 import { isTechnicianAssignable } from '../utils/technicianVerification'
 import { BookingWorkProofSection } from '../components/BookingWorkProofSection'
 import { downloadInvoicePdf, regenerateInvoice, resendInvoiceEmail } from '../services/invoiceFunctions'
+import { generateStartFallbackCode, grantHoldPolicyException } from '../services/websiteApi'
 import { mergeVariationsList } from '../utils/catalogHierarchy'
 
 async function openBookingInvoicePdf(booking) {
@@ -102,6 +103,79 @@ function technicianDistanceKm(technician, bookingLatLng) {
 function isCancellableStatus(status) {
   const s = String(status || '').toLowerCase().replace(/\s+/g, '')
   return !['completed', 'cancelled', 'canceled'].includes(s)
+}
+
+function isBookingCancelled(booking) {
+  const s = String(booking?.status || '').toLowerCase().replace(/\s+/g, '')
+  const lc = String(booking?.lifecycleStatus || '').toUpperCase()
+  return s === 'cancelled' || s === 'canceled' || lc === 'CANCELLED'
+}
+
+function getCancellationMeta(booking) {
+  const history = Array.isArray(booking?.cancellationHistory) ? booking.cancellationHistory : []
+  const last = booking?.lastPartnerCancellation || (history.length ? history[history.length - 1] : null)
+  const rawBy = String(booking?.cancelledBy || booking?.cancelledByRole || last?.cancelledBy || '').toLowerCase()
+  const initiator = rawBy.includes('partner') || rawBy.includes('tech')
+    ? 'Partner'
+    : rawBy.includes('customer') || rawBy.includes('user')
+      ? 'Customer'
+      : rawBy.includes('admin')
+        ? 'Admin'
+        : isBookingCancelled(booking)
+          ? 'Unknown'
+          : ''
+  const reason =
+    booking?.cancellationReason ||
+    booking?.cancelReason ||
+    last?.reasonDisplay ||
+    last?.reason ||
+    ''
+  const ts =
+    booking?.cancelledAt?.toDate?.() ||
+    booking?.cancelledAt ||
+    last?.cancelledAt ||
+    null
+  return { initiator, reason, ts, history, hasPartnerCancel: Boolean(booking?.lastPartnerCancellation || (Array.isArray(booking?.cancelledPartnerIds) && booking.cancelledPartnerIds.length > 0)) }
+}
+
+const MAX_HOLD_HOURS_ADMIN = 48
+
+function getOverdueHoldHours(booking, nowMs = Date.now()) {
+  if (!booking) return 0
+  if (booking.holdPolicyOverride === true) return 0
+  const excRaw = booking.holdPolicyExceptionUntil
+  const excMs = excRaw?.toDate?.()?.getTime?.() || (typeof excRaw === 'string' ? Date.parse(excRaw) : 0)
+  if (excMs && excMs > nowMs) return 0
+  const s = String(booking.status || '').toLowerCase().replace(/\s+/g, '')
+  const lc = String(booking.lifecycleStatus || '').toUpperCase()
+  if (['completed', 'cancelled', 'canceled', 'visitonly'].includes(s) || ['COMPLETED', 'CANCELLED', 'VISIT_ONLY'].includes(lc)) {
+    return 0
+  }
+  const active =
+    ['inprogress', 'started', 'paused'].includes(s) ||
+    ['JOB_STARTED', 'DIAGNOSIS', 'ADDITIONAL_APPROVAL', 'WORK_IN_PROGRESS', 'JOB_PAUSE_REQUESTED', 'JOB_PAUSED', 'WORK_COMPLETED', 'PAYMENT_PENDING'].includes(lc)
+  if (!active) return 0
+  const toMs = (v) => {
+    if (!v) return 0
+    if (typeof v === 'number' && Number.isFinite(v)) return v
+    if (typeof v === 'string') {
+      const m = Date.parse(v)
+      return Number.isFinite(m) ? m : 0
+    }
+    if (typeof v?.toMillis === 'function') return v.toMillis()
+    if (typeof v?.toDate === 'function') return v.toDate().getTime()
+    if (v?.seconds) return Number(v.seconds) * 1000
+    return 0
+  }
+  const startMs =
+    toMs(booking.jobStartedAt) ||
+    toMs(booking.currentPause?.pausedAt) ||
+    toMs(booking.pausedAt) ||
+    toMs(booking.updatedAt) ||
+    toMs(booking.createdAt)
+  if (!startMs) return 0
+  const hours = Math.floor((nowMs - startMs) / (60 * 60 * 1000))
+  return hours > MAX_HOLD_HOURS_ADMIN ? hours : 0
 }
 
 function canUnassignStatus(status) {
@@ -199,7 +273,7 @@ function BookingPricingSection({
         <span className="tabular-nums font-semibold text-slate-900 dark:text-white">{currency(fin.servicePrice)}</span>
       </p>
       <p className="flex justify-between text-sm">
-        <span className="text-slate-700 dark:text-slate-300">Convenience fee</span>
+        <span className="text-slate-700 dark:text-slate-300">Platform &amp; Convenience Fee</span>
         <span className="tabular-nums font-semibold text-slate-900 dark:text-white">{currency(fin.customerConvenienceFee)}</span>
       </p>
       {fin.visitingCharge > 0 ? (
@@ -550,6 +624,13 @@ export function BookingsPage() {
     busyTechIds: new Set(),
     error: '',
   })
+  const [fallbackCodeState, setFallbackCodeState] = useState({
+    bookingId: null,
+    loading: false,
+    code: '',
+    expiresAt: '',
+  })
+  const [grantingHoldExc, setGrantingHoldExc] = useState(false)
 
   const customerMap = useMemo(
     () => Object.fromEntries(customers.map((customer) => [customer.id, customer])),
@@ -570,6 +651,24 @@ export function BookingsPage() {
 
   const selectedCreateService = createForm.serviceId ? serviceMap[createForm.serviceId] : null
 
+  const cancelledCount = useMemo(
+    () => bookings.filter((b) => isBookingCancelled(b)).length,
+    [bookings],
+  )
+  const overdueCount = useMemo(
+    () => bookings.filter((b) => getOverdueHoldHours(b) > 0).length,
+    [bookings],
+  )
+  const activeCount = useMemo(
+    () =>
+      bookings.filter((b) => {
+        if (isBookingCancelled(b)) return false
+        const s = String(b.status || '').toLowerCase().replace(/\s+/g, '')
+        return s !== 'completed' && s !== 'visitonly'
+      }).length,
+    [bookings],
+  )
+
   const sortedBookings = useMemo(
     () =>
       bookings
@@ -578,11 +677,16 @@ export function BookingsPage() {
             const st = String(booking.status || '')
             if (statusFilter === 'InProgress') {
               if (!['InProgress', 'Started', 'Paused'].includes(st)) return false
+            } else if (statusFilter === 'Cancelled') {
+              if (!isBookingCancelled(booking)) return false
+            } else if (statusFilter === 'Overdue') {
+              if (getOverdueHoldHours(booking) <= 0) return false
             } else if (st !== statusFilter) {
               return false
             }
           }
           const cust = customerMap[booking.customerId]
+          const cancelMeta = getCancellationMeta(booking)
           const addOnNames = Array.isArray(booking.addOnServices)
             ? booking.addOnServices
                 .map((a) => (a && typeof a === 'object' ? a.serviceName ?? a.name : ''))
@@ -598,6 +702,8 @@ export function BookingsPage() {
             cust?.phone,
             cust?.email,
             booking.status,
+            cancelMeta.reason,
+            cancelMeta.initiator,
             bookingAddressSearchText(booking.address),
             addOnNames,
           ]
@@ -893,6 +999,7 @@ export function BookingsPage() {
               <option value="Assigned">Assigned</option>
               <option value="InProgress">In progress</option>
               <option value="Paused">Paused</option>
+              <option value="Overdue">Overdue (48h+)</option>
               <option value="Completed">Completed</option>
               <option value="Cancelled">Cancelled</option>
             </Select>
@@ -930,6 +1037,42 @@ export function BookingsPage() {
           </>
         }
       />
+
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { key: 'all', label: `All (${bookings.length})` },
+          { key: 'New', label: 'New' },
+          { key: 'Assigned', label: 'Assigned' },
+          { key: 'InProgress', label: 'In Progress' },
+          { key: 'Paused', label: 'Paused' },
+          { key: 'Overdue', label: `Overdue 48h+ (${overdueCount})` },
+          { key: 'Completed', label: 'Completed' },
+          { key: 'Cancelled', label: `Cancelled (${cancelledCount})` },
+        ].map((pill) => {
+          const active = statusFilter === pill.key
+          const isAlert = pill.key === 'Overdue' && overdueCount > 0
+          return (
+            <button
+              key={pill.key}
+              type="button"
+              onClick={() => setStatusFilter(pill.key)}
+              className={[
+                'rounded-full px-3.5 py-1.5 text-xs font-semibold transition border',
+                active
+                  ? 'border-primary-600 bg-primary-600 text-white shadow-xs'
+                  : isAlert
+                    ? 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/40 dark:bg-red-950/30 dark:text-red-300'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200',
+              ].join(' ')}
+            >
+              {pill.label}
+            </button>
+          )
+        })}
+        <span className="ml-auto text-xs font-medium text-slate-500 dark:text-slate-400">
+          Active bookings: <strong className="text-slate-900 dark:text-white">{activeCount}</strong>
+        </span>
+      </div>
 
       <div className="grid gap-4">
         {loading.bookings ? (
@@ -970,7 +1113,32 @@ export function BookingsPage() {
                     Visit Only · ₹{booking.visitOnlyClosure?.visitCharge ?? booking.finalAmount ?? 99} (₹0 comm)
                   </Badge>
                 ) : null}
+                {getOverdueHoldHours(booking) > 0 ? (
+                  <Badge tone="danger">
+                    Overdue Hold · {getOverdueHoldHours(booking)}h
+                  </Badge>
+                ) : null}
+                {!isBookingCancelled(booking) && getCancellationMeta(booking).hasPartnerCancel ? (
+                  <Badge tone="warning">
+                    Partner Cancelled (Reassigned Flow)
+                  </Badge>
+                ) : null}
               </div>
+              {(() => {
+                const cMeta = getCancellationMeta(booking)
+                if (!isBookingCancelled(booking) && !cMeta.hasPartnerCancel) return null
+                return (
+                  <div className="mt-1 rounded-xl border border-red-200 bg-red-50/70 px-3 py-2 text-xs text-red-900 dark:border-red-500/30 dark:bg-red-950/25 dark:text-red-200">
+                    <div className="flex flex-wrap gap-x-4 gap-y-1">
+                      <span><strong>Initiated by:</strong> {cMeta.initiator || 'Unknown'}</span>
+                      <span><strong>Reason:</strong> {cMeta.reason || 'Not provided'}</span>
+                      {cMeta.ts ? (
+                        <span><strong>At:</strong> {formatDateTime(cMeta.ts)}</span>
+                      ) : null}
+                    </div>
+                  </div>
+                )
+              })()}
               <p className="text-sm text-slate-800 dark:text-slate-200">
                 <span className="font-semibold text-slate-900 dark:text-white">Service: </span>
                 {booking.serviceName}
@@ -1286,6 +1454,92 @@ export function BookingsPage() {
                       modalState.booking.paymentStatus ||
                       '—'}
                   </p>
+                  {(() => {
+                    const cMeta = getCancellationMeta(modalState.booking)
+                    if (!isBookingCancelled(modalState.booking) && !cMeta.hasPartnerCancel) return null
+                    return (
+                      <div className="space-y-1.5 rounded-xl border border-red-200 bg-red-50/80 p-3 text-xs text-red-900 dark:border-red-500/30 dark:bg-red-950/30 dark:text-red-200">
+                        <p className="font-bold uppercase tracking-wider">Cancellation Tracking</p>
+                        <p><strong>Initiated by:</strong> {cMeta.initiator || 'Unknown'}</p>
+                        <p><strong>Reason:</strong> {cMeta.reason || 'Not recorded'}</p>
+                        {cMeta.ts ? <p><strong>Timestamp:</strong> {formatDateTime(cMeta.ts)}</p> : null}
+                        {cMeta.history.length > 0 ? (
+                          <div className="mt-1 space-y-1 border-t border-red-200/80 pt-1.5">
+                            <p className="font-semibold">History ({cMeta.history.length}):</p>
+                            {cMeta.history.map((h, idx) => (
+                              <p key={idx}>
+                                · {h.cancelledBy || 'partner'} ({h.partnerName || h.partnerId || '—'}): {h.reasonDisplay || h.reason} {h.cancelledAt ? `· ${formatDateTime(h.cancelledAt)}` : ''}
+                              </p>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    )
+                  })()}
+                  {!['Completed', 'Cancelled', 'Canceled'].includes(String(modalState.booking.status || '')) ? (
+                    <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800">
+                      <p className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                        OTP Fallback &amp; Hold Policy
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          className="text-xs"
+                          disabled={fallbackCodeState.loading}
+                          onClick={async () => {
+                            setFallbackCodeState({ bookingId: modalState.booking.id, loading: true, code: '', expiresAt: '' })
+                            try {
+                              const res = await generateStartFallbackCode(modalState.booking.id)
+                              setFallbackCodeState({
+                                bookingId: modalState.booking.id,
+                                loading: false,
+                                code: res.code,
+                                expiresAt: res.expiresAt,
+                              })
+                              toast.success(`Single-use start code generated: ${res.code}`)
+                            } catch (e) {
+                              setFallbackCodeState({ bookingId: null, loading: false, code: '', expiresAt: '' })
+                              toast.error(e.message)
+                            }
+                          }}
+                        >
+                          {fallbackCodeState.loading ? 'Generating…' : 'Generate Single-Use Start Code'}
+                        </Button>
+                        {getOverdueHoldHours(modalState.booking) > 0 ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="text-xs text-amber-700 dark:text-amber-300"
+                            disabled={grantingHoldExc}
+                            onClick={async () => {
+                              setGrantingHoldExc(true)
+                              try {
+                                await grantHoldPolicyException(modalState.booking.id, 24)
+                                toast.success('Granted 24h hold policy exception.')
+                              } catch (e) {
+                                toast.error(e.message)
+                              } finally {
+                                setGrantingHoldExc(false)
+                              }
+                            }}
+                          >
+                            {grantingHoldExc ? 'Granting…' : 'Grant 24h Hold Exception'}
+                          </Button>
+                        ) : null}
+                      </div>
+                      {fallbackCodeState.bookingId === modalState.booking.id && fallbackCodeState.code ? (
+                        <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-2.5 text-xs text-emerald-900">
+                          <p className="font-bold">
+                            Single-Use Code: <span className="font-mono text-base tracking-widest">{fallbackCodeState.code}</span>
+                          </p>
+                          <p className="mt-0.5">
+                            Valid once until {formatDateTime(fallbackCodeState.expiresAt)}. Share only after verifying customer/partner.
+                          </p>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800">
                     <p className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                       Payment ops

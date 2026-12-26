@@ -86,7 +86,7 @@ function buildCommercialInvoice(booking) {
   const lines = []
   if (serviceAmount > 0) lines.push({ label: serviceLabel, amount: serviceAmount })
   for (const extra of extraLines) lines.push(extra)
-  if (convenienceFee > 0) lines.push({ label: 'Convenience Fee', amount: convenienceFee })
+  if (convenienceFee > 0) lines.push({ label: 'Platform & Convenience Fee', amount: convenienceFee })
   if (visitingCharge > 0) lines.push({ label: 'Visiting Charge', amount: visitingCharge })
   const computed = money(serviceAmount + convenienceFee + visitingCharge + extraServiceAmount)
   const lockedBase = locked > 0 ? locked : money(serviceAmount + convenienceFee + visitingCharge)

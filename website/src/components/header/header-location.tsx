@@ -30,7 +30,7 @@ type SavedAddress = {
 };
 
 type HeaderLocationDropdownProps = {
-  variant?: "default" | "onTheme";
+  variant?: "default" | "onTheme" | "overlay";
   className?: string;
 };
 
@@ -45,6 +45,7 @@ export function HeaderLocationDropdown({
   const ref = useRef<HTMLDivElement>(null);
 
   const isTheme = variant === "onTheme";
+  const isOverlay = variant === "overlay";
 
   const savedAddresses = (Array.isArray(customer?.addresses)
     ? customer.addresses
@@ -71,32 +72,53 @@ export function HeaderLocationDropdown({
   return (
     <div ref={ref} className="relative">
       {/* Urban Company style Location Button */}
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className={`group flex items-center gap-2 rounded-full border px-3 sm:px-3.5 py-1.5 text-left transition-all ${
-          isTheme
-            ? "border-white/30 bg-white text-slate-900 shadow-xs hover:bg-slate-50"
-            : "border-slate-200/90 bg-white/95 backdrop-blur-md text-slate-800 shadow-xs hover:bg-white"
-        } ${className}`}
-        aria-expanded={open}
-        aria-haspopup="listbox"
-      >
-        {/* Emerald "In 15 mins" pill */}
-        <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] sm:text-[11px] font-black text-emerald-700 border border-emerald-200 shrink-0">
-          <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          In 15 mins
-        </span>
+      {isOverlay ? (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className={`group flex flex-col items-start text-left transition-transform active:scale-[0.98] ${className}`}
+          aria-expanded={open}
+          aria-haspopup="listbox"
+        >
+          <span className="flex items-center gap-1.5 text-[17px] font-black leading-tight tracking-tight text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]">
+            <span className="size-2 rounded-full bg-emerald-400 shadow-[0_0_0_3px_rgba(52,211,153,0.28)]" />
+            In 15 mins
+          </span>
+          <span className="mt-0.5 flex max-w-[235px] items-center gap-1 text-[11.5px] font-semibold text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.4)]">
+            <span className="truncate">{label || "Select location"}</span>
+            <ChevronDown
+              className={`size-3.5 shrink-0 text-white/90 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+            />
+          </span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className={`group flex items-center gap-2 rounded-full border px-3 sm:px-3.5 py-1.5 text-left transition-all active:scale-[0.98] ${
+            isTheme
+              ? "border-white/30 bg-white text-slate-900 shadow-xs hover:bg-slate-50"
+              : "border-slate-200/90 bg-white/95 backdrop-blur-md text-slate-800 shadow-xs hover:bg-white"
+          } ${className}`}
+          aria-expanded={open}
+          aria-haspopup="listbox"
+        >
+          {/* Emerald "In 15 mins" pill */}
+          <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] sm:text-[11px] font-black text-emerald-700 border border-emerald-200 shrink-0">
+            <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            In 15 mins
+          </span>
 
-        {/* Location Label */}
-        <div className="flex min-w-0 max-w-[140px] lg:max-w-[190px] items-center gap-1 text-slate-800">
-          <span className="truncate text-xs font-bold">{label || "Select Location"}</span>
-        </div>
+          {/* Location Label */}
+          <div className="flex min-w-0 max-w-[140px] lg:max-w-[190px] items-center gap-1 text-slate-800">
+            <span className="truncate text-xs font-bold">{label || "Select Location"}</span>
+          </div>
 
-        <ChevronDown
-          className={`size-3.5 shrink-0 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`}
-        />
-      </button>
+          <ChevronDown
+            className={`size-3.5 shrink-0 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`}
+          />
+        </button>
+      )}
 
       {/* Dropdown Menu */}
       {open ? (

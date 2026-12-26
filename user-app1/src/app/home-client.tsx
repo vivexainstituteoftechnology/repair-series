@@ -43,7 +43,6 @@ import {
 import { DynamicHomeSections } from "@/components/home/dynamic-home-sections";
 import { HeroMarketplace, type HeroMarketplaceItem } from "@/components/home/hero-marketplace";
 import { HowItWorksSection, HomeFaqSection } from "@/components/home/how-it-works-and-faq";
-import { FloatingCartBar } from "@/components/home/floating-cart-bar";
 import { BookConsultationModal } from "@/components/wall-panel/book-consultation-modal";
 import { SERVICE_CITIES } from "@/lib/seo/site";
 import { getDb } from "@/lib/firebase/firestore";
@@ -693,9 +692,6 @@ export function HomePageClient() {
         isOpen={isWallPanelModalOpen}
         onClose={() => setIsWallPanelModalOpen(false)}
       />
-
-      {/* Urban Company Signature Floating Cart Bar */}
-      <FloatingCartBar />
     </div>
   );
 }

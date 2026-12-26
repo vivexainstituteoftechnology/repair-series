@@ -139,7 +139,7 @@ export function calculateTransactionFinanceV2(input: FinanceInput): FinanceSnaps
     serviceCompanyPaise + additionalCompanyPaise + spareCompanyPaise + platformFeePaise;
 
   const page1: InvoicePageBreakdown = {
-    itemLabel: "Convenience & Platform Fee",
+    itemLabel: "Platform & Convenience Fee",
     grossAmount: toRupees(platformFeePaise),
     discount: toRupees(discountOnFeePaise),
     taxableValue: tax.taxableValue,

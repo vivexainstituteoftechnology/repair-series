@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -12,7 +12,7 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs } from "firebase/firestore";
 import { db } from "../../services/firebase";
 import { PartnerApi } from "../../services/apiClient";
 import { useLanguage } from "../../context/LanguageContext";
@@ -142,11 +142,26 @@ export const ServiceAndSparePartsModal: React.FC<ServiceAndSparePartsModalProps>
 
   const [mainServices, setMainServices] = useState<CatalogService[]>([]);
   const [spareCatalog, setSpareCatalog] = useState<CatalogSparePart[]>([]);
+  const [lockedCategoryId, setLockedCategoryId] = useState<string>("");
+  const detailScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
 
   const [selectedReplacement, setSelectedReplacement] =
     useState<SelectedReplacementChoice | null>(null);
   const [detailService, setDetailService] = useState<CatalogService | null>(null);
   const [spareQtyMap, setSpareQtyMap] = useState<Record<string, number>>({});
+
+  // Reset variation detail modal scroll position to top whenever opened/reopened
+  useEffect(() => {
+    if (!detailService) return;
+    const reset = () => detailScrollRef.current?.scrollTo({ y: 0, animated: false });
+    reset();
+    const raf = requestAnimationFrame(reset);
+    const timer = setTimeout(reset, 80);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+    };
+  }, [detailService?.id]);
 
   useEffect(() => {
     if (!visible) return;
@@ -156,9 +171,35 @@ export const ServiceAndSparePartsModal: React.FC<ServiceAndSparePartsModalProps>
     setDetailService(null);
     setSpareQtyMap({});
     setNotes("");
+    setSearch("");
 
     (async () => {
       try {
+        // Determine trusted booking category ID (fallback to original service doc if omitted on booking)
+        let targetCategoryId = String(
+          booking.categoryId || (booking as any).category_id || "",
+        ).trim();
+        if (!targetCategoryId && booking.serviceId) {
+          const origSvcSnap = await getDoc(doc(db, "services", String(booking.serviceId))).catch(() => null);
+          if (origSvcSnap?.exists()) {
+            const orig = origSvcSnap.data() as Record<string, any>;
+            targetCategoryId = String(orig.categoryId || orig.category_id || "").trim();
+          }
+        }
+        if (!cancelled) setLockedCategoryId(targetCategoryId);
+
+        const matchesCategory = (data: Record<string, any>): boolean => {
+          if (!targetCategoryId) return false;
+          const single = String(data.categoryId || data.category_id || "").trim();
+          if (single === targetCategoryId) return true;
+          for (const field of ["categoryIds", "categories", "linkedCategoryIds"]) {
+            if (Array.isArray(data[field]) && data[field].map((x: any) => String(x || "").trim()).includes(targetCategoryId)) {
+              return true;
+            }
+          }
+          return false;
+        };
+
         const [svcSnap, spareSnap, varSnap] = await Promise.all([
           getDocs(collection(db, "services")),
           getDocs(collection(db, "additionalServices")),
@@ -197,6 +238,7 @@ export const ServiceAndSparePartsModal: React.FC<ServiceAndSparePartsModalProps>
           if (data.isActive === false || data.active === false) return;
           const status = String(data.status ?? "Active").trim().toLowerCase();
           if (status === "inactive" || status === "disabled" || status === "deleted") return;
+          if (!matchesCategory(data)) return;
 
           const variations = normalizeVariations(
             data.variations,
@@ -242,23 +284,20 @@ export const ServiceAndSparePartsModal: React.FC<ServiceAndSparePartsModalProps>
         spareSnap.forEach((d) => {
           const data = d.data() as Record<string, any>;
           if (data.isActive === false || data.active === false) return;
+          const st = String(data.status ?? "Active").trim().toLowerCase();
+          if (st === "inactive" || st === "disabled" || st === "deleted") return;
+          if (!matchesCategory(data)) return;
           spareRows.push({
             id: d.id,
             title: String(data.title || data.serviceName || data.name || "Spare Part").trim(),
             price: Number(data.price ?? data.basePrice ?? 0),
             imageUrl: String(data.imageUrl || data.image || ""),
-            categoryId: String(data.categoryId || ""),
+            categoryId: String(data.categoryId || data.category_id || ""),
           });
         });
 
         if (!cancelled) {
-          setMainServices(
-            svcRows.sort((a, b) => {
-              const aMatch = booking.categoryId && a.categoryId === booking.categoryId ? -1 : 0;
-              const bMatch = booking.categoryId && b.categoryId === booking.categoryId ? -1 : 0;
-              return aMatch - bMatch || a.name.localeCompare(b.name);
-            }),
-          );
+          setMainServices(svcRows.sort((a, b) => a.name.localeCompare(b.name)));
           setSpareCatalog(spareRows.sort((a, b) => a.title.localeCompare(b.title)));
         }
       } catch (err: any) {
@@ -273,7 +312,7 @@ export const ServiceAndSparePartsModal: React.FC<ServiceAndSparePartsModalProps>
     return () => {
       cancelled = true;
     };
-  }, [visible, booking.categoryId, t]);
+  }, [visible, booking.categoryId, booking.serviceId, t]);
 
   const filteredServices = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -412,7 +451,13 @@ export const ServiceAndSparePartsModal: React.FC<ServiceAndSparePartsModalProps>
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
             <Text style={styles.headerTitle}>{t("catalog.title")}</Text>
-            <Text style={styles.headerSubtitle}>{t("catalog.subtitle")}</Text>
+            <Text style={styles.headerSubtitle}>
+              {booking.categoryName
+                ? `Category locked: ${booking.categoryName}`
+                : lockedCategoryId
+                  ? "Filtered to booking category only"
+                  : t("catalog.subtitle")}
+            </Text>
           </View>
           <TouchableOpacity onPress={onClose} style={styles.closeIcon}>
             <Ionicons name="close" size={22} color={COLORS.text} />
@@ -498,7 +543,11 @@ export const ServiceAndSparePartsModal: React.FC<ServiceAndSparePartsModalProps>
                   </View>
                 ) : null}
 
-                {filteredServices.map((svc) => {
+                {filteredServices.length === 0 ? (
+                  <Text style={styles.emptyText}>
+                    No eligible replacement services are available for this booking category.
+                  </Text>
+                ) : filteredServices.map((svc) => {
                   const hasVars = svc.hasVariations && svc.variations.length > 0;
                   const isCurrentExact =
                     svc.id === booking.serviceId &&
@@ -583,7 +632,11 @@ export const ServiceAndSparePartsModal: React.FC<ServiceAndSparePartsModalProps>
                 })}
               </>
             ) : filteredSpares.length === 0 ? (
-              <Text style={styles.emptyText}>No spare parts matched your search.</Text>
+              <Text style={styles.emptyText}>
+                {search.trim()
+                  ? "No spare parts matched your search in this category."
+                  : "No eligible spare parts are available for this booking category."}
+              </Text>
             ) : (
               filteredSpares.map((part) => {
                 const qty = spareQtyMap[part.id] || 0;
@@ -705,7 +758,12 @@ export const ServiceAndSparePartsModal: React.FC<ServiceAndSparePartsModalProps>
               </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.detailScroll}>
+            <ScrollView
+              ref={detailScrollRef}
+              key={detailService?.id || "empty"}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.detailScroll}
+            >
               {detailService?.imageUrl ? (
                 <Image
                   source={{ uri: detailService.imageUrl }}

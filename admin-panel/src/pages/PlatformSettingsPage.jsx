@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button, Card, Field, Input, PageHeader } from '../components/ui'
+import { BrandLogoSettingsCard } from '../components/BrandLogoSettingsCard'
+import { FeatureFlagsCard } from '../components/FeatureFlagsCard'
 import { useApp } from '../context/useApp'
 import {
   deleteStorageFileAtDownloadUrl,
@@ -414,6 +416,9 @@ export function PlatformSettingsPage() {
           </Button>
         </form>
       </Card>
+
+      <BrandLogoSettingsCard />
+      <FeatureFlagsCard />
     </div>
   )
 }

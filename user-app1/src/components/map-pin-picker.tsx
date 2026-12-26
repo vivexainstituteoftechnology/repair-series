@@ -74,20 +74,32 @@ export function MapPinPicker({
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Autocomplete search
+  // Autocomplete search (300ms debounce + AbortController cancellation, preserving nativeSafeFetch)
+  const abortRef = useRef<AbortController | null>(null);
   useEffect(() => {
     if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    if (abortRef.current) {
+      abortRef.current.abort();
+      abortRef.current = null;
+    }
     if (!searchQuery.trim() || searchQuery.trim().length < 2) {
       setPredictions([]);
       setDropdownOpen(false);
+      setSearching(false);
       return;
     }
 
     searchTimeoutRef.current = setTimeout(async () => {
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const timeoutTimer = setTimeout(() => controller.abort(), 8_000);
       setSearching(true);
       try {
-        const res = await nativeSafeFetch(`/api/maps/autocomplete?q=${encodeURIComponent(searchQuery.trim())}`);
-        if (res.ok) {
+        const res = await nativeSafeFetch(
+          `/api/maps/autocomplete?q=${encodeURIComponent(searchQuery.trim())}`,
+          { signal: controller.signal },
+        );
+        if (res.ok && !controller.signal.aborted) {
           const data = await res.json();
           if (Array.isArray(data.predictions)) {
             setPredictions(data.predictions);
@@ -95,14 +107,24 @@ export function MapPinPicker({
           }
         }
       } catch (err) {
-        console.warn("Places search error:", err);
+        if ((err as Error)?.name !== "AbortError") {
+          console.warn("Places search error:", err);
+        }
       } finally {
-        setSearching(false);
+        clearTimeout(timeoutTimer);
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+          setSearching(false);
+        }
       }
-    }, 350);
+    }, 300);
 
     return () => {
       if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+      if (abortRef.current) {
+        abortRef.current.abort();
+        abortRef.current = null;
+      }
     };
   }, [searchQuery]);
 

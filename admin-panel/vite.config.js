@@ -7,7 +7,7 @@ export default defineConfig(({ mode }) => {
   const apiProxyTarget = (
     env.VITE_WEBSITE_API_URL ||
     process.env.VITE_WEBSITE_API_URL ||
-    'https://www.repairseries.in'
+    (mode === 'development' ? 'http://localhost:3000' : 'https://www.repairseries.in')
   ).replace(/\/$/, '')
 
   return {

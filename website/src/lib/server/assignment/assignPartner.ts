@@ -504,7 +504,7 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
     ...new Set([
       ...getWorkingHourSlotIndices(
         Math.min(8, scheduling.workingHours.startHour),
-        Math.max(18, scheduling.workingHours.endHour),
+        Math.max(20, scheduling.workingHours.endHour),
       ),
       ...reserved,
     ]),
@@ -718,7 +718,7 @@ async function lockSpecificTechnician(params: {
     ...new Set([
       ...getWorkingHourSlotIndices(
         Math.min(8, scheduling.workingHours.startHour),
-        Math.max(18, scheduling.workingHours.endHour),
+        Math.max(20, scheduling.workingHours.endHour),
       ),
       ...reserved,
     ]),

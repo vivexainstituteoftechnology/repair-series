@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Image from "next/image";
 import { usePathname } from "next/navigation";
+import { BrandLogo } from "@/components/ui/brand-logo";
 import { reverseGeocode } from "@/lib/geocode";
 import { dispatchLocationChanged } from "@/lib/location/events";
 import {
@@ -218,11 +218,9 @@ export function SplashScreen() {
               : "opacity-0 scale-90 translate-y-3"
           }`}
         >
-          <Image
-            src="/logo.png"
+          <BrandLogo
+            variant="splash"
             alt="Repair Series"
-            width={88}
-            height={88}
             priority
             className="size-full object-contain"
           />

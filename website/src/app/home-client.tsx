@@ -41,10 +41,18 @@ import {
 } from "@/components/home/service-sections";
 import { DynamicHomeSections } from "@/components/home/dynamic-home-sections";
 import { HeroMarketplace, type HeroMarketplaceItem } from "@/components/home/hero-marketplace";
+import dynamic from "next/dynamic";
 import { HowItWorksSection, HomeFaqSection } from "@/components/home/how-it-works-and-faq";
-import { FloatingCartBar } from "@/components/home/floating-cart-bar";
-import { BookConsultationModal } from "@/components/wall-panel/book-consultation-modal";
+import { ErrorBoundary } from "@/components/error-boundary";
 import { SERVICE_CITIES } from "@/lib/seo/site";
+
+const BookConsultationModal = dynamic(
+  () =>
+    import("@/components/wall-panel/book-consultation-modal").then(
+      (m) => m.BookConsultationModal,
+    ),
+  { ssr: false },
+);
 import { getDb } from "@/lib/firebase/firestore";
 import { getPublicCache, setPublicCache } from "@/lib/cache/offline-cache";
 import type { ServiceDoc as FirestoreServiceDoc } from "@/lib/booking/types";
@@ -395,65 +403,69 @@ export function HomePageClient() {
       <div className="pb-6 sm:pb-12">
         <Container>
           {/* SECTION 1: Urban Company Signature Split Hero Card */}
-          {isLoading ? (
-            <SkeletonHeroMarketplace />
-          ) : (
-            <HeroMarketplace
-              categories={categories}
-              services={services}
-              serviceTypes={serviceTypes}
-              serviceCategories={serviceCategories}
-              banners={banners}
-              customItems={heroMarketplaceItems}
-              onSelectServiceType={(id) => {
-                const type = serviceTypes.find((t) => t.id === id);
-                if (type) {
-                  if (isWallPanelCatalogItem(type)) {
-                    router.push("/wall-panel");
-                    return;
+          <ErrorBoundary fallbackTitle="Hero banner could not load">
+            {isLoading ? (
+              <SkeletonHeroMarketplace />
+            ) : (
+              <HeroMarketplace
+                categories={categories}
+                services={services}
+                serviceTypes={serviceTypes}
+                serviceCategories={serviceCategories}
+                banners={banners}
+                customItems={heroMarketplaceItems}
+                onSelectServiceType={(id) => {
+                  const type = serviceTypes.find((t) => t.id === id);
+                  if (type) {
+                    if (isWallPanelCatalogItem(type)) {
+                      router.push("/wall-panel");
+                      return;
+                    }
+                    setSelectedServiceTypeForModal(type);
                   }
-                  setSelectedServiceTypeForModal(type);
-                }
-              }}
-            />
-          )}
+                }}
+              />
+            )}
+          </ErrorBoundary>
 
           {/* SECTION 2: Dynamic Home Sections (Single Unified Marketplace Homepage) */}
-          {isLoading ? (
-            <div className="space-y-8 my-6">
-              <SkeletonSection title="Most Booked Services" cardCount={4} />
-              <SkeletonSection title="Appliance Repair & Service" cardCount={4} />
-            </div>
-          ) : useCms ? (
-            <DynamicHomeSections
-              variant="desktop"
-              platform="desktopWeb"
-              sections={cmsSections}
-              categories={categories}
-              services={services}
-              comingSoon={comingSoon}
-              extraCatalog={{ serviceTypes, serviceCategories }}
-              selectedServiceTypeId=""
-              selectedServiceTypeName="All Services"
-              banners={banners}
-              onSelectServiceType={(id) => {
-                const type = serviceTypes.find((t) => t.id === id);
-                if (type) {
-                  if (isWallPanelCatalogItem(type)) {
-                    router.push("/wall-panel");
-                    return;
+          <ErrorBoundary fallbackTitle="Services could not load">
+            {isLoading ? (
+              <div className="space-y-8 my-6">
+                <SkeletonSection title="Most Booked Services" cardCount={4} />
+                <SkeletonSection title="Appliance Repair & Service" cardCount={4} />
+              </div>
+            ) : useCms ? (
+              <DynamicHomeSections
+                variant="desktop"
+                platform="desktopWeb"
+                sections={cmsSections}
+                categories={categories}
+                services={services}
+                comingSoon={comingSoon}
+                extraCatalog={{ serviceTypes, serviceCategories }}
+                selectedServiceTypeId=""
+                selectedServiceTypeName="All Services"
+                banners={banners}
+                onSelectServiceType={(id) => {
+                  const type = serviceTypes.find((t) => t.id === id);
+                  if (type) {
+                    if (isWallPanelCatalogItem(type)) {
+                      router.push("/wall-panel");
+                      return;
+                    }
+                    setSelectedServiceTypeForModal(type);
                   }
-                  setSelectedServiceTypeForModal(type);
-                }
-              }}
-            />
-          ) : (
-            <div className="space-y-6">
-              <MostBookedSection services={services} />
-              <ApplianceRepairSection services={services} />
-              <CleaningEssentialsSection services={services} />
-            </div>
-          )}
+                }}
+              />
+            ) : (
+              <div className="space-y-6">
+                <MostBookedSection services={services} />
+                <ApplianceRepairSection services={services} />
+                <CleaningEssentialsSection services={services} />
+              </div>
+            )}
+          </ErrorBoundary>
 
           {/* Service Type Associated Categories Modal (Requirement 5) */}
           {selectedServiceTypeForModal ? (
@@ -648,9 +660,6 @@ export function HomePageClient() {
         isOpen={isWallPanelModalOpen}
         onClose={() => setIsWallPanelModalOpen(false)}
       />
-
-      {/* Urban Company Signature Floating Cart Bar */}
-      <FloatingCartBar />
     </div>
   );
 }

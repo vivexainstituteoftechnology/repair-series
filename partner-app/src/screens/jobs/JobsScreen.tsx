@@ -22,6 +22,11 @@ import { navigateToRoute } from "../../navigation/navigationRef";
 import { formatDateKey } from "../../services/calendarService";
 import { openMapsNavigation } from "../../services/locationService";
 import {
+  evaluateCustomerCallEligibility,
+  showCallLockedAlert,
+  useServerNow,
+} from "../../hooks/useServerCallGate";
+import {
   extractBookingDateKey,
   extractBookingStartMinutes,
   formatProminentBookingTime,
@@ -55,6 +60,7 @@ export const JobsScreen = ({ navigation, route }: any) => {
     refreshBookings,
   } = useBookings();
   const { t, getRelativeDateLabel } = useLanguage();
+  const serverNowMs = useServerNow();
 
   const [selectedSection, setSelectedSection] = useState<MyJobsSectionKey>(
     resolveInitialSection(route?.params?.initialTab),
@@ -163,10 +169,9 @@ export const JobsScreen = ({ navigation, route }: any) => {
 
   const handleCallCustomer = useCallback(
     (item: BookingDoc) => {
-      const st = String(item.status || "").toLowerCase();
-      const lc = String(item.lifecycleStatus || "").toUpperCase();
-      if (st === "completed" || lc === "COMPLETED") {
-        Alert.alert(t("common.unavailable"), t("jobs.callDisabledCompleted"));
+      const eligibility = evaluateCustomerCallEligibility(item, serverNowMs);
+      if (!eligibility.eligible) {
+        showCallLockedAlert(eligibility);
         return;
       }
       if (!item.customerPhone) {
@@ -175,7 +180,7 @@ export const JobsScreen = ({ navigation, route }: any) => {
       }
       void Linking.openURL(`tel:${String(item.customerPhone).replace(/\s+/g, "")}`);
     },
-    [t],
+    [t, serverNowMs],
   );
 
   const handleNavigateCustomer = useCallback((item: BookingDoc) => {
@@ -192,9 +197,8 @@ export const JobsScreen = ({ navigation, route }: any) => {
 
   const renderCard = useCallback(
     ({ item }: { item: BookingDoc }) => {
-      const st = String(item.status || "").toLowerCase();
-      const lc = String(item.lifecycleStatus || "").toUpperCase();
-      const isCompleted = st === "completed" || lc === "COMPLETED";
+      const eligibility = evaluateCustomerCallEligibility(item, serverNowMs);
+      const callDisabled = !eligibility.eligible;
       const timeDisplay = formatProminentBookingTime(item);
       const customerDisplay = item.customerName || t("common.customer");
 
@@ -224,14 +228,14 @@ export const JobsScreen = ({ navigation, route }: any) => {
           <View style={styles.actionButtonsGroup}>
             <TouchableOpacity
               onPress={() => handleCallCustomer(item)}
-              activeOpacity={isCompleted ? 1 : 0.72}
-              style={[styles.iconActionBtn, isCompleted && styles.iconActionBtnDisabled]}
+              activeOpacity={callDisabled ? 0.65 : 0.72}
+              style={[styles.iconActionBtn, callDisabled && styles.iconActionBtnDisabled]}
               accessibilityLabel={t("common.call")}
             >
               <Ionicons
-                name="call-outline"
+                name={callDisabled ? "call-outline" : "call"}
                 size={19}
-                color={isCompleted ? COLORS.textMuted : COLORS.text}
+                color={callDisabled ? COLORS.textMuted : COLORS.successDark}
               />
             </TouchableOpacity>
             <TouchableOpacity
@@ -250,7 +254,7 @@ export const JobsScreen = ({ navigation, route }: any) => {
         </TouchableOpacity>
       );
     },
-    [navigation, t, handleCallCustomer, handleNavigateCustomer],
+    [navigation, t, handleCallCustomer, handleNavigateCustomer, serverNowMs],
   );
 
   const emptyMessageKey =

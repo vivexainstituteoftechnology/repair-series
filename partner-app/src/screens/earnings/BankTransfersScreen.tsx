@@ -23,6 +23,10 @@ export const BankTransfersScreen = ({ route, navigation }: any) => {
       <FlatList
         data={transfers}
         keyExtractor={(item) => item.id}
+        initialNumToRender={12}
+        maxToRenderPerBatch={10}
+        windowSize={7}
+        removeClippedSubviews
         contentContainerStyle={styles.listContent}
         renderItem={({ item }) => (
           <TouchableOpacity

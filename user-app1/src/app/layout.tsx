@@ -8,6 +8,7 @@ import { MobileAppHeader } from "@/components/mobile-app-header";
 import { AppProviders } from "@/components/providers";
 import { SplashScreen } from "@/components/splash-screen";
 import { CartDrawer } from "@/components/cart/cart-drawer";
+import { FloatingCartBar } from "@/components/home/floating-cart-bar";
 import { ServiceDetailModal } from "@/components/services/service-detail-modal";
 import { MobileAuthGate } from "@/components/mobile-auth-gate";
 import {
@@ -123,6 +124,7 @@ export default function RootLayout({
               <MobileAuthGate>{children}</MobileAuthGate>
             </main>
             <SiteFooter />
+            <FloatingCartBar />
             <Dock />
           </div>
         </AppProviders>

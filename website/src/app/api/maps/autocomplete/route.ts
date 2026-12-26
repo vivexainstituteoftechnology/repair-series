@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
+import { fetchWithTimeout } from "@/lib/server/fetchWithTimeout";
 import { apiOptions, jsonWithCors } from "@/lib/server/http";
+import { createRouteLogger } from "@/lib/server/logger";
 import { enforceRateLimit } from "@/lib/server/rateLimit";
 
 export const runtime = "nodejs";
@@ -64,11 +66,12 @@ export async function GET(req: NextRequest) {
     });
   }
 
+  const log = createRouteLogger("/api/maps/autocomplete", req.headers.get("x-request-id"));
   try {
     const placesUrl = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(
       q,
     )}&components=country:in&key=${apiKey}`;
-    const res = await fetch(placesUrl);
+    const res = await fetchWithTimeout(placesUrl, { timeoutMs: 7_000 });
     const data = await res.json();
 
     if (data.status === "OK" && Array.isArray(data.predictions)) {
@@ -82,14 +85,18 @@ export async function GET(req: NextRequest) {
         mainText: p.structured_formatting?.main_text || p.description,
         secondaryText: p.structured_formatting?.secondary_text || "",
       }));
-      return jsonWithCors(req, { predictions });
+      log.info("Autocomplete OK", { meta: { count: predictions.length, qLen: q.length } });
+      const response = jsonWithCors(req, { predictions }, { status: 200 });
+      response.headers.set("Cache-Control", "private, max-age=30, stale-while-revalidate=60");
+      response.headers.set("x-request-id", log.requestId);
+      return response;
     }
 
     // Google-only fallback: use Google Geocoding API when Places Autocomplete returns zero results or lacks Places permission
     const geocodeUrl = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(
       q,
     )}&components=country:IN&key=${apiKey}`;
-    const geoRes = await fetch(geocodeUrl);
+    const geoRes = await fetchWithTimeout(geocodeUrl, { timeoutMs: 7_000 });
     const geoData = await geoRes.json();
 
     if (geoData.status === "OK" && Array.isArray(geoData.results)) {

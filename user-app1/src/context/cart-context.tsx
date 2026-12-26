@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -28,10 +29,20 @@ type CartVariationInput = {
   duration?: number | string;
 };
 
+export type CartAddedEvent = {
+  id: number;
+  lineId: string;
+  serviceName: string;
+  variationTitle?: string | null;
+  quantityAdded: number;
+};
+
 type CartContextValue = {
   items: CartItem[];
   itemCount: number;
   isCartOpen: boolean;
+  lastAddedEvent: CartAddedEvent | null;
+  dismissLastAdded: () => void;
   openCart: () => void;
   closeCart: () => void;
   toggleCart: () => void;
@@ -56,6 +67,28 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [lastAddedEvent, setLastAddedEvent] = useState<CartAddedEvent | null>(null);
+  const lastEventSeqRef = useRef(0);
+  const lastAddSignatureRef = useRef<{ sig: string; at: number }>({ sig: "", at: 0 });
+
+  const dismissLastAdded = useCallback(() => setLastAddedEvent(null), []);
+  const emitAddedEvent = useCallback((incoming: CartItem, qtyAdded: number) => {
+    const now = Date.now();
+    const sig = `${incoming.lineId}:${qtyAdded}`;
+    // Guard against accidental duplicate toast triggers within 250ms for identical add action
+    if (lastAddSignatureRef.current.sig === sig && now - lastAddSignatureRef.current.at < 250) {
+      return;
+    }
+    lastAddSignatureRef.current = { sig, at: now };
+    lastEventSeqRef.current += 1;
+    setLastAddedEvent({
+      id: lastEventSeqRef.current,
+      lineId: incoming.lineId,
+      serviceName: incoming.name,
+      variationTitle: incoming.variationTitle ?? null,
+      quantityAdded: qtyAdded,
+    });
+  }, []);
 
   const openCart = useCallback(() => setIsCartOpen(true), []);
   const closeCart = useCallback(() => setIsCartOpen(false), []);
@@ -98,8 +131,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
         saveCartToStorage(next);
         return next;
       });
+      emitAddedEvent(incoming, quantity);
     },
-    [],
+    [emitAddedEvent],
   );
 
   const ensureItem = useCallback(
@@ -118,11 +152,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
         }
         const next = [...prev.filter((p) => p.lineId !== targetLineId), incoming];
         saveCartToStorage(next);
+        emitAddedEvent(incoming, 1);
         return next;
       });
       return incoming;
     },
-    [],
+    [emitAddedEvent],
   );
 
   const updateQuantity = useCallback((lineId: string, quantity: number) => {
@@ -147,6 +182,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
       items,
       itemCount: cartItemCount(items),
       isCartOpen,
+      lastAddedEvent,
+      dismissLastAdded,
       openCart,
       closeCart,
       toggleCart,
@@ -156,7 +193,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       removeItem,
       clearCart,
     }),
-    [items, isCartOpen, openCart, closeCart, toggleCart, addItem, ensureItem, updateQuantity, removeItem, clearCart],
+    [items, isCartOpen, lastAddedEvent, dismissLastAdded, openCart, closeCart, toggleCart, addItem, ensureItem, updateQuantity, removeItem, clearCart],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

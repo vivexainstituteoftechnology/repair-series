@@ -16,6 +16,12 @@ import {
   PARTNER_CHAT_SUPPORT_CATEGORIES,
   requestPartnerChatSession,
 } from "../../services/chatService";
+import { useBookings } from "../../context/BookingContext";
+import {
+  evaluateCustomerCallEligibility,
+  showCallLockedAlert,
+  useServerNow,
+} from "../../hooks/useServerCallGate";
 
 export const PartnerChatScreen = ({ route, navigation }: any) => {
   const bookingId: string | undefined = route?.params?.bookingId;
@@ -25,6 +31,12 @@ export const PartnerChatScreen = ({ route, navigation }: any) => {
     route?.params?.mode === "partner_support" || !bookingId
       ? "partner_support"
       : "booking";
+
+  const { bookings } = useBookings();
+  const chatBooking = bookingId ? bookings.find((b) => b.id === bookingId) : undefined;
+  const provisionalNow = useServerNow();
+  const callEligibility = evaluateCustomerCallEligibility(chatBooking, provisionalNow);
+  useServerNow(callEligibility.reason === "too_early" ? callEligibility.unlockAtMs : null);
 
   const [loading, setLoading] = useState(true);
   const [chatOrigin, setChatOrigin] = useState<string | null>(null);
@@ -83,6 +95,10 @@ export const PartnerChatScreen = ({ route, navigation }: any) => {
   };
 
   const handleCall = () => {
+    if (chatBooking && !callEligibility.eligible) {
+      showCallLockedAlert(callEligibility);
+      return;
+    }
     if (customerPhone) {
       Linking.openURL(`tel:${customerPhone}`);
     } else {
@@ -111,7 +127,13 @@ export const PartnerChatScreen = ({ route, navigation }: any) => {
                 <Text style={styles.label}>Active Customer</Text>
                 <Text style={styles.title}>{customerName || "Customer"}</Text>
               </View>
-              <TouchableOpacity onPress={handleCall} style={styles.callBtn}>
+              <TouchableOpacity
+                onPress={handleCall}
+                style={[
+                  styles.callBtn,
+                  chatBooking && !callEligibility.eligible && { backgroundColor: COLORS.textTertiary },
+                ]}
+              >
                 <Ionicons name="call" size={16} color="#fff" />
                 <Text style={styles.callBtnText}>Call</Text>
               </TouchableOpacity>

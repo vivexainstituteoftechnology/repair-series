@@ -47,7 +47,7 @@ function customerSummaryRows(finance) {
   return commercialInvoiceTableRows({
     lines: [
       serviceAmount > 0 ? { label: serviceLabel, amount: serviceAmount } : null,
-      convenienceFee > 0 ? { label: 'Convenience Fee', amount: convenienceFee } : null,
+      convenienceFee > 0 ? { label: 'Platform & Convenience Fee', amount: convenienceFee } : null,
     ].filter(Boolean),
     subtotal: total,
     finalAmount: total,

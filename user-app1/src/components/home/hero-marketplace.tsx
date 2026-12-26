@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { RemoteImage } from "@/components/remote-image";
-import { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { getCloudinaryImageUrl } from "@/lib/branding/logo";
+import { useFeatureFlag } from "@/hooks/use-feature-flag";
 import {
   ShieldCheck,
   Zap,
@@ -50,9 +52,32 @@ export type HeroMarketplaceItem = {
   href?: string;
 };
 
+type HeroServiceDoc = Record<string, unknown> & {
+  id: string;
+  name?: string;
+  title?: string;
+  image?: string;
+  imageUrl?: string;
+  homeImage?: string;
+  price?: number;
+};
+
+type HeroMarketplaceItemView = {
+  id: string;
+  targetId?: string;
+  uniqueKey: string;
+  name: string;
+  img: string;
+  badge: string;
+  href?: string;
+  isService?: boolean;
+  isServiceType?: boolean;
+  serviceObj?: HeroServiceDoc;
+};
+
 type HeroMarketplaceProps = {
   categories: CategoryDoc[];
-  services?: any[];
+  services?: HeroServiceDoc[];
   serviceTypes?: CategoryDoc[];
   serviceCategories?: CategoryDoc[];
   banners?: HomeBannerDoc[];
@@ -187,10 +212,11 @@ export function HeroMarketplace({
   onSelectServiceType,
 }: HeroMarketplaceProps) {
   const { openServiceModal } = useServiceModal();
+  const promoBannersEnabled = useFeatureFlag("promoBanners", true);
   const [currentSlide, setCurrentSlide] = useState(0);
 
   // If customItems configured from Hero Marketplace editor, resolve them dynamically
-  const dynamicItems = useMemo(() => {
+  const dynamicItems = useMemo<HeroMarketplaceItemView[] | null>(() => {
     if (!customItems || customItems.length === 0) return null;
     const active = customItems
       .filter((it) => it.visible !== false)
@@ -204,7 +230,7 @@ export function HeroMarketplace({
       let resolvedHref = it.href || "";
       const isService = it.itemType === "service";
       const isServiceType = it.itemType === "serviceType";
-      let dbService: any = null;
+      let dbService: HeroServiceDoc | undefined;
 
       if (it.itemType === "service") {
         dbService = (services || []).find((s) => s.id === it.targetId);
@@ -231,6 +257,16 @@ export function HeroMarketplace({
         resolvedHref = `/categories/${it.targetId}`;
       }
 
+      // Repair broken third-party URLs (e.g., missing Home Cleaning icon)
+      if (/techsquadteam\.com|ezzyhomeservices\.in/i.test(resolvedImage)) {
+        resolvedImage = /clean/i.test(resolvedTitle)
+          ? "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=240&auto=format&fit=crop&q=80"
+          : "";
+      } else if (!resolvedImage && /clean/i.test(resolvedTitle)) {
+        resolvedImage = "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=240&auto=format&fit=crop&q=80";
+      }
+      resolvedImage = getCloudinaryImageUrl(resolvedImage, { width: 200 });
+
       return {
         id: it.id,
         targetId: it.targetId,
@@ -247,7 +283,7 @@ export function HeroMarketplace({
   }, [customItems, services, categories, serviceTypes, serviceCategories]);
 
   // Match Firestore categories with curated items or fallback to real categories
-  const displayCategories = useMemo(() => {
+  const displayCategories = useMemo<HeroMarketplaceItemView[]>(() => {
     if (!categories || categories.length === 0) {
       return CURATED_DEFAULT_CATEGORIES.map((tpl, i) => ({
         ...tpl,
@@ -313,7 +349,7 @@ export function HeroMarketplace({
   }, [currentSlide, slideCount, activeSlideDuration]);
 
   return (
-    <section className="pt-2 pb-8 sm:py-8">
+    <section className="pt-0 pb-8 sm:pb-10 lg:py-8">
       <div className="grid gap-5 lg:gap-6 lg:grid-cols-12 lg:items-stretch">
         {/* LEFT CONTAINER (Desktop) / SECOND (Mobile & Tablet): Service Categories Grid (No outer card on mobile/tablet) */}
         <div className="order-2 lg:order-1 lg:col-span-7 xl:col-span-6 flex flex-col justify-between lg:rounded-3xl lg:border lg:border-slate-200/80 lg:bg-white p-0 lg:p-7 lg:shadow-[0_4px_24px_rgba(0,0,0,0.03)]">
@@ -321,19 +357,19 @@ export function HeroMarketplace({
             {/* 4 columns across Mobile, Tablet, and Desktop */}
             <div className="grid grid-cols-4 gap-2.5 sm:gap-3.5">
               {itemsToRender.map((item, idx) => {
-                const isService = (item as any).isService;
-                const isServiceType = (item as any).isServiceType;
+                const isService = Boolean(item.isService);
+                const isServiceType = Boolean(item.isServiceType);
                 const href = item.href || (isServiceType ? "#" : `/categories/${item.id}`);
 
                 const handleClick = (e: React.MouseEvent) => {
-                  if (isService) {
+                  if (isService && item.serviceObj) {
                     e.preventDefault();
-                    openServiceModal((item as any).serviceObj);
+                    openServiceModal(item.serviceObj as Parameters<typeof openServiceModal>[0]);
                     return;
                   }
                   if (isServiceType) {
                     e.preventDefault();
-                    onSelectServiceType?.(String((item as any).targetId || item.id));
+                    onSelectServiceType?.(String(item.targetId || item.id));
                     return;
                   }
                 };
@@ -343,7 +379,7 @@ export function HeroMarketplace({
                     key={item.uniqueKey || `${item.id}-${idx}`}
                     href={href}
                     onClick={handleClick}
-                    className="group relative flex flex-col items-center text-center p-2.5 sm:p-3.5 rounded-2xl border border-slate-200/80 lg:border-slate-100 bg-white hover:border-slate-300 hover:shadow-md transition-all duration-200"
+                    className="group relative flex flex-col items-center text-center p-2.5 sm:p-3.5 rounded-2xl border border-slate-200/80 lg:border-slate-100 bg-white hover:border-slate-300 hover:shadow-md transition-all duration-200 active:scale-[0.97]"
                   >
                     {/* Time / Speed Badge — Always on top (z-10) across all views */}
                     {item.badge ? (
@@ -405,9 +441,14 @@ export function HeroMarketplace({
 
         {/* RIGHT CONTAINER (Desktop) / FIRST (Mobile & Tablet): Promo Banner + Our Promises */}
         <div className="order-1 lg:order-2 lg:col-span-5 xl:col-span-6 flex flex-col gap-4 sm:gap-6 justify-between">
-          {/* Top Promotional Carousel Card — Full-bleed edge-to-edge on Mobile & Tablet with bottom rounded corners */}
-          <div className="relative -mx-4 sm:-mx-6 lg:mx-0 min-h-[250px] sm:min-h-[330px] lg:min-h-[310px] flex-1 overflow-hidden rounded-b-3xl rounded-t-none lg:rounded-3xl shadow-lg shadow-black/5 bg-slate-900">
-            {heroBanners.length > 0 ? (
+          {/* Top Promotional Carousel Card — Full-bleed edge-to-edge under overlaid header on Mobile & Tablet */}
+          <div className="relative -mx-4 sm:-mx-6 lg:mx-0 min-h-[340px] sm:min-h-[370px] lg:min-h-[310px] flex-1 overflow-hidden rounded-b-[28px] rounded-t-none lg:rounded-3xl shadow-lg shadow-black/10 bg-slate-900">
+            {/* Subtle top gradient scrim so overlaid mobile ETA, location, cart & search stay crisp */}
+            <div
+              className="pointer-events-none absolute inset-x-0 top-0 z-15 h-32 bg-gradient-to-b from-black/55 via-black/25 to-transparent lg:hidden"
+              aria-hidden="true"
+            />
+            {promoBannersEnabled && heroBanners.length > 0 ? (
               heroBanners.map((b, index) => {
                 const active = index === currentSlide;
                 return (
@@ -420,7 +461,7 @@ export function HeroMarketplace({
                       banner={b}
                       replayKey={`${b.id}-${currentSlide}`}
                       priority={index === 0}
-                      className="size-full"
+                      className="size-full pt-[108px] lg:pt-0"
                     />
                   </div>
                 );
@@ -431,7 +472,7 @@ export function HeroMarketplace({
                 return (
                   <div
                     key={index}
-                    className={`absolute inset-0 p-6 sm:p-7 flex flex-col justify-between text-white transition-opacity duration-700 bg-gradient-to-br ${slide.bgClass} ${active ? "opacity-100 z-10 pointer-events-auto" : "opacity-0 z-0 pointer-events-none"
+                    className={`absolute inset-0 pt-[118px] px-6 pb-6 sm:px-7 sm:pb-7 lg:p-7 flex flex-col justify-between text-white transition-opacity duration-700 bg-gradient-to-br ${slide.bgClass} ${active ? "opacity-100 z-10 pointer-events-auto" : "opacity-0 z-0 pointer-events-none"
                       }`}
                   >
                     {/* Background Ambient Graphic */}

@@ -44,6 +44,7 @@ import {
 } from 'lucide-react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/useApp'
+import { BrandLogo } from './BrandLogo'
 import { cn } from '../utils/helpers'
 import { canAccessPath, formatRoleLabel } from '../utils/rbac'
 import { Badge } from './ui'
@@ -229,7 +230,7 @@ export function AdminLayout({ children }) {
                 )}
                 title={collapsed ? 'Click to expand sidebar' : undefined}
               >
-                <img src={`${import.meta.env.BASE_URL}logo.png`} alt="RepairSeries Logo" className="size-8 object-contain" />
+                <BrandLogo size={128} alt="RepairSeries Logo" className="size-8 object-contain" />
               </div>
               {!collapsed ? (
                 <div className="min-w-0 animate-fade-in">

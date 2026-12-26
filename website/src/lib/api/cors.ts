@@ -31,9 +31,20 @@ function extraAllowedOrigins(): string[] {
     .filter(Boolean);
 }
 
+function isDevLanOrigin(origin: string): boolean {
+  if (process.env.NODE_ENV === "production") return false;
+  return /^http:\/\/(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:\d+)?$/.test(
+    origin,
+  );
+}
+
 export function isAllowedOrigin(origin: string): boolean {
   if (!origin) return false;
-  return STATIC_ALLOWED_ORIGINS.includes(origin) || extraAllowedOrigins().includes(origin);
+  return (
+    STATIC_ALLOWED_ORIGINS.includes(origin) ||
+    extraAllowedOrigins().includes(origin) ||
+    isDevLanOrigin(origin)
+  );
 }
 
 export function apiCorsHeaders(req: NextRequest): Record<string, string> {

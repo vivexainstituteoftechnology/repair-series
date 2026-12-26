@@ -8,6 +8,7 @@ import { MobileAppHeader } from "@/components/mobile-app-header";
 import { AppProviders } from "@/components/providers";
 import { SplashScreen } from "@/components/splash-screen";
 import { CartDrawer } from "@/components/cart/cart-drawer";
+import { FloatingCartBar } from "@/components/home/floating-cart-bar";
 import { ServiceDetailModal } from "@/components/services/service-detail-modal";
 import {
   buildDefaultDescription,
@@ -120,6 +121,7 @@ export default function RootLayout({
             <MobileAppHeader />
             <main className="flex-1 pb-6 md:pb-10">{children}</main>
             <SiteFooter />
+            <FloatingCartBar />
             <Dock />
           </div>
         </AppProviders>

@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -31,6 +32,12 @@ import { ResumeJobModal } from "../../components/booking/ResumeJobModal";
 import { CompleteJobPhotosModal } from "../../components/booking/CompleteJobPhotosModal";
 import { PaymentCollectionModal } from "../../components/booking/PaymentCollectionModal";
 import { StartJobPhotoModal } from "../../components/booking/StartJobPhotoModal";
+import { CancelBookingModal } from "../../components/booking/CancelBookingModal";
+import {
+  evaluateCustomerCallEligibility,
+  showCallLockedAlert,
+  useServerNow,
+} from "../../hooks/useServerCallGate";
 import { PartnerApi } from "../../services/apiClient";
 import {
   openMapsNavigation,
@@ -49,6 +56,7 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
   const { bookingId } = route.params || {};
   const {
     bookings,
+    overdueHoldBooking,
     acceptBooking,
     declineBooking,
     updateLifecycle,
@@ -56,6 +64,7 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
     startJobWithOtp,
     collectCashPayment,
   } = useBookings();
+  const { width: screenWidth } = useWindowDimensions();
   const { partnerDoc } = useAuth();
   const { t } = useLanguage();
   const { refreshWallet } = useWallet();
@@ -87,6 +96,8 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
   const [capturedStartPhotoUrl, setCapturedStartPhotoUrl] = useState<string | null>(null);
   const [photosModalVisible, setPhotosModalVisible] = useState(false);
   const [paymentModalVisible, setPaymentModalVisible] = useState(false);
+  const [cancelModalVisible, setCancelModalVisible] = useState(false);
+  const [cancellingBooking, setCancellingBooking] = useState(false);
   const [closingVisitOnly, setClosingVisitOnly] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
 
@@ -110,6 +121,10 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
   }, [fromContext, bookingId]);
 
   const booking = fromContext || directDoc;
+  const baseServerNowMs = useServerNow();
+  const callEligibility = evaluateCustomerCallEligibility(booking, baseServerNowMs);
+  // Schedule exact auto-unlock timer when booking is before the 20-minute window
+  useServerNow(callEligibility.reason === "too_early" ? callEligibility.unlockAtMs : null);
 
   // Hydrate variation or service thumbnail when not already embedded on booking doc
   useEffect(() => {
@@ -170,6 +185,7 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
     st === "completed" || lc === "COMPLETED" || st === "visit only" || lc === "VISIT_ONLY";
   const isCancelled = st === "cancelled" || lc === "CANCELLED";
   const isPaused = st === "paused" || lc === "JOB_PAUSED";
+  const isPartnerCancellable = !isCompleted && !isCancelled && !isPaid;
   const extrasApprovalStatus = String(
     booking.extrasApprovalRequest?.status || "",
   ).toLowerCase();
@@ -236,12 +252,53 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
   );
   const scheduleMeta = formatBookingDateTime(booking);
 
+  const showOverdueHoldPopup = (blocking: { id: string; bookingCode: string; serviceName: string; holdHours?: number }) => {
+    Alert.alert(
+      "Previous Booking On Hold (48h+)",
+      `You have an unresolved booking that has been on hold for more than 48 hours. Please resolve or request cancellation of your previous booking before starting another job.\n\nBooking: #${blocking.bookingCode} (${blocking.serviceName})`,
+      [
+        {
+          text: "Open Booking",
+          onPress: () => navigation.navigate("JobDetail", { bookingId: blocking.id }),
+        },
+        { text: "Close", style: "cancel" },
+      ],
+    );
+  };
+
   const handleCallCustomer = () => {
-    if (isCompleted) return;
+    if (!callEligibility.eligible) {
+      showCallLockedAlert(callEligibility);
+      return;
+    }
     if (booking.customerPhone) {
       void Linking.openURL(`tel:${booking.customerPhone.replace(/\s+/g, "")}`);
     } else {
       Alert.alert(t("common.unavailable"), t("jobDetail.phoneUnavailable"));
+    }
+  };
+
+  const handleConfirmPartnerCancel = async (payload: { reason: string; details?: string }) => {
+    if (cancellingBooking) return;
+    setCancellingBooking(true);
+    try {
+      const res = await PartnerApi.partnerCancelBooking({
+        bookingId: booking.id,
+        reason: payload.reason,
+        details: payload.details,
+      });
+      setCancelModalVisible(false);
+      Alert.alert(
+        "Booking Cancelled",
+        res.reassigned
+          ? "Booking has been reassigned to another partner. Customer and Admin were notified."
+          : res.findingPartner
+            ? "Booking released for reassignment. Customer and Admin were notified."
+            : "Booking cancelled successfully. Customer and Admin were notified.",
+        [{ text: "OK", onPress: () => navigation.goBack() }],
+      );
+    } finally {
+      setCancellingBooking(false);
     }
   };
 
@@ -261,6 +318,13 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
 
   const handleTriggerStartOtp = async () => {
     if (checkingGps || sendingOtp) return;
+
+    // 48-hour active booking hold policy check (frontend warning; backend enforces strictly too)
+    if (overdueHoldBooking && overdueHoldBooking.id !== booking.id) {
+      showOverdueHoldPopup(overdueHoldBooking);
+      return;
+    }
+
     setOtpError(null);
     setCheckingGps(true);
     setGpsStatusBanner(null);
@@ -416,6 +480,11 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
     );
     setVerifyingOtp(false);
     if (!res.ok) {
+      if (res.code === "OVERDUE_HOLD_BLOCK" && res.blockingBooking) {
+        setOtpModalVisible(false);
+        showOverdueHoldPopup(res.blockingBooking);
+        return;
+      }
       setOtpError(res.error || "Invalid OTP. Please ask the customer and retry.");
       return;
     }
@@ -632,24 +701,11 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
               </Text>
             ) : null}
             {extrasApprovalStatus === "rejected" ? (
-              <>
-                <Text style={[styles.changeSub, { color: COLORS.dangerDark }]}>
-                  Reason:{" "}
-                  {booking.extrasApprovalRequest.rejectionReason ||
-                    "Customer declined the proposed quote."}
-                </Text>
-                {!isCompleted && !isCancelled ? (
-                  <View style={styles.rejectActionRow}>
-                    <Button
-                      title="Send New Quote"
-                      variant="primary"
-                      size="sm"
-                      onPress={() => setServicesModalVisible(true)}
-                      style={{ flex: 1 }}
-                    />
-                  </View>
-                ) : null}
-              </>
+              <Text style={[styles.changeSub, { color: COLORS.dangerDark }]}>
+                Reason:{" "}
+                {booking.extrasApprovalRequest.rejectionReason ||
+                  "Customer declined the proposed quote."}
+              </Text>
             ) : null}
           </View>
         ) : null}
@@ -667,16 +723,40 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
               ) : null}
             </View>
 
-            {!isCompleted ? (
+            {!isCompleted && !isCancelled ? (
               <View style={styles.actionPillGroup}>
                 <TouchableOpacity
                   onPress={handleCallCustomer}
-                  style={[styles.customerActionBtn, { backgroundColor: COLORS.successLight }]}
+                  style={[
+                    styles.customerActionBtn,
+                    {
+                      backgroundColor: callEligibility.eligible
+                        ? COLORS.successLight
+                        : COLORS.backgroundSecondary,
+                    },
+                  ]}
                   activeOpacity={0.75}
                 >
-                  <Ionicons name="call" size={16} color={COLORS.successDark} />
-                  <Text style={[styles.customerActionText, { color: COLORS.successDark }]}>
-                    {t("common.call")}
+                  <Ionicons
+                    name={callEligibility.eligible ? "call" : "time-outline"}
+                    size={16}
+                    color={callEligibility.eligible ? COLORS.successDark : COLORS.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.customerActionText,
+                      {
+                        color: callEligibility.eligible
+                          ? COLORS.successDark
+                          : COLORS.textSecondary,
+                      },
+                    ]}
+                  >
+                    {callEligibility.eligible
+                      ? t("common.call")
+                      : callEligibility.unlockAtLabel
+                        ? `Call @ ${callEligibility.unlockAtLabel}`
+                        : t("common.call")}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -763,7 +843,7 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
           ) : null}
           {convenienceFee > 0 ? (
             <View style={styles.billRow}>
-              <Text style={styles.billKey}>Convenience &amp; Platform Fee</Text>
+              <Text style={styles.billKey}>Platform &amp; Convenience Fee</Text>
               <Text style={styles.billVal}>₹{convenienceFee}</Text>
             </View>
           ) : null}
@@ -847,6 +927,18 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
               />
             </View>
           </View>
+        ) : null}
+
+        {/* Partner Booking Cancellation Option (eligible unpaid non-completed bookings) */}
+        {isPartnerCancellable ? (
+          <TouchableOpacity
+            onPress={() => setCancelModalVisible(true)}
+            activeOpacity={0.8}
+            style={styles.cancelBookingBtn}
+          >
+            <Ionicons name="close-circle-outline" size={18} color={COLORS.dangerDark} />
+            <Text style={styles.cancelBookingBtnText}>Cancel Booking</Text>
+          </TouchableOpacity>
         ) : null}
       </ScrollView>
 
@@ -963,14 +1055,36 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
                 </Text>
               </View>
             ) : extrasApprovalStatus === "rejected" ? (
-              <SlideToAction
-                title="Slide to Close as Visit Only"
-                subtitle="Charge visit fee only (₹0 company commission)"
-                loading={closingVisitOnly}
-                onComplete={handleCloseVisitOnly}
-                trackColor={COLORS.dangerDark}
-                iconName="close-circle"
-              />
+              <View
+                style={[
+                  styles.rejectedDecisionGroup,
+                  screenWidth >= 430 ? styles.rejectedDecisionRow : styles.rejectedDecisionCol,
+                ]}
+              >
+                <TouchableOpacity
+                  onPress={() => setServicesModalVisible(true)}
+                  activeOpacity={0.82}
+                  style={[
+                    styles.sendNewQuoteBtn,
+                    screenWidth >= 430 && { flex: 0.42 },
+                  ]}
+                >
+                  <Ionicons name="document-text-outline" size={19} color="#166534" />
+                  <Text style={styles.sendNewQuoteBtnText} numberOfLines={2}>
+                    Send New Quote
+                  </Text>
+                </TouchableOpacity>
+                <View style={screenWidth >= 430 ? { flex: 0.58 } : { width: "100%" }}>
+                  <SlideToAction
+                    title="Slide to Close as Visit Only"
+                    subtitle="Charge visit fee only (₹0 company commission)"
+                    loading={closingVisitOnly}
+                    onComplete={handleCloseVisitOnly}
+                    trackColor={COLORS.dangerDark}
+                    iconName="close-circle"
+                  />
+                </View>
+              </View>
             ) : (
               <SlideToAction
                 title={t("jobDetail.slideCompleteJob")}
@@ -1023,6 +1137,79 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
           }
           return sendStartOtp(booking.id, check.coords);
         }}
+        onRequestFallback={async (lastFourDigits) => {
+          const check = await verifyPartnerWithinBookingRadius({
+            targetLat: destLat != null ? Number(destLat) : null,
+            targetLng: destLng != null ? Number(destLng) : null,
+            partnerId: partnerDoc?.id,
+          });
+          if (!check.ok) {
+            return {
+              ok: false,
+              error:
+                check.reason === "OUT_OF_RANGE"
+                  ? t("jobDetail.gpsTooFarBody", {
+                      distance: formatDistanceHuman(check.distanceMeters || 0),
+                    })
+                  : t("jobDetail.gpsRequiredBody"),
+            };
+          }
+          try {
+            const res = await PartnerApi.requestStartFallback({
+              bookingId: booking.id,
+              lastFourDigits,
+              partnerLat: check.coords?.latitude,
+              partnerLng: check.coords?.longitude,
+              startPhotoUrl: capturedStartPhotoUrl || undefined,
+            });
+            return { ok: true, message: res.message };
+          } catch (err: any) {
+            if (err?.code === "OVERDUE_HOLD_BLOCK" && err?.data?.blockingBooking) {
+              setOtpModalVisible(false);
+              showOverdueHoldPopup(err.data.blockingBooking);
+            }
+            return { ok: false, error: err?.message || "Could not send fallback request." };
+          }
+        }}
+        onVerifyAdminCode={async (code) => {
+          const check = await verifyPartnerWithinBookingRadius({
+            targetLat: destLat != null ? Number(destLat) : null,
+            targetLng: destLng != null ? Number(destLng) : null,
+            partnerId: partnerDoc?.id,
+          });
+          if (!check.ok) {
+            return {
+              ok: false,
+              error:
+                check.reason === "OUT_OF_RANGE"
+                  ? t("jobDetail.gpsTooFarBody", {
+                      distance: formatDistanceHuman(check.distanceMeters || 0),
+                    })
+                  : t("jobDetail.gpsRequiredBody"),
+            };
+          }
+          try {
+            await PartnerApi.verifyAdminFallbackCode({
+              bookingId: booking.id,
+              code,
+              partnerLat: check.coords?.latitude,
+              partnerLng: check.coords?.longitude,
+              startPhotoUrl: capturedStartPhotoUrl || undefined,
+            });
+            setOtpModalVisible(false);
+            setServicesModalVisible(true);
+            return { ok: true };
+          } catch (err: any) {
+            if (err?.code === "OVERDUE_HOLD_BLOCK" && err?.data?.blockingBooking) {
+              setOtpModalVisible(false);
+              showOverdueHoldPopup(err.data.blockingBooking);
+            }
+            return { ok: false, error: err?.message || "Invalid admin verification code." };
+          }
+        }}
+        fallbackPendingStatus={
+          String((booking as any).startFallbackRequest?.status || "") || null
+        }
         sendingOtp={sendingOtp}
         loading={verifyingOtp}
         serviceTitle={servicePresentation.displayTitle}
@@ -1069,6 +1256,15 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
         onPaymentConfirmed={() => {
           void refreshWallet();
         }}
+      />
+
+      <CancelBookingModal
+        visible={cancelModalVisible}
+        bookingCode={booking.bookingCode || booking.id.slice(0, 8).toUpperCase()}
+        serviceName={servicePresentation.displayTitle}
+        loading={cancellingBooking}
+        onClose={() => setCancelModalVisible(false)}
+        onConfirm={handleConfirmPartnerCancel}
       />
     </SafeAreaView>
   );
@@ -1437,5 +1633,55 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "700",
     color: "#FFFFFF",
+  },
+  cancelBookingBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 13,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    backgroundColor: COLORS.dangerLight,
+  },
+  cancelBookingBtnText: {
+    ...TYPOGRAPHY.bodyBold,
+    fontSize: 14,
+    color: COLORS.dangerDark,
+  },
+  rejectedDecisionGroup: {
+    backgroundColor: COLORS.backgroundSecondary,
+    borderRadius: RADIUS.xl,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 8,
+    gap: 8,
+  },
+  rejectedDecisionCol: {
+    flexDirection: "column",
+  },
+  rejectedDecisionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  sendNewQuoteBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    minHeight: 50,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: RADIUS.full,
+    backgroundColor: "#DCFCE7",
+    borderWidth: 1.5,
+    borderColor: "#86EFAC",
+  },
+  sendNewQuoteBtnText: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: "#166534",
+    textAlign: "center",
   },
 });

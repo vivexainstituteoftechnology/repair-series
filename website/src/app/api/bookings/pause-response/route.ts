@@ -153,7 +153,7 @@ export async function POST(req: NextRequest) {
       const allDayIndices = [...new Set([
         ...getWorkingHourSlotIndices(
           Math.min(8, scheduling.workingHours.startHour),
-          Math.max(18, scheduling.workingHours.endHour),
+          Math.max(20, scheduling.workingHours.endHour),
         ),
         ...reservedIndices,
       ])];

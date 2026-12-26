@@ -58,12 +58,12 @@ test("calculateGroupBookingDurationMinutes combines lines and quantities", () =>
   );
 });
 
-test("generateDurationSlots builds 15-min rolling starts for 30m, 60m, and 90m schedules inside 8AM-6PM", () => {
+test("generateDurationSlots builds 15-min rolling starts for 30m, 60m, and 90m schedules inside 8AM-8PM", () => {
   assert.equal(DEFAULT_ROLLING_SLOT_STEP_MINUTES, 15);
 
   const s30 = generateDurationSlots(30);
-  // 08:00 .. 17:30 in 15-min increments = ((1050 - 480) / 15) + 1 = 39
-  assert.equal(s30.length, 39);
+  // 08:00 .. 19:30 in 15-min increments = ((1170 - 480) / 15) + 1 = 47
+  assert.equal(s30.length, 47);
   assert.deepEqual(
     s30.slice(0, 4).map((s) => [s.startMin, s.endMin]),
     [
@@ -75,12 +75,12 @@ test("generateDurationSlots builds 15-min rolling starts for 30m, 60m, and 90m s
   );
   assert.deepEqual(s30[0].touchedSlotIndices, [1]);
   assert.deepEqual(s30[3].touchedSlotIndices, [1, 2]);
-  assert.equal(s30[38].startMin, 1050);
-  assert.equal(s30[38].endMin, 1080);
+  assert.equal(s30[46].startMin, 1170);
+  assert.equal(s30[46].endMin, 1200);
 
   const s60 = generateDurationSlots(60);
-  // 08:00 .. 17:00 in 15-min increments = ((1020 - 480) / 15) + 1 = 37
-  assert.equal(s60.length, 37);
+  // 08:00 .. 19:00 in 15-min increments = ((1140 - 480) / 15) + 1 = 45
+  assert.equal(s60.length, 45);
   assert.deepEqual(
     s60.slice(0, 5).map((s) => [s.startMin, s.endMin]),
     [
@@ -93,12 +93,12 @@ test("generateDurationSlots builds 15-min rolling starts for 30m, 60m, and 90m s
   );
   assert.deepEqual(s60[0].touchedSlotIndices, [1]);
   assert.deepEqual(s60[1].touchedSlotIndices, [1, 2]);
-  assert.equal(s60[36].startMin, 1020);
-  assert.equal(s60[36].endMin, 1080);
+  assert.equal(s60[44].startMin, 1140); // 7:00 PM start allowed
+  assert.equal(s60[44].endMin, 1200); // 8:00 PM end; 7:30-8:30 PM excluded
 
   const s90 = generateDurationSlots(90);
-  // 08:00 .. 16:30 in 15-min increments = ((990 - 480) / 15) + 1 = 35
-  assert.equal(s90.length, 35);
+  // 08:00 .. 18:30 in 15-min increments = ((1110 - 480) / 15) + 1 = 43
+  assert.equal(s90.length, 43);
   assert.deepEqual(
     s90.slice(0, 3).map((s) => [s.startMin, s.endMin]),
     [
@@ -107,8 +107,8 @@ test("generateDurationSlots builds 15-min rolling starts for 30m, 60m, and 90m s
       [510, 600], // 8:30-10:00
     ],
   );
-  assert.equal(s90[34].startMin, 990);
-  assert.equal(s90[34].endMin, 1080); // 4:30-6:00 PM; 4:45-6:15 PM excluded
+  assert.equal(s90[42].startMin, 1110);
+  assert.equal(s90[42].endMin, 1200); // 6:30-8:00 PM; 6:45-8:15 PM excluded
 
   const resolved = resolveBookingSlot("m510_d30", 1);
   assert.ok(resolved);

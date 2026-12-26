@@ -158,7 +158,7 @@ describe("partner payout includes additional services", () => {
           cgstAmount: 0,
           sgstAmount: 0,
           page1: {
-            itemLabel: "Convenience Fee",
+            itemLabel: "Platform & Convenience Fee",
             grossAmount: 299,
             discount: 0,
             taxableValue: 0,

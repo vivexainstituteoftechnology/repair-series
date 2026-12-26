@@ -82,8 +82,8 @@ describe("invoice display for new bookings", () => {
       finalAmount: 2140,
     });
     assert.deepEqual(
-      rows.find((r: [string, number]) => r[0] === "Convenience Fee"),
-      ["Convenience Fee", 140],
+      rows.find((r: [string, number]) => r[0] === "Platform & Convenience Fee"),
+      ["Platform & Convenience Fee", 140],
     );
   });
   it("visiting charge is not an invoice line", () => {

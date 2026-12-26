@@ -26,15 +26,13 @@ export function MobileGlobalHeader() {
       if (!ticking) {
         window.requestAnimationFrame(() => {
           const currentScrollY = window.scrollY;
-          setIsScrolled(currentScrollY > 20);
+          setIsScrolled(currentScrollY > (isHomePage ? 120 : 20));
 
-          if (currentScrollY <= 40) {
+          if (currentScrollY <= 60) {
             setIsScrollingDown(false);
           } else if (currentScrollY > lastScrollY.current + threshold) {
-            // Scrolling down: collapse row 1, keep only search bar fixed
             setIsScrollingDown(true);
           } else if (currentScrollY < lastScrollY.current - threshold) {
-            // Scrolling up: show row 1
             setIsScrollingDown(false);
           }
 
@@ -51,53 +49,55 @@ export function MobileGlobalHeader() {
     return () => {
       window.removeEventListener("scroll", handleScroll);
     };
-  }, [isWallPanelRoute]);
+  }, [isWallPanelRoute, isHomePage]);
 
-  // Hide on dedicated Wall Panels studio screens (Requirement 2)
   if (isWallPanelRoute) return null;
 
-  // When on homepage, starts transparent at scroll top; on other pages or when scrolled, uses solid theme background #C45508
   const showSolidBackground = isScrolled || !isHomePage;
-  const variant = showSolidBackground ? "onTheme" : "default";
+  const locationVariant = showSolidBackground ? "onTheme" : "overlay";
+  const searchVariant = showSolidBackground ? "onTheme" : "default";
 
   return (
     <>
       <header
-        className={`md:hidden fixed top-0 left-0 right-0 z-[1000] w-full transition-[transform,background-color,box-shadow] duration-200 ease-out select-none will-change-transform ${
+        className={`md:hidden fixed top-0 left-0 right-0 z-[1000] w-full select-none will-change-transform transition-[transform,background-color,box-shadow,backdrop-filter] duration-250 ease-out ${
           showSolidBackground
-            ? "bg-[#C45508] border-b border-[#A84706] shadow-md"
-            : "bg-transparent border-b border-transparent shadow-none"
+            ? "bg-[#C45508]/95 backdrop-blur-md border-b border-[#A84706]/80 shadow-md"
+            : "bg-gradient-to-b from-black/55 via-black/25 to-transparent border-b border-transparent shadow-none"
         }`}
         style={{
           transform: isScrollingDown
-            ? "translate3d(0, -40px, 0)"
+            ? "translate3d(0, -48px, 0)"
             : "translate3d(0, 0, 0)",
         }}
         aria-label="Mobile Navigation Header"
       >
-        <div className="px-3.5 pt-2 pb-2.5 flex flex-col gap-1.5">
-          {/* Row 1: Location Selector (Left) + Cart Button (Right) - fades on downward scroll without layout shift */}
+        <div className="px-3.5 pt-2.5 pb-3 flex flex-col gap-2.5">
+          {/* Row 1: Overlaid ETA + Location (Left) + Bell/Cart (Right) */}
           <div
-            className={`flex items-center justify-between gap-3 h-9 transition-opacity duration-200 ease-out ${
+            className={`flex items-center justify-between gap-3 min-h-[40px] transition-opacity duration-200 ease-out ${
               isScrollingDown ? "opacity-0 pointer-events-none" : "opacity-100"
             }`}
           >
-            <div className="shrink-0 max-w-[calc(100%-96px)]">
-              <HeaderLocationDropdown variant={variant} />
+            <div className="min-w-0 flex-1 pr-2">
+              <HeaderLocationDropdown variant={locationVariant} />
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <HeaderNotificationBell variant={variant} />
-              <HeaderCartButton variant={variant} />
+              <HeaderNotificationBell variant={showSolidBackground ? "onTheme" : "default"} />
+              <HeaderCartButton variant={showSolidBackground ? "onTheme" : "default"} />
             </div>
           </div>
 
-          {/* Row 2: Full-width Search Bar - Always stays pinned at top during downward scroll */}
+          {/* Row 2: Pill-shaped Search Bar overlaid cleanly on the hero banner */}
           <div className="w-full">
-            <HeaderSearch variant={variant} />
+            <HeaderSearch variant={searchVariant} />
           </div>
         </div>
       </header>
-      <div className="md:hidden h-[96px] shrink-0" aria-hidden="true" />
+      {/* Only reserve top spacer on non-homepage routes; homepage hero banner sits full-bleed underneath */}
+      {!isHomePage ? (
+        <div className="md:hidden h-[106px] shrink-0" aria-hidden="true" />
+      ) : null}
     </>
   );
 }

@@ -294,7 +294,7 @@ export function CartDrawer() {
               </div>
               {charges.convenienceFee > 0 ? (
                 <div className="flex justify-between text-slate-600">
-                  <span>Convenience Fee</span>
+                  <span>Platform &amp; Convenience Fee</span>
                   <span className="font-semibold text-slate-900">
                     ₹{charges.convenienceFee.toLocaleString("en-IN")}
                   </span>

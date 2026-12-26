@@ -8,7 +8,7 @@ export const DEFAULT_SCHEDULING_SETTINGS = Object.freeze({
   minAdvanceBookingMinutes: MIN_ADVANCE_BOOKING_MINUTES,
   slotIntervalMinutes: 15,
   maximumDailyBookings: 8,
-  workingHours: Object.freeze({ startHour: 8, endHour: 18 }),
+  workingHours: Object.freeze({ startHour: 8, endHour: 20 }),
 })
 
 function positive(value, fallback) {

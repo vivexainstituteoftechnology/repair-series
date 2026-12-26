@@ -34,6 +34,7 @@ import { formatAddressForDisplay } from "@/lib/booking/address";
 import { getCustomerTotal } from "@/lib/booking/finance";
 import { BookingExtrasApproval } from "@/components/booking-extras-approval";
 import { BookingPauseApproval } from "@/components/booking-pause-approval";
+import { BookingStartFallbackApproval } from "@/components/booking-start-fallback-approval";
 import { BookingPaymentRequestBanner } from "@/components/booking-payment-request";
 import { launchRazorpayCustomerCheckout } from "@/lib/payments/client-checkout";
 import { cancelBookingByUser } from "@/lib/booking/allocation";
@@ -567,6 +568,14 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
       {user ? <BookingPaymentRequestBanner booking={booking} customerId={user.uid} /> : null}
       {user ? (
         <>
+          <BookingStartFallbackApproval
+            bookingId={booking.id}
+            startFallbackRequest={
+              (booking as unknown as Record<string, unknown>).startFallbackRequest as
+                | { id?: string; status?: string; requestedAt?: string; expiresAt?: string }
+                | undefined
+            }
+          />
           <BookingPauseApproval
             bookingId={booking.id}
             pauseRequest={booking.pauseRequest as Record<string, unknown> | undefined}

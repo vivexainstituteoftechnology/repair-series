@@ -16,7 +16,7 @@ import {
   slotStartHourFromIndex,
 } from "@/lib/booking/technician-slots";
 
-/** Customer-facing slots (8 AM – 6 PM IST). */
+/** Customer-facing slots (8 AM – 8 PM IST). */
 export type BookingSlotDef = {
   /** String id used in draft */
   id: string;
@@ -142,9 +142,9 @@ function shortLabelFromCanonical(label: string): string {
   return label.replace(/:00/g, "").replace(" - ", "-");
 }
 
-/** Indices 1–10 → 8:00–9:00 through 5:00–6:00 (User App `BOOKING_DAY_SLOTS`). */
+/** Indices 1–12 → 8:00–9:00 through 7:00–8:00 (User App `BOOKING_DAY_SLOTS`). */
 export const CUSTOMER_BOOKING_SLOTS: BookingSlotDef[] = Array.from(
-  { length: 10 },
+  { length: 12 },
   (_, i) => {
     const slotIndex = i + 1;
     const startHour = slotStartHourFromIndex(slotIndex);

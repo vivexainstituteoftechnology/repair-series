@@ -74,6 +74,8 @@ const initialVariation = {
   id: '',
   title: '',
   tagline: '',
+  description: '',
+  duration: '',
   price: '',
   image: '',
   imageSource: 'upload',
@@ -995,7 +997,10 @@ export function ServicesPage() {
                   <HierarchyCard
                     key={item.id}
                     item={item}
-                    subtitle={item.tagline || ''}
+                    subtitle={[
+                      item.tagline || item.description || '',
+                      item.duration ? `${item.duration} min` : '',
+                    ].filter(Boolean).join(' · ')}
                     priceLabel={currency(item.price)}
                     onOpen={() => {
                       setVariationForm({
@@ -1003,6 +1008,8 @@ export function ServicesPage() {
                         ...item,
                         image: catalogImage(item),
                         price: String(item.price ?? ''),
+                        duration: item.duration != null ? String(item.duration) : '',
+                        description: String(item.description || ''),
                       })
                       setVariationOpen(true)
                     }}
@@ -1012,6 +1019,8 @@ export function ServicesPage() {
                         ...item,
                         image: catalogImage(item),
                         price: String(item.price ?? ''),
+                        duration: item.duration != null ? String(item.duration) : '',
+                        description: String(item.description || ''),
                       })
                       setVariationOpen(true)
                     }}
@@ -1553,9 +1562,28 @@ export function ServicesPage() {
           <Field label="Short tagline">
             <Input value={variationForm.tagline} onChange={(e) => setVariationForm({ ...variationForm, tagline: e.target.value })} />
           </Field>
-          <Field label="Price">
-            <Input type="number" value={variationForm.price} onChange={(e) => setVariationForm({ ...variationForm, price: e.target.value })} required />
+          <Field label="Description">
+            <Textarea
+              rows={2}
+              value={variationForm.description}
+              onChange={(e) => setVariationForm({ ...variationForm, description: e.target.value })}
+              placeholder="What is included, exclusions, extra material charges..."
+            />
           </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Price (INR)">
+              <Input type="number" value={variationForm.price} onChange={(e) => setVariationForm({ ...variationForm, price: e.target.value })} required />
+            </Field>
+            <Field label="Duration (minutes)">
+              <Input
+                type="number"
+                min={0}
+                value={variationForm.duration}
+                onChange={(e) => setVariationForm({ ...variationForm, duration: e.target.value })}
+                placeholder="e.g. 30"
+              />
+            </Field>
+          </div>
           <CatalogImageField
             image={variationForm.image}
             imageSource={variationForm.imageSource}

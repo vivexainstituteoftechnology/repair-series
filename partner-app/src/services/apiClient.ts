@@ -216,6 +216,8 @@ function uploadFormDataWithXhr<T>(
   });
 }
 
+const inFlightGetRequests = new Map<string, Promise<any>>();
+
 export async function apiRequest<T = any>(
   endpoint: string,
   options: ApiRequestOptions = {},
@@ -223,6 +225,12 @@ export async function apiRequest<T = any>(
   const baseUrl = await getApiBaseUrl();
   const path = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
   const url = `${baseUrl}${path}`;
+
+  const method = (options.method || (options.data ? "POST" : "GET")).toUpperCase();
+  const dedupeKey = method === "GET" ? `${method}:${url}` : null;
+  if (dedupeKey && inFlightGetRequests.has(dedupeKey)) {
+    return inFlightGetRequests.get(dedupeKey) as Promise<T>;
+  }
 
   const token = await getAuthToken(false);
   if (options.requireAuth && !token) {
@@ -240,9 +248,8 @@ export async function apiRequest<T = any>(
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const method = (options.method || (options.data ? "POST" : "GET")).toUpperCase();
   const body = options.data !== undefined ? JSON.stringify(options.data) : undefined;
-  const timeoutMs = options.timeoutMs ?? 25000;
+  const timeoutMs = options.timeoutMs ?? 12000;
   const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
   let timedOut = false;
   const timer = controller
@@ -252,32 +259,40 @@ export async function apiRequest<T = any>(
       }, timeoutMs)
     : null;
 
-  try {
-    const response = await fetch(url, {
-      ...options,
-      method,
-      headers,
-      body,
-      ...(controller ? { signal: controller.signal } : {}),
-    });
+  const exec = (async (): Promise<T> => {
+    try {
+      const response = await fetch(url, {
+        ...options,
+        method,
+        headers,
+        body,
+        ...(controller ? { signal: controller.signal } : {}),
+      });
 
-    const text = await response.text();
-    const { json, errorMsg } = parseServerResponse(response.status, text, baseUrl);
+      const text = await response.text();
+      const { json, errorMsg } = parseServerResponse(response.status, text, baseUrl);
 
-    if (errorMsg) {
-      const err: any = new Error(errorMsg);
-      err.status = response.status;
-      err.data = json;
-      err.code = json?.code;
-      throw err;
+      if (errorMsg) {
+        const err: any = new Error(errorMsg);
+        err.status = response.status;
+        err.data = json;
+        err.code = json?.code;
+        throw err;
+      }
+
+      return json as T;
+    } catch (err: any) {
+      throw normalizeTransportError(err, baseUrl, timedOut, "request");
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (dedupeKey) inFlightGetRequests.delete(dedupeKey);
     }
+  })();
 
-    return json as T;
-  } catch (err: any) {
-    throw normalizeTransportError(err, baseUrl, timedOut, "request");
-  } finally {
-    if (timer) clearTimeout(timer);
+  if (dedupeKey) {
+    inFlightGetRequests.set(dedupeKey, exec);
   }
+  return exec;
 }
 
 export type PartnerMediaUploadKind =
@@ -542,6 +557,79 @@ export const PartnerApi = {
     startPhotoUrl?: string;
   }) =>
     apiRequest<{ ok: boolean; startedAt?: string }>("/api/bookings/start-job", {
+      method: "POST",
+      data,
+      requireAuth: true,
+    }),
+
+  getServerTime: () =>
+    apiRequest<{ ok: boolean; nowMs: number; iso: string; timezone: string }>(
+      "/api/server-time",
+      { method: "GET", requireAuth: false },
+    ),
+
+  getCallEligibility: (bookingId: string) =>
+    apiRequest<{
+      ok: boolean;
+      bookingId: string;
+      eligible: boolean;
+      reason: string;
+      scheduledStartMs: number | null;
+      unlockAtMs: number | null;
+      unlockAtLabel: string | null;
+      serverNowMs: number;
+      msUntilUnlock: number;
+    }>(`/api/bookings/call-eligibility?bookingId=${encodeURIComponent(bookingId)}`, {
+      method: "GET",
+      requireAuth: true,
+    }),
+
+  partnerCancelBooking: (data: {
+    bookingId: string;
+    reason: string;
+    details?: string;
+  }) =>
+    apiRequest<{
+      ok: boolean;
+      bookingId: string;
+      cancelledBy: string;
+      reason: string;
+      reassigned: boolean;
+      findingPartner: boolean;
+      newStatus: string;
+    }>("/api/bookings/partner-cancel", {
+      method: "POST",
+      data,
+      requireAuth: true,
+    }),
+
+  requestStartFallback: (data: {
+    bookingId: string;
+    lastFourDigits: string;
+    partnerLat?: number;
+    partnerLng?: number;
+    startPhotoUrl?: string;
+  }) =>
+    apiRequest<{
+      ok: boolean;
+      status: string;
+      requestId: string;
+      expiresAt: string;
+      message: string;
+    }>("/api/bookings/start-fallback/request", {
+      method: "POST",
+      data,
+      requireAuth: true,
+    }),
+
+  verifyAdminFallbackCode: (data: {
+    bookingId: string;
+    code: string;
+    partnerLat?: number;
+    partnerLng?: number;
+    startPhotoUrl?: string;
+  }) =>
+    apiRequest<{ ok: boolean; method: string }>("/api/bookings/start-fallback/verify-code", {
       method: "POST",
       data,
       requireAuth: true,

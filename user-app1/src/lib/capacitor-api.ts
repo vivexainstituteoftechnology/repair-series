@@ -107,6 +107,8 @@ export async function nativeSafeFetch(
         method,
         headers,
         data: payload,
+        connectTimeout: 10_000,
+        readTimeout: 15_000,
       });
 
       const bodyString = res.status === 204 ? null : toResponseBody(res.data);
@@ -137,9 +139,27 @@ export async function nativeSafeFetch(
     }
   }
 
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeoutTimer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, 12_000);
+  const onCallerAbort = () => controller.abort();
+  if (init?.signal) {
+    if (init.signal.aborted) {
+      clearTimeout(timeoutTimer);
+      throw new Error("Request aborted.");
+    }
+    init.signal.addEventListener("abort", onCallerAbort, { once: true });
+  }
+
   try {
-    return await origFetch(targetUrl, init);
+    return await origFetch(targetUrl, { ...init, signal: controller.signal });
   } catch (err) {
+    if (timedOut) {
+      throw new Error("Request timed out. Please check your internet connection and retry.");
+    }
     const msg = err instanceof Error ? err.message : String(err || "");
     if (
       /failed to fetch|load failed|networkerror|fetch failed/i.test(msg)
@@ -151,5 +171,10 @@ export async function nativeSafeFetch(
       );
     }
     throw err;
+  } finally {
+    clearTimeout(timeoutTimer);
+    if (init?.signal) {
+      init.signal.removeEventListener("abort", onCallerAbort);
+    }
   }
 }

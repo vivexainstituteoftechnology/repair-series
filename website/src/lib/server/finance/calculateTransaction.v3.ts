@@ -30,7 +30,7 @@ export function calculateTransactionFinanceV3(input: FinanceInput): FinanceSnaps
   delete basePage1.extraItems;
   const page1 = {
     ...basePage1,
-    itemLabel: "Convenience Fee",
+    itemLabel: "Platform & Convenience Fee",
     ...(visitPaise > 0
       ? { extraItems: [{ label: "Visiting Charge", amount: visitingCharge }] }
       : {}),

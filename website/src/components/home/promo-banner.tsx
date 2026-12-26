@@ -75,6 +75,16 @@ export function PromoBannerSection({
 }: PromoBannerSectionProps) {
   const [rows, setRows] = useState<BannerDoc[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const sync = () => setIsMobileViewport(mq.matches);
+    sync();
+    mq.addEventListener?.("change", sync);
+    return () => mq.removeEventListener?.("change", sync);
+  }, []);
 
   const sectionKey = Array.isArray(section)
     ? section.filter(Boolean).join("|")
@@ -102,14 +112,15 @@ export function PromoBannerSection({
     [rows, sections],
   );
 
-  // No empty/broken placeholder: hide until we have at least one image.
+  // Avoid double-downloading both desktop and mobile banner images: wait until viewport known & mount only active variant
+  if (isMobileViewport === null) return null;
   if (loading && !list.length && !mobileList.length) return null;
   if (!list.length && !mobileList.length) return null;
 
   const mobileItems = mobileList.length ? mobileList : list;
 
-  return (
-    <>
+  if (isMobileViewport || mobileOnly) {
+    return (
       <section className={`px-4 py-3 md:hidden ${className}`}>
         <div className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {mobileItems.map((b) => (
@@ -117,21 +128,23 @@ export function PromoBannerSection({
           ))}
         </div>
       </section>
+    );
+  }
 
-      {!mobileOnly && list.length > 0 ? (
-        <section className={`hidden py-6 md:block ${className}`}>
-          <div className="w-full">
-            <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {list.map((b) => (
-                <div key={b.id} className="min-w-full snap-center">
-                  <DesktopBannerCard banner={b} />
-                </div>
-              ))}
+  if (!list.length) return null;
+
+  return (
+    <section className={`hidden py-6 md:block ${className}`}>
+      <div className="w-full">
+        <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {list.map((b) => (
+            <div key={b.id} className="min-w-full snap-center">
+              <DesktopBannerCard banner={b} />
             </div>
-          </div>
-        </section>
-      ) : null}
-    </>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 

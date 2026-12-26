@@ -14,22 +14,36 @@ async function authHeaders() {
   }
 }
 
-export async function postWebsiteApi(path, body) {
+export async function postWebsiteApi(path, body, timeoutMs = 15000) {
   const url = websiteApiUrl(path)
   if (!url) {
     throw new Error('Set VITE_WEBSITE_API_URL to your website origin.')
   }
   const headers = await authHeaders()
-  const response = await fetch(url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body || {}),
-  })
-  const payload = await response.json().catch(() => ({}))
-  if (!response.ok) {
-    throw new Error(payload.error || `Request failed (${response.status})`)
+  const controller = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, timeoutMs)
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body || {}),
+      signal: controller.signal,
+    })
+    const payload = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      throw new Error(payload.error || `Request failed (${response.status})`)
+    }
+    return payload
+  } catch (err) {
+    if (timedOut) throw new Error('Request timed out. Please retry.')
+    throw err
+  } finally {
+    clearTimeout(timer)
   }
-  return payload
 }
 
 export async function requestRemotePush(payload) {
@@ -83,4 +97,12 @@ export async function verifyPartnerKyc(body) {
 
 export async function wallPanelVerifyDeliveryOtp(body) {
   return postWebsiteApi('/api/wall-panel/employee/verify-delivery-otp', body)
+}
+
+export async function generateStartFallbackCode(bookingId) {
+  return postWebsiteApi('/api/admin/bookings/start-fallback-code', { bookingId })
+}
+
+export async function grantHoldPolicyException(bookingId, extendHours = 24, reason = 'Admin-approved hold extension') {
+  return postWebsiteApi('/api/admin/bookings/hold-exception', { bookingId, extendHours, reason })
 }

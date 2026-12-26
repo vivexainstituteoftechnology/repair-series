@@ -80,7 +80,10 @@ export function DynamicBannerSlide({
     stagger: 0.15,
   };
   const responsive = banner.responsive || {};
-  const [isMobileViewport, setIsMobileViewport] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean | null>(() => {
+    if (deviceMode !== "auto") return deviceMode === "mobile";
+    return null;
+  });
 
   useEffect(() => {
     if (deviceMode !== "auto" || typeof window === "undefined") return;
@@ -92,7 +95,13 @@ export function DynamicBannerSlide({
   }, [deviceMode]);
 
   const effectiveDeviceMode =
-    deviceMode === "auto" ? (isMobileViewport ? "mobile" : "desktop") : deviceMode;
+    deviceMode === "auto"
+      ? isMobileViewport == null
+        ? null
+        : isMobileViewport
+          ? "mobile"
+          : "desktop"
+      : deviceMode;
 
   // Resolve active device settings for explicit device modes (e.g. preview) or auto defaults
   const activeSettings = useMemo(() => {
@@ -129,8 +138,9 @@ export function DynamicBannerSlide({
     return null;
   }, [deviceMode, responsive, banner.contentPosition, banner.contentVerticalAlign, styling.maxWidth]);
 
-  // Determine background image based on platform / device
+  // Determine background image based on platform / device (never fetch wrong variant during auto hydration)
   const bgImage = useMemo(() => {
+    if (effectiveDeviceMode == null) return "";
     if (effectiveDeviceMode === "mobile") {
       return banner.mobileImage || banner.image || banner.imageUrl || banner.websiteImage || "";
     }

@@ -8,6 +8,7 @@ import { useRotatingSearchPlaceholder } from "@/lib/search/use-rotating-placehol
 import { useCatalog } from "@/context/catalog-context";
 import { searchCatalog } from "@/lib/search/catalog-search";
 import { getCategoryPath, getServicePath } from "@/lib/catalog/slug";
+import { useDebouncedValue } from "@/hooks/use-debounce";
 import { useServiceModal } from "@/context/service-modal-context";
 
 type HeaderSearchProps = {
@@ -28,14 +29,16 @@ export function HeaderSearch({ variant = "default", className = "" }: HeaderSear
   );
 
   const isTheme = variant === "onTheme";
+  const debouncedQuery = useDebouncedValue(query, 300);
 
   const results = useMemo(
-    () => searchCatalog(query, services, categories, 6),
-    [query, services, categories],
+    () => searchCatalog(debouncedQuery, services, categories, 6),
+    [debouncedQuery, services, categories],
   );
 
-  const hasQuery = query.trim().length > 0;
-  const empty = hasQuery && results.services.length === 0 && results.categories.length === 0;
+  const hasQuery = debouncedQuery.trim().length > 0;
+  const isTyping = query.trim() !== debouncedQuery.trim() && query.trim().length > 0;
+  const empty = hasQuery && !isTyping && results.services.length === 0 && results.categories.length === 0;
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
