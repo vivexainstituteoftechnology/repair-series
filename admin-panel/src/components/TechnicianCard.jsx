@@ -308,9 +308,7 @@ export function TechnicianCard({
   const hasBank = bankDetailsComplete(bankSafe)
 
   const techUpiNormalized = normalizeUpiId(readUpiId(resolvedBankDetails))
-  const globalUpiNormalized = normalizeUpiId(platformSettings?.globalUpiId)
-  const resolvedUpiId = techUpiNormalized || globalUpiNormalized
-  const globalQrImageUrl = String(platformSettings?.globalPaymentQr ?? '').trim()
+  const resolvedUpiId = techUpiNormalized
 
   const upiTechUri = useMemo(() => {
     if (!resolvedUpiId) return ''
@@ -693,8 +691,6 @@ export function TechnicianCard({
 
               {techUpiNormalized ? (
                 <p className="mt-2 text-xs text-[var(--on-surface-variant)]">Source: technician profile</p>
-              ) : globalUpiNormalized ? (
-                <p className="mt-2 text-xs text-[var(--on-surface-variant)]">Source: platform default (Platform Settings)</p>
               ) : null}
 
               <div className="mt-4 flex min-w-0 flex-col gap-5 lg:flex-row lg:items-start lg:gap-6">
@@ -717,7 +713,7 @@ export function TechnicianCard({
                     />
                   ) : (
                     <p className="text-sm leading-relaxed text-[var(--on-surface-variant)]">
-                      No UPI ID on file. Add payment details to this technician or set Global Payment under Platform Settings.
+                      No UPI ID on file. Add payment details to this technician profile or use Razorpay payout.
                     </p>
                   )}
                 </div>
@@ -732,22 +728,13 @@ export function TechnicianCard({
                       />
                       <p className="text-center text-[11px] text-[var(--on-surface-variant)]">Scan to pay (UPI)</p>
                     </>
-                  ) : globalQrImageUrl ? (
-                    <>
-                      <img
-                        src={globalQrImageUrl}
-                        alt="Platform payment QR"
-                        className="h-[180px] w-[180px] rounded-xl bg-white object-contain p-2"
-                      />
-                      <p className="text-center text-[11px] text-[var(--on-surface-variant)]">Platform QR (uploaded)</p>
-                    </>
                   ) : hasResolvedUpi ? (
                     <p className="px-2 text-center text-sm text-[var(--on-surface-variant)]">
                       QR preview is unavailable. Copy the UPI ID above or try again.
                     </p>
                   ) : (
                     <p className="px-2 text-center text-sm text-[var(--on-surface-variant)]">
-                      Configure UPI under Platform Settings → Global payment settings when this technician has no UPI ID.
+                      No UPI ID added for this technician. Online payments &amp; payouts run via Razorpay.
                     </p>
                   )}
                 </div>

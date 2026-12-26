@@ -5,6 +5,8 @@ import { Timestamp } from 'firebase/firestore'
 /** Only these CSV columns are read; all others are ignored. */
 export const SERVICE_CSV_ALLOWED_FIELDS = [
   'id',
+  'serviceId',
+  'slug',
   'description',
   'visitingCharge',
   'detailImage',
@@ -17,10 +19,13 @@ export const SERVICE_CSV_ALLOWED_FIELDS = [
   'hasVariations',
   'categoryId',
   'category',
+  'categoryName',
   'serviceTypeId',
   'serviceType',
+  'serviceTypeName',
   'serviceCategoryId',
   'serviceCategory',
+  'serviceCategoryName',
   'title',
   'revisitDays',
   'displayOrder',
@@ -30,7 +35,10 @@ export const SERVICE_CSV_ALLOWED_FIELDS = [
   'extraPoint',
   'brands',
   'price',
+  'originalPrice',
   'status',
+  'isActive',
+  'previewStatus',
   'processSteps',
   'keyPoints',
   'imageUrl',
@@ -134,15 +142,31 @@ export function parseFirestoreTimestamp(value) {
 function normalizeVariationsLoose(raw) {
   const arr = tryParseJsonArray(raw)
   const out = []
-  for (const v of arr) {
+  for (let i = 0; i < arr.length; i += 1) {
+    const v = arr[i]
     if (!v || typeof v !== 'object') continue
     const title = String(v.title ?? v.name ?? '').trim()
     const price = Number(v.price)
-    const image = String(v.image ?? '').trim()
-    if (!title || !Number.isFinite(price) || price < 0 || !image) continue
-    const id = String(v.id ?? '').trim() || newVariationId()
+    if (!title || !Number.isFinite(price) || price < 0) continue
+    const image = String(v.image ?? v.imageUrl ?? '').trim()
+    const id = String(v.id ?? v.variationId ?? '').trim() || newVariationId()
     const status = String(v.status ?? 'Active').trim() || 'Active'
-    out.push({ id, title, price, image, status })
+    const originalPrice = Number(v.originalPrice)
+    const duration = Number(v.duration)
+    out.push({
+      id,
+      title,
+      name: title,
+      tagline: String(v.tagline ?? '').trim(),
+      description: String(v.description ?? '').trim(),
+      price,
+      originalPrice: Number.isFinite(originalPrice) && originalPrice > 0 ? originalPrice : null,
+      duration: Number.isFinite(duration) && duration > 0 ? duration : null,
+      image,
+      imageUrl: image,
+      status,
+      displayOrder: Number.isFinite(Number(v.displayOrder)) ? Number(v.displayOrder) : i + 1,
+    })
   }
   return out
 }
@@ -222,25 +246,27 @@ function normalizeAdditionalServicesLoose(raw) {
 export function parseServiceCsvRow(row, categories, options = {}) {
   const r = pickWhitelistedRow(row)
 
-  const id = String(r.id ?? '').trim()
-  if (!id) return { ok: false, error: 'Missing id.' }
+  const id = String(r.id ?? r.serviceId ?? '').trim()
+  if (!id) return { ok: false, error: 'Missing id / serviceId.' }
 
-  const name = String(r.name ?? '').trim()
+  const name = String(r.name ?? r.title ?? '').trim()
   if (!name) return { ok: false, error: 'Missing name.' }
 
+  const catNameCandidate = r.category ?? r.categoryName
   let categoryId = String(r.categoryId ?? '').trim()
-  if (!categoryId && r.category != null && String(r.category).trim() !== '') {
-    categoryId = resolveCategoryId(r.category, categories) || ''
+  if (!categoryId && catNameCandidate != null && String(catNameCandidate).trim() !== '') {
+    categoryId = resolveCategoryId(catNameCandidate, categories) || ''
   }
-  if (!categoryId) return { ok: false, error: 'Missing categoryId (or category id/name).' }
+  if (!categoryId) return { ok: false, error: 'Missing categoryId (or resolvable category name).' }
 
   const serviceTypes = options.serviceTypes || []
   const serviceCategories = options.serviceCategories || []
 
   // Resolve serviceTypeId
+  const typeNameCandidate = r.serviceType ?? r.serviceTypeName
   let serviceTypeId = String(r.serviceTypeId ?? '').trim()
-  if (!serviceTypeId && r.serviceType != null && String(r.serviceType).trim() !== '') {
-    serviceTypeId = resolveServiceTypeId(r.serviceType, serviceTypes) || ''
+  if (!serviceTypeId && typeNameCandidate != null && String(typeNameCandidate).trim() !== '') {
+    serviceTypeId = resolveServiceTypeId(typeNameCandidate, serviceTypes) || ''
   }
   if (!serviceTypeId) {
     const foundCat = (categories || []).find((c) => c.id === categoryId)
@@ -250,9 +276,10 @@ export function parseServiceCsvRow(row, categories, options = {}) {
   }
 
   // Resolve serviceCategoryId
+  const scNameCandidate = r.serviceCategory ?? r.serviceCategoryName
   let serviceCategoryId = String(r.serviceCategoryId ?? '').trim()
-  if (!serviceCategoryId && r.serviceCategory != null && String(r.serviceCategory).trim() !== '') {
-    serviceCategoryId = resolveServiceCategoryId(r.serviceCategory, serviceCategories) || ''
+  if (!serviceCategoryId && scNameCandidate != null && String(scNameCandidate).trim() !== '') {
+    serviceCategoryId = resolveServiceCategoryId(scNameCandidate, serviceCategories) || ''
   }
 
   let hasVariations = parseBooleanCell(r.hasVariations)
@@ -288,14 +315,31 @@ export function parseServiceCsvRow(row, categories, options = {}) {
   const keyPoints = normalizeKeyPointsLoose(r.keyPoints)
   const additionalServices = normalizeAdditionalServicesLoose(r.additionalServices)
 
+  const slug = String(r.slug ?? '').trim()
+  const originalPriceRaw =
+    r.originalPrice != null && String(r.originalPrice).trim() !== ''
+      ? Number(r.originalPrice)
+      : null
+  const originalPrice =
+    originalPriceRaw != null && Number.isFinite(originalPriceRaw) && originalPriceRaw >= 0
+      ? originalPriceRaw
+      : null
+  const isActive =
+    r.isActive != null && String(r.isActive).trim() !== ''
+      ? parseBooleanCell(r.isActive)
+      : status.toLowerCase() !== 'inactive'
+  const previewStatus = String(r.previewStatus ?? '').trim()
+
   const payload = {
     name,
     title: name,
+    ...(slug ? { slug } : {}),
     description,
     keyPoints,
     hasVariations,
     variations: hasVariations ? variations : [],
     price,
+    ...(originalPrice != null ? { originalPrice } : {}),
     visitingCharge,
     duration,
     revisitDays,
@@ -311,6 +355,8 @@ export function parseServiceCsvRow(row, categories, options = {}) {
     brands,
     processSteps,
     status,
+    isActive,
+    ...(previewStatus ? { previewStatus } : {}),
     additionalServices,
   }
 

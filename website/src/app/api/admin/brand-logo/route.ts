@@ -17,6 +17,7 @@ export function OPTIONS(req: NextRequest) {
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const MAX_LOGO_BYTES = 3 * 1024 * 1024; // 3 MB
+const ALLOWED_APPS = new Set(["customer", "admin", "partner"]);
 
 function signCloudinary(params: Record<string, string>, apiSecret: string): string {
   const toSign = Object.keys(params)
@@ -28,9 +29,10 @@ function signCloudinary(params: Record<string, string>, apiSecret: string): stri
 }
 
 /**
- * Admin-only single 512x512 PNG brand logo upload endpoint.
- * Validates PNG magic bytes + exact 512x512 dimensions, uploads once to Cloudinary,
- * persists URL into settings/app & settings/general, and returns all derived sizes.
+ * Admin-only per-app 512x512 PNG brand logo upload endpoint.
+ * FormData fields:
+ * - app: "customer" | "admin" | "partner" (defaults to "customer")
+ * - file: exact 512x512 PNG file
  */
 export async function POST(req: NextRequest) {
   const log = createRouteLogger("/api/admin/brand-logo", req.headers.get("x-request-id"));
@@ -49,6 +51,16 @@ export async function POST(req: NextRequest) {
     }
 
     const formData = await req.formData();
+    const rawApp = String(formData.get("app") || "customer").trim().toLowerCase();
+    const targetApp = ALLOWED_APPS.has(rawApp) ? rawApp : null;
+    if (!targetApp) {
+      return jsonWithCors(
+        req,
+        { error: "Invalid app target. Must be 'customer', 'admin', or 'partner'." },
+        { status: 400 },
+      );
+    }
+
     const file = formData.get("file");
     if (!(file instanceof File)) {
       return jsonWithCors(req, { error: "Upload a single 512×512 PNG file under field 'file'." }, { status: 400 });
@@ -78,7 +90,7 @@ export async function POST(req: NextRequest) {
 
     const timestamp = Math.floor(Date.now() / 1000);
     const folder = "repair-series/brand";
-    const publicId = "logo";
+    const publicId = `logo-${targetApp}`;
     const params: Record<string, string> = {
       folder,
       overwrite: "true",
@@ -88,7 +100,7 @@ export async function POST(req: NextRequest) {
     const signature = signCloudinary(params, apiSecret);
 
     const uploadForm = new FormData();
-    uploadForm.append("file", new Blob([new Uint8Array(buffer)], { type: "image/png" }), "logo.png");
+    uploadForm.append("file", new Blob([new Uint8Array(buffer)], { type: "image/png" }), `${publicId}.png`);
     uploadForm.append("api_key", apiKey);
     uploadForm.append("timestamp", String(timestamp));
     uploadForm.append("folder", folder);
@@ -108,35 +120,46 @@ export async function POST(req: NextRequest) {
       throw new Error(payload?.error?.message || `Cloudinary upload failed (${res.status})`);
     }
 
-    const updatedAtIso = new Date().toISOString();
     const versionTag = String(Date.now());
+    const updatedAtIso = new Date().toISOString();
     const db = getAdminDb();
-    await Promise.all([
-      db.doc("settings/app").set(
-        {
-          brandLogoUrl: payload.secure_url,
-          brandLogoUpdatedAt: versionTag,
-          brandLogoUpdatedAtIso: updatedAtIso,
-          updatedAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true },
-      ),
-      db.doc("settings/general").set(
-        {
-          brandLogoUrl: payload.secure_url,
-          brandLogoUpdatedAt: versionTag,
-          updatedAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true },
-      ),
-    ]);
 
-    log.info("Updated dynamic 512x512 brand logo", { uid: caller.uid });
+    const appPatch: Record<string, unknown> = {
+      logos: {
+        [targetApp]: {
+          url: payload.secure_url,
+          updatedAt: versionTag,
+          updatedAtIso,
+        },
+      },
+      [`${targetApp}LogoUrl`]: payload.secure_url,
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+    if (targetApp === "customer") {
+      appPatch.brandLogoUrl = payload.secure_url;
+      appPatch.brandLogoUpdatedAt = versionTag;
+    }
+
+    await db.doc("settings/app").set(appPatch, { merge: true });
+    if (targetApp === "customer") {
+      await db.doc("settings/general").set(
+        {
+          customerLogoUrl: payload.secure_url,
+          brandLogoUrl: payload.secure_url,
+          brandLogoUpdatedAt: versionTag,
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      );
+    }
+
+    log.info(`Updated dynamic 512x512 logo for ${targetApp}`, { uid: caller.uid });
 
     return jsonWithCors(
       req,
       {
         ok: true,
+        app: targetApp,
         brandLogoUrl: payload.secure_url,
         brandLogoUpdatedAt: versionTag,
         variants: {

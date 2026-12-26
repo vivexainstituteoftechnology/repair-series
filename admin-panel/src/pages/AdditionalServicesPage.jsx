@@ -240,6 +240,7 @@ export function AdditionalServicesPage() {
                 exportAdditionalServicesCsv(
                   `additional-services-${new Date().toISOString().slice(0, 10)}.csv`,
                   additionalServices,
+                  categoryMap,
                 )
               }
             >

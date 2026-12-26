@@ -1,10 +1,11 @@
 import Papa from 'papaparse'
 import { downloadCsv } from '../utils/helpers'
 
-/** Stable column order for round-trip import/export. */
+/** Stable column order for lossless round-trip import/export. */
 export const SERVICE_CSV_EXPORT_COLUMNS = [
   'id',
   'name',
+  'slug',
   'serviceTypeId',
   'serviceType',
   'categoryId',
@@ -15,11 +16,14 @@ export const SERVICE_CSV_EXPORT_COLUMNS = [
   'hasVariations',
   'variations',
   'price',
+  'originalPrice',
   'visitingCharge',
   'duration',
   'revisitDays',
   'displayOrder',
   'status',
+  'isActive',
+  'previewStatus',
   'extraPoint',
   'homeImage',
   'listImage',
@@ -49,20 +53,35 @@ function timestampToCsv(value) {
 }
 
 /**
- * Variations as JSON string for one CSV cell (id, title, price, image, status).
+ * Variations as lossless JSON string for one CSV cell.
+ * Preserves variations even when image is empty, plus tagline/description/duration/originalPrice/displayOrder.
  */
 export function serializeServiceVariationsJson(service) {
   const vars = Array.isArray(service?.variations) ? service.variations : []
   if (!vars.length) return '[]'
-  const normalized = vars.map((v) => {
+  const normalized = vars.map((v, idx) => {
     if (!v || typeof v !== 'object') return null
     const id = String(v.id ?? '').trim()
     const title = String(v.title ?? v.name ?? '').trim()
     const price = Number(v.price)
-    const image = String(v.image ?? '').trim()
+    if (!title || !Number.isFinite(price) || price < 0) return null
+    const image = String(v.image ?? v.imageUrl ?? '').trim()
     const status = String(v.status ?? 'Active').trim() || 'Active'
-    if (!title || !Number.isFinite(price) || price < 0 || !image) return null
-    return { id, title, price, image, status }
+    const originalPrice = Number(v.originalPrice)
+    const duration = Number(v.duration)
+    return {
+      id,
+      title,
+      tagline: String(v.tagline ?? '').trim(),
+      description: String(v.description ?? '').trim(),
+      price,
+      originalPrice: Number.isFinite(originalPrice) && originalPrice > 0 ? originalPrice : null,
+      duration: Number.isFinite(duration) && duration > 0 ? duration : null,
+      image,
+      imageUrl: image,
+      status,
+      displayOrder: Number.isFinite(Number(v.displayOrder)) ? Number(v.displayOrder) : idx + 1,
+    }
   })
   const kept = normalized.filter(Boolean)
   return JSON.stringify(kept.length ? kept : [])
@@ -95,6 +114,7 @@ export function serviceToCsvRow(service, metaOrCategory = '') {
   return {
     id: service.id ?? '',
     name: service.name ?? service.title ?? '',
+    slug: service.slug ?? '',
     serviceTypeId: service.serviceTypeId ?? '',
     serviceType: meta.serviceType || '',
     categoryId: service.categoryId ?? '',
@@ -105,11 +125,20 @@ export function serviceToCsvRow(service, metaOrCategory = '') {
     hasVariations: hasVariations ? 'true' : 'false',
     variations: variationsCell,
     price: Number.isFinite(price) ? String(price) : '0',
+    originalPrice:
+      service.originalPrice != null && Number.isFinite(Number(service.originalPrice))
+        ? String(service.originalPrice)
+        : '',
     visitingCharge: String(service.visitingCharge ?? 0),
     duration: String(service.duration ?? 0),
     revisitDays: String(service.revisitDays ?? 30),
     displayOrder: String(service.displayOrder ?? 0),
     status: service.status ?? 'Active',
+    isActive:
+      service.isActive === false || String(service.status ?? 'Active').toLowerCase() === 'inactive'
+        ? 'false'
+        : 'true',
+    previewStatus: service.previewStatus ?? service.priceApprovalStatus ?? '',
     extraPoint: service.extraPoint ?? '',
     homeImage: service.homeImage ?? '',
     listImage: service.listImage ?? '',
@@ -155,7 +184,7 @@ export function buildServiceExportRows(services, mapsOrCategoryMap = {}) {
  */
 export function exportServicesCsv(filename, services, mapsOrCategoryMap = {}) {
   const rows = buildServiceExportRows(services, mapsOrCategoryMap)
-  const csv = Papa.unparse(rows, { columns: SERVICE_CSV_EXPORT_COLUMNS })
+  const csv = Papa.unparse(rows, { columns: SERVICE_CSV_EXPORT_COLUMNS, quotes: true })
   downloadCsv(filename, csv)
 }
 
@@ -276,6 +305,6 @@ export function downloadSampleServiceCsv({ serviceTypes = [], categories = [], s
     },
   ]
 
-  const csv = Papa.unparse(sampleRows, { columns: SERVICE_CSV_EXPORT_COLUMNS })
+  const csv = Papa.unparse(sampleRows, { columns: SERVICE_CSV_EXPORT_COLUMNS, quotes: true })
   downloadCsv('sample_services_template.csv', csv)
 }

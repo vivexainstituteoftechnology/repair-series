@@ -1,14 +1,29 @@
 /** @typedef {{ id: string, name: string }} CategoryLite */
 
-import { normalizeCsvHeader, parseFirestoreTimestamp, resolveCategoryId } from './serviceCsvImport'
+import {
+  normalizeCsvHeader,
+  parseBooleanCell,
+  parseFirestoreTimestamp,
+  resolveCategoryId,
+} from './serviceCsvImport'
 
-export const ADDITIONAL_SERVICE_CSV_FIELDS = ['id', 'title', 'price', 'categoryId', 'category', 'type', 'status', 'createdAt', 'updatedAt']
+export const ADDITIONAL_SERVICE_CSV_FIELDS = [
+  'id',
+  'title',
+  'description',
+  'price',
+  'categoryId',
+  'category',
+  'categoryName',
+  'type',
+  'status',
+  'isActive',
+  'createdAt',
+  'updatedAt',
+]
 
 const ALLOWED = new Set(ADDITIONAL_SERVICE_CSV_FIELDS)
 
-/**
- * @param {Record<string, string>} row
- */
 export function pickAdditionalServiceRow(row) {
   const out = {}
   if (!row || typeof row !== 'object') return out
@@ -26,11 +41,6 @@ function safeNonNegNumber(value) {
   return n
 }
 
-/**
- * @param {Record<string, string>} row
- * @param {CategoryLite[]} categories
- * @returns {{ ok: true, id: string | null, payload: Record<string, unknown> } | { ok: false, error: string }}
- */
 export function parseAdditionalServiceCsvRow(row, categories) {
   const r = pickAdditionalServiceRow(row)
 
@@ -43,18 +53,27 @@ export function parseAdditionalServiceCsvRow(row, categories) {
   const price = safeNonNegNumber(r.price)
   if (price == null) return { ok: false, error: 'Invalid price (use a non-negative number).' }
 
+  const catName = r.category ?? r.categoryName
   let categoryId = String(r.categoryId ?? '').trim()
-  if (!categoryId && r.category != null && String(r.category).trim() !== '') {
-    categoryId = resolveCategoryId(r.category, categories) || ''
+  if (!categoryId && catName != null && String(catName).trim() !== '') {
+    categoryId = resolveCategoryId(catName, categories) || ''
   }
   if (!categoryId) return { ok: false, error: 'Missing categoryId (or resolvable category name).' }
 
+  const status = String(r.status ?? '').trim().toLowerCase() === 'inactive' ? 'Inactive' : 'Active'
+  const isActive =
+    r.isActive != null && String(r.isActive).trim() !== ''
+      ? parseBooleanCell(r.isActive)
+      : status === 'Active'
+
   const payload = {
     title,
+    description: String(r.description ?? '').trim(),
     price,
     categoryId,
     type: String(r.type ?? '').trim().toLowerCase() === 'secondary' ? 'Secondary' : 'Main',
-    status: String(r.status ?? '').trim().toLowerCase() === 'inactive' ? 'Inactive' : 'Active',
+    status,
+    isActive,
   }
 
   const createdAt = parseFirestoreTimestamp(r.createdAt)
@@ -65,5 +84,4 @@ export function parseAdditionalServiceCsvRow(row, categories) {
   return { ok: true, id, payload }
 }
 
-/** Re-export for CSV header transform */
 export { normalizeCsvHeader }

@@ -4,6 +4,7 @@ import { Eye, EyeOff, LoaderCircle, Lock, Mail, ShieldCheck, Sparkles, Wrench } 
 import { toast } from 'sonner'
 import { useApp } from '../context/useApp'
 import { Button, Card, Field, Input } from '../components/ui'
+import { BrandLogo } from '../components/BrandLogo'
 import { isFirebaseConfigured } from '../firebase/config'
 import { getDefaultRoute } from '../utils/rbac'
 
@@ -58,7 +59,7 @@ export function LoginPage() {
           <div className="relative z-10">
             <div className="flex items-center gap-3.5">
               <div className="flex size-12 items-center justify-center rounded-2xl bg-white p-1.5 shadow-lg shadow-black/30">
-                <img src="/logo.png" alt="RepairSeries Logo" className="size-9 object-contain" />
+                <BrandLogo size={128} alt="RepairSeries Logo" className="size-9 object-contain" />
               </div>
               <div>
                 <span className="text-xl font-extrabold tracking-tight">
@@ -100,7 +101,7 @@ export function LoginPage() {
           <div className="mb-8">
             <div className="flex items-center gap-3.5 mb-6">
               <div className="flex size-14 items-center justify-center rounded-2xl bg-white p-2 shadow-md border border-slate-200 dark:border-slate-800 dark:bg-slate-900">
-                <img src="/logo.png" alt="RepairSeries Logo" className="size-10 object-contain" />
+                <BrandLogo size={128} alt="RepairSeries Logo" className="size-10 object-contain" />
               </div>
               <div>
                 <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">

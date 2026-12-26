@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
-import { View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { DashboardScreen } from "../screens/dashboard/DashboardScreen";
 import { JobsScreen } from "../screens/jobs/JobsScreen";
@@ -20,7 +20,9 @@ import { navigateFromNotification } from "./navigationRef";
 
 const Tab = createBottomTabNavigator();
 
+import { View } from "react-native";
 export const MainTabNavigator = () => {
+  const insets = useSafeAreaInsets();
   const { partnerDoc } = useAuth();
   const { t } = useLanguage();
   const {
@@ -63,13 +65,20 @@ export const MainTabNavigator = () => {
             backgroundColor: COLORS.card,
             borderTopColor: COLORS.border,
             borderTopWidth: 1,
-            height: 62,
-            paddingBottom: 8,
+            height: 58 + Math.max(8, insets.bottom),
+            paddingBottom: Math.max(8, insets.bottom),
             paddingTop: 6,
+            paddingHorizontal: 4,
             elevation: 8,
+            width: "100%",
+          },
+          tabBarItemStyle: {
+            flex: 1,
+            minWidth: 0,
+            paddingHorizontal: 2,
           },
           tabBarLabelStyle: {
-            fontSize: 11,
+            fontSize: 10.5,
             fontWeight: "600",
           },
           tabBarIcon: ({ focused, color, size }) => {

@@ -4,19 +4,14 @@ import { useEffect, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { getDb } from "@/lib/firebase/firestore";
 import { getPublicCache, setPublicCache } from "@/lib/cache/offline-cache";
-import {
-  DEFAULT_BRAND_LOGO,
-  getOptimizedLogoUrl,
-  type BrandLogoVariant,
-} from "@/lib/branding/logo";
+import { getOptimizedLogoUrl, type BrandLogoVariant } from "@/lib/branding/logo";
 
 type CachedBrandLogo = {
   url: string;
   updatedAt?: string | number | null;
 };
 
-const CACHE_KEY = "settings_brandLogo";
-
+const CACHE_KEY = "settings_customerLogo_v2";
 let memoryLogo: CachedBrandLogo | null = null;
 
 export function useBrandLogo(variant: BrandLogoVariant = "header"): string {
@@ -25,7 +20,6 @@ export function useBrandLogo(variant: BrandLogoVariant = "header"): string {
   useEffect(() => {
     let cancelled = false;
 
-    // 1. Hydrate immediately from IndexedDB cache to prevent flash/FOUT
     getPublicCache<CachedBrandLogo>(CACHE_KEY)
       .then((hit) => {
         if (!cancelled && hit?.data?.url) {
@@ -35,27 +29,33 @@ export function useBrandLogo(variant: BrandLogoVariant = "header"): string {
       })
       .catch(() => {});
 
-    // 2. Subscribe live to settings/app (fallback to settings/general)
     const db = getDb();
     if (!db) return () => { cancelled = true; };
 
     const unsubApp = onSnapshot(
       doc(db, "settings", "app"),
       (snap) => {
-        if (cancelled) return;
-        if (snap.exists()) {
-          const data = snap.data() as Record<string, unknown>;
-          const url = String(data.brandLogoUrl || "").trim();
-          const updatedAt =
-            typeof data.brandLogoUpdatedAt === "string" || typeof data.brandLogoUpdatedAt === "number"
-              ? data.brandLogoUpdatedAt
-              : null;
-          if (url) {
-            const next = { url, updatedAt };
-            memoryLogo = next;
-            setLogo(next);
-            void setPublicCache(CACHE_KEY, next);
-          }
+        if (cancelled || !snap.exists()) return;
+        const data = snap.data() as {
+          logos?: { customer?: { url?: string; updatedAt?: string | number | null } };
+          customerLogoUrl?: string;
+          brandLogoUrl?: string;
+          brandLogoUpdatedAt?: string | number | null;
+        };
+        const customerEntry = data.logos?.customer;
+        const url = String(
+          customerEntry?.url || data.customerLogoUrl || data.brandLogoUrl || "",
+        ).trim();
+        const updatedAt =
+          customerEntry?.updatedAt ?? data.brandLogoUpdatedAt ?? null;
+        if (url) {
+          const next = { url, updatedAt };
+          memoryLogo = next;
+          setLogo(next);
+          void setPublicCache(CACHE_KEY, next);
+        } else {
+          memoryLogo = { url: "" };
+          setLogo({ url: "" });
         }
       },
       () => {},
@@ -67,6 +67,6 @@ export function useBrandLogo(variant: BrandLogoVariant = "header"): string {
     };
   }, []);
 
-  if (!logo.url) return DEFAULT_BRAND_LOGO;
+  if (!logo.url) return "";
   return getOptimizedLogoUrl(logo.url, variant, logo.updatedAt);
 }

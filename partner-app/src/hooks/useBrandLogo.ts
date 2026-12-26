@@ -3,7 +3,7 @@ import { doc, onSnapshot } from "firebase/firestore";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { db } from "../services/firebase";
 
-const LOGO_CACHE_KEY = "rs_partner_brand_logo_v1";
+const LOGO_CACHE_KEY = "rs_partner_brand_logo_v2";
 
 type CachedLogo = {
   url: string;
@@ -50,12 +50,10 @@ export function usePartnerBrandLogo(size = 256): string | null {
       doc(db, "settings", "app"),
       (snap) => {
         if (cancelled || !snap.exists()) return;
-        const data = snap.data() as Record<string, unknown>;
-        const url = String(data.brandLogoUrl || "").trim();
-        const updatedAt =
-          typeof data.brandLogoUpdatedAt === "string" || typeof data.brandLogoUpdatedAt === "number"
-            ? data.brandLogoUpdatedAt
-            : null;
+        const data = snap.data() as Record<string, any>;
+        const partnerEntry = data.logos?.partner;
+        const url = String(partnerEntry?.url || data.partnerLogoUrl || "").trim();
+        const updatedAt = partnerEntry?.updatedAt ?? null;
         if (url) {
           const next = { url, updatedAt };
           memoryLogo = next;

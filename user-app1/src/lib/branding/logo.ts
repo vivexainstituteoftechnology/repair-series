@@ -1,14 +1,8 @@
 /**
  * Shared dynamic brand logo URL helpers using Cloudinary automatic transforms.
- * Single 512x512 PNG uploaded via Admin Panel derives every optimized size:
- * - favicon: 64x64
- * - header: 128x128
- * - appIcon: 192x192
- * - splash: 256x256
- * - full: 512x512
+ * No static logo.png fallback — logos come exclusively from Admin-uploaded
+ * 512x512 PNGs stored in Firestore settings/app.logos.{customer,admin,partner}.
  */
-export const DEFAULT_BRAND_LOGO = "/logo.png";
-
 export type BrandLogoVariant = "favicon" | "header" | "appIcon" | "splash" | "full";
 
 const VARIANT_WIDTHS: Record<BrandLogoVariant, number> = {
@@ -25,9 +19,8 @@ export function getOptimizedLogoUrl(
   updatedAt?: string | number | null,
 ): string {
   const base = String(rawUrl || "").trim();
-  if (!base) return DEFAULT_BRAND_LOGO;
+  if (!base) return "";
 
-  // Apply Cloudinary sizing + format/quality transforms when hosted on Cloudinary
   if (base.includes("res.cloudinary.com/") && base.includes("/image/upload/")) {
     const w = VARIANT_WIDTHS[variant] || 128;
     const transform = `f_auto,q_auto,c_fit,w_${w},h_${w}`;

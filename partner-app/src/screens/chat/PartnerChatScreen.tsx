@@ -1,22 +1,42 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  FlatList,
+  Image,
+  KeyboardAvoidingView,
   Linking,
-  ScrollView,
+  Platform,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import {
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  increment,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+} from "firebase/firestore";
 import { Ionicons } from "@expo/vector-icons";
 import { Header } from "../../components/common/Header";
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
+import { COLORS, RADIUS, SPACING } from "../../config/theme";
+import { db } from "../../services/firebase";
+import { useAuth } from "../../context/AuthContext";
+import { useBookings } from "../../context/BookingContext";
 import {
   PARTNER_CHAT_SUPPORT_CATEGORIES,
-  requestPartnerChatSession,
+  resolveSupportConversationId,
+  SupportChatMessage,
 } from "../../services/chatService";
-import { useBookings } from "../../context/BookingContext";
 import {
   evaluateCustomerCallEligibility,
   showCallLockedAlert,
@@ -32,65 +52,133 @@ export const PartnerChatScreen = ({ route, navigation }: any) => {
       ? "partner_support"
       : "booking";
 
+  const { user, partnerDoc } = useAuth();
   const { bookings } = useBookings();
   const chatBooking = bookingId ? bookings.find((b) => b.id === bookingId) : undefined;
   const provisionalNow = useServerNow();
   const callEligibility = evaluateCustomerCallEligibility(chatBooking, provisionalNow);
   useServerNow(callEligibility.reason === "too_early" ? callEligibility.unlockAtMs : null);
 
-  const [loading, setLoading] = useState(true);
-  const [chatOrigin, setChatOrigin] = useState<string | null>(null);
-  const [ssoAssertion, setSsoAssertion] = useState<string | null>(null);
+  const [messages, setMessages] = useState<SupportChatMessage[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("job_issue");
+  const [draft, setDraft] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
+  const listRef = useRef<FlatList<SupportChatMessage> | null>(null);
 
-  const loadSession = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const session = await requestPartnerChatSession(bookingId);
-      if (!session?.chatOrigin || !session?.assertion) {
-        throw new Error("Live chat platform is not configured yet.");
-      }
-      setChatOrigin(session.chatOrigin);
-      setSsoAssertion(session.assertion);
-    } catch (err: any) {
-      setError(
-        err?.message ||
-          "Unable to reach live chat right now. Ensure internet connectivity or use Call / WhatsApp.",
-      );
-    } finally {
+  const uid = user?.uid || partnerDoc?.id || "";
+  const convId = uid
+    ? resolveSupportConversationId({ mode: initialMode, bookingId, partnerUid: uid })
+    : "";
+
+  const setupChat = useCallback(async () => {
+    if (!uid || !convId) {
+      setError("Please sign in again to open chat.");
       setLoading(false);
-    }
-  }, [bookingId]);
-
-  useEffect(() => {
-    void loadSession();
-  }, [loadSession]);
-
-  const handleOpenChatPortal = async () => {
-    if (!chatOrigin || !ssoAssertion) {
-      Alert.alert(
-        "Chat Unavailable",
-        error || "Chat service is not configured yet. Please use Call or WhatsApp.",
-      );
       return;
     }
+    setLoading(true);
+    setError(null);
+    const convRef = doc(db, "supportConversations", convId);
+    const snap = await getDoc(convRef);
+    const participants = new Set<string>([uid]);
+    if (chatBooking?.customerId) participants.add(String(chatBooking.customerId));
 
-    const qs = new URLSearchParams({
-      sso: ssoAssertion,
-      type: initialMode,
-    });
-    if (bookingId) qs.set("bookingId", bookingId);
-    if (initialMode === "partner_support" && selectedCategory) {
-      qs.set("category", selectedCategory);
+    if (!snap.exists()) {
+      await setDoc(convRef, {
+        type: initialMode,
+        ...(bookingId ? { bookingId } : {}),
+        userId: uid,
+        userRole: "technician",
+        userName: String(partnerDoc?.name || "Partner"),
+        category: selectedCategory,
+        participantIds: Array.from(participants),
+        status: "open",
+        lastMessageText: "",
+        lastMessageType: "text",
+        lastMessageAt: serverTimestamp(),
+        unreadByUser: 0,
+        unreadByAdmin: 0,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(convRef, { unreadByUser: 0 }).catch(() => {});
     }
+  }, [uid, convId, chatBooking?.customerId, initialMode, bookingId, partnerDoc?.name, selectedCategory]);
 
-    const url = `${chatOrigin.replace(/\/$/, "")}/?${qs.toString()}`;
+  useEffect(() => {
+    if (!uid || !convId) return;
+    let cancelled = false;
+    let unsub: (() => void) | null = null;
+
+    setupChat()
+      .then(() => {
+        if (cancelled) return;
+        const msgQ = query(
+          collection(db, "supportConversations", convId, "messages"),
+          orderBy("createdAt", "asc"),
+        );
+        unsub = onSnapshot(
+          msgQ,
+          (snap) => {
+            const rows: SupportChatMessage[] = snap.docs.map((d) => ({
+              id: d.id,
+              ...(d.data() as Omit<SupportChatMessage, "id">),
+            }));
+            setMessages(rows);
+            setLoading(false);
+            setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
+          },
+          (err) => {
+            setError(err?.message || "Unable to load messages.");
+            setLoading(false);
+          },
+        );
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err?.message || "Unable to connect to chat.");
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      unsub?.();
+    };
+  }, [uid, convId, setupChat, retryTick]);
+
+  const handleSend = async () => {
+    const text = draft.trim().slice(0, 4000);
+    if (!text || !uid || !convId || sending) return;
+    setSending(true);
+    setError(null);
     try {
-      await Linking.openURL(url);
-    } catch {
-      Alert.alert("Could Not Open Chat", "Please check your internet connection.");
+      await addDoc(collection(db, "supportConversations", convId, "messages"), {
+        senderId: uid,
+        senderRole: "technician",
+        type: "text",
+        text,
+        readBy: [uid],
+        createdAt: serverTimestamp(),
+      });
+      await updateDoc(doc(db, "supportConversations", convId), {
+        lastMessageText: text.slice(0, 120),
+        lastMessageType: "text",
+        lastMessageAt: serverTimestamp(),
+        unreadByAdmin: increment(1),
+        category: selectedCategory,
+        status: "open",
+        updatedAt: serverTimestamp(),
+      });
+      setDraft("");
+    } catch (err: any) {
+      setError(err?.message || "Failed to send message. Please retry.");
+    } finally {
+      setSending(false);
     }
   };
 
@@ -107,188 +195,231 @@ export const PartnerChatScreen = ({ route, navigation }: any) => {
   };
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 12 : 0}
+    >
       <Header
-        title={initialMode === "booking" ? "Chat with Customer" : "Partner Support Chat"}
+        title={initialMode === "booking" ? "Chat with Customer" : "Partner Support"}
         subtitle={
           bookingId
-            ? `Booking #${bookingId}${customerName ? ` · ${customerName}` : ""}`
-            : "Choose a topic below to start support chat"
+            ? `Booking #${bookingId.slice(-6)}${customerName ? ` · ${customerName}` : ""}`
+            : "Real-time help desk"
         }
         showBack
         onBack={() => navigation.goBack()}
+        rightAction={
+          initialMode === "booking" && customerPhone ? (
+            <TouchableOpacity
+              onPress={handleCall}
+              style={[styles.callChip, !callEligibility.eligible && styles.callChipLocked]}
+            >
+              <Ionicons
+                name={callEligibility.eligible ? "call" : "lock-closed"}
+                size={15}
+                color={callEligibility.eligible ? COLORS.primary : COLORS.textMuted}
+              />
+            </TouchableOpacity>
+          ) : null
+        }
       />
 
-      <ScrollView contentContainerStyle={styles.content}>
-        {initialMode === "booking" && customerPhone ? (
-          <View style={styles.card}>
-            <View style={styles.rowBetween}>
-              <View>
-                <Text style={styles.label}>Active Customer</Text>
-                <Text style={styles.title}>{customerName || "Customer"}</Text>
-              </View>
+      {initialMode === "partner_support" && messages.length === 0 ? (
+        <View style={styles.topicWrap}>
+          {PARTNER_CHAT_SUPPORT_CATEGORIES.map((cat) => {
+            const active = selectedCategory === cat.id;
+            return (
               <TouchableOpacity
-                onPress={handleCall}
-                style={[
-                  styles.callBtn,
-                  chatBooking && !callEligibility.eligible && { backgroundColor: COLORS.textTertiary },
-                ]}
+                key={cat.id}
+                onPress={() => setSelectedCategory(cat.id)}
+                style={[styles.topicChip, active && styles.topicChipActive]}
               >
-                <Ionicons name="call" size={16} color="#fff" />
-                <Text style={styles.callBtnText}>Call</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        ) : null}
-
-        {initialMode === "partner_support" ? (
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Select Support Category</Text>
-            <View style={styles.catList}>
-              {PARTNER_CHAT_SUPPORT_CATEGORIES.map((cat) => {
-                const active = selectedCategory === cat.id;
-                return (
-                  <TouchableOpacity
-                    key={cat.id}
-                    onPress={() => setSelectedCategory(cat.id)}
-                    style={[styles.catItem, active && styles.catItemActive]}
-                  >
-                    <View style={styles.rowBetween}>
-                      <Text style={[styles.catLabel, active && styles.catLabelActive]}>
-                        {cat.label}
-                      </Text>
-                      {active ? (
-                        <Ionicons name="checkmark-circle" size={18} color={COLORS.primary} />
-                      ) : null}
-                    </View>
-                    <Text style={styles.catHint}>{cat.hint}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
-        ) : null}
-
-        <View style={styles.card}>
-          {loading ? (
-            <View style={styles.centerBox}>
-              <ActivityIndicator color={COLORS.primary} />
-              <Text style={styles.statusText}>Authenticating encrypted chat session...</Text>
-            </View>
-          ) : error ? (
-            <View style={styles.centerBox}>
-              <Ionicons name="cloud-offline-outline" size={30} color={COLORS.warning} />
-              <Text style={styles.errorText}>{error}</Text>
-              <View style={{ flexDirection: "row", gap: 10, marginTop: 6 }}>
-                <TouchableOpacity onPress={() => void loadSession()} style={styles.retryBtn}>
-                  <Text style={styles.retryBtnText}>Retry Connection</Text>
-                </TouchableOpacity>
-                {initialMode === "booking" && customerPhone ? (
-                  <TouchableOpacity onPress={handleCall} style={styles.callBtn}>
-                    <Ionicons name="call" size={14} color="#fff" />
-                    <Text style={styles.callBtnText}>Call Customer</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <TouchableOpacity
-                    onPress={() => navigation.navigate("PartnerSupport")}
-                    style={styles.retryBtn}
-                  >
-                    <Text style={styles.retryBtnText}>Support Helpline</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            </View>
-          ) : (
-            <View style={styles.centerBox}>
-              <Ionicons name="chatbubbles" size={32} color={COLORS.primary} />
-              <Text style={styles.readyTitle}>Live Chat Session Ready</Text>
-              <Text style={styles.statusText}>
-                Supports text, photos, voice notes, Google Maps location sharing &amp; read receipts.
-              </Text>
-              <TouchableOpacity onPress={() => void handleOpenChatPortal()} style={styles.launchBtn}>
-                <Ionicons name="open-outline" size={18} color="#fff" />
-                <Text style={styles.launchBtnText}>
-                  {initialMode === "booking" ? "Open Customer Chat" : "Start Support Ticket"}
+                <Text style={[styles.topicText, active && styles.topicTextActive]}>
+                  {cat.label}
                 </Text>
               </TouchableOpacity>
-            </View>
-          )}
+            );
+          })}
         </View>
-      </ScrollView>
-    </View>
+      ) : null}
+
+      {loading ? (
+        <View style={styles.center}>
+          <ActivityIndicator size="small" color={COLORS.primary} />
+          <Text style={styles.muted}>Loading chat…</Text>
+        </View>
+      ) : error && messages.length === 0 ? (
+        <View style={styles.center}>
+          <Text style={styles.errorText}>{error}</Text>
+          <TouchableOpacity onPress={() => setRetryTick((t) => t + 1)} style={styles.retryBtn}>
+            <Text style={styles.retryText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <FlatList
+          ref={listRef}
+          data={messages}
+          keyExtractor={(m) => m.id}
+          initialNumToRender={16}
+          maxToRenderPerBatch={12}
+          windowSize={7}
+          contentContainerStyle={styles.listContent}
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <Ionicons name="chatbubble-ellipses-outline" size={32} color={COLORS.textMuted} />
+              <Text style={styles.muted}>Send a message below to start chatting.</Text>
+            </View>
+          }
+          renderItem={({ item }) => {
+            const mine = item.senderId === uid;
+            return (
+              <View style={[styles.bubbleRow, mine ? styles.alignEnd : styles.alignStart]}>
+                <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleOther]}>
+                  {!mine ? (
+                    <Text style={styles.senderTag}>
+                      {item.senderRole === "admin" ? "Support" : "Customer"}
+                    </Text>
+                  ) : null}
+                  {item.type === "image" && item.imageUrl ? (
+                    <Image source={{ uri: item.imageUrl }} style={styles.chatImage} />
+                  ) : (
+                    <Text style={[styles.msgText, mine && { color: "#FFFFFF" }]}>{item.text}</Text>
+                  )}
+                </View>
+              </View>
+            );
+          }}
+        />
+      )}
+
+      {error && messages.length > 0 ? (
+        <Text style={styles.inlineError}>{error}</Text>
+      ) : null}
+
+      <View style={styles.inputBar}>
+        <TextInput
+          style={styles.input}
+          value={draft}
+          onChangeText={setDraft}
+          maxLength={4000}
+          placeholder="Type your message…"
+          placeholderTextColor={COLORS.textMuted}
+          multiline
+        />
+        <TouchableOpacity
+          onPress={handleSend}
+          disabled={sending || !draft.trim()}
+          style={[styles.sendBtn, (sending || !draft.trim()) && { opacity: 0.45 }]}
+        >
+          {sending ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <Ionicons name="send" size={18} color="#FFFFFF" />
+          )}
+        </TouchableOpacity>
+      </View>
+    </KeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-  content: { padding: SPACING.md, gap: SPACING.md },
-  card: {
-    backgroundColor: COLORS.card,
-    borderRadius: RADIUS.lg,
-    padding: SPACING.md,
+  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: SPACING.lg, gap: 8 },
+  empty: { alignItems: "center", justifyContent: "center", paddingVertical: 48, gap: 8 },
+  muted: { fontSize: 13, color: COLORS.textSecondary, textAlign: "center" },
+  errorText: { fontSize: 13, color: COLORS.danger, textAlign: "center", fontWeight: "600" },
+  retryBtn: {
+    marginTop: 6,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    backgroundColor: COLORS.primary,
+    borderRadius: RADIUS.md,
+  },
+  retryText: { color: "#FFFFFF", fontWeight: "700", fontSize: 13 },
+  callChip: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  callChipLocked: { backgroundColor: "#F1F5F9" },
+  topicWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    paddingHorizontal: SPACING.md,
+    paddingTop: SPACING.sm,
+  },
+  topicChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.full,
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  rowBetween: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  label: { ...TYPOGRAPHY.small, color: COLORS.textSecondary },
-  title: { ...TYPOGRAPHY.h3, fontWeight: "700", color: COLORS.text },
-  sectionTitle: {
-    ...TYPOGRAPHY.h3,
-    fontWeight: "700",
-    color: COLORS.text,
-    marginBottom: SPACING.sm,
-  },
-  callBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: COLORS.success,
-    paddingHorizontal: 14,
+  topicChipActive: { backgroundColor: COLORS.primaryLight, borderColor: COLORS.primary },
+  topicText: { fontSize: 11, fontWeight: "600", color: COLORS.textSecondary },
+  topicTextActive: { color: COLORS.primaryDark, fontWeight: "700" },
+  listContent: { padding: SPACING.md, gap: 8 },
+  bubbleRow: { flexDirection: "row" },
+  alignEnd: { justifyContent: "flex-end" },
+  alignStart: { justifyContent: "flex-start" },
+  bubble: {
+    maxWidth: "82%",
+    paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: RADIUS.full,
+    borderRadius: 16,
   },
-  callBtnText: { ...TYPOGRAPHY.caption, color: "#fff", fontWeight: "700" },
-  catList: { gap: SPACING.xs },
-  catItem: {
+  bubbleMine: { backgroundColor: COLORS.primary, borderBottomRightRadius: 4 },
+  bubbleOther: {
+    backgroundColor: "#FFFFFF",
+    borderBottomLeftRadius: 4,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  senderTag: { fontSize: 10, fontWeight: "800", color: COLORS.textMuted, marginBottom: 2 },
+  msgText: { fontSize: 14, lineHeight: 19, color: COLORS.text },
+  chatImage: { width: 200, height: 150, borderRadius: 10 },
+  inlineError: {
+    backgroundColor: "#FEF2F2",
+    color: COLORS.danger,
+    fontSize: 12,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 6,
+    fontWeight: "600",
+  },
+  inputBar: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 8,
     padding: SPACING.sm,
-    borderRadius: RADIUS.md,
+    backgroundColor: "#FFFFFF",
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  input: {
+    flex: 1,
+    maxHeight: 100,
+    minHeight: 42,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: COLORS.border,
     backgroundColor: COLORS.background,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: COLORS.text,
   },
-  catItemActive: {
-    borderColor: COLORS.primary,
-    backgroundColor: `${COLORS.primary}12`,
-  },
-  catLabel: { ...TYPOGRAPHY.body, fontWeight: "700", color: COLORS.text },
-  catLabelActive: { color: COLORS.primary },
-  catHint: { ...TYPOGRAPHY.small, color: COLORS.textSecondary, marginTop: 2 },
-  centerBox: { alignItems: "center", paddingVertical: SPACING.md, gap: SPACING.xs },
-  readyTitle: { ...TYPOGRAPHY.h3, fontWeight: "700", color: COLORS.text },
-  statusText: { ...TYPOGRAPHY.caption, color: COLORS.textSecondary, textAlign: "center" },
-  errorText: { ...TYPOGRAPHY.caption, color: COLORS.danger, textAlign: "center" },
-  launchBtn: {
-    marginTop: SPACING.sm,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+  sendBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: COLORS.primary,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: RADIUS.full,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  launchBtnText: { ...TYPOGRAPHY.body, color: "#fff", fontWeight: "700" },
-  retryBtn: {
-    marginTop: SPACING.xs,
-    borderWidth: 1,
-    borderColor: COLORS.primary,
-    borderRadius: RADIUS.full,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  retryBtnText: { ...TYPOGRAPHY.caption, color: COLORS.primary, fontWeight: "700" },
 });

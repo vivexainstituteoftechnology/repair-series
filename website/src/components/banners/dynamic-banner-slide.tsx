@@ -303,7 +303,7 @@ export function DynamicBannerSlide({
       const isSmall = activeSettings?.buttonSize === "sm";
       const isLarge = activeSettings?.buttonSize === "lg";
 
-      const btnClasses = `inline-flex max-w-full items-center gap-1.5 font-bold transition-all shadow-md active:scale-95 whitespace-normal text-center ${btnRadius} ${
+      const btnClasses = `inline-flex min-w-0 max-w-full flex-wrap items-center justify-center gap-1.5 font-bold transition-all shadow-md active:scale-95 whitespace-normal break-words [overflow-wrap:anywhere] text-center ${btnRadius} ${
         isSmall
           ? "px-3 py-1.5 text-xs"
           : isLarge
@@ -382,7 +382,7 @@ export function DynamicBannerSlide({
     <div
       key={replayKey}
       onClick={onClick}
-      className={`relative w-full h-full overflow-hidden select-none ${className}`}
+      className={`relative w-full max-w-full min-w-0 h-full box-border overflow-hidden select-none ${className}`}
       style={style}
     >
       <style>{`
@@ -434,7 +434,7 @@ export function DynamicBannerSlide({
       {/* Content Overlay */}
       {hasOverlayContent ? (
         <div
-          className={`relative z-10 w-full min-h-full min-w-0 flex flex-col p-4 sm:p-6 md:p-8 lg:p-10 ${vAlignClass}`}
+          className={`relative z-10 w-full max-w-full min-h-full min-w-0 box-border flex flex-col overflow-hidden p-4 sm:p-6 md:p-8 lg:p-10 ${vAlignClass}`}
         >
           <div
             className={`w-full min-w-0 max-w-full flex flex-col ${hAlignClass} transition-all duration-300`}

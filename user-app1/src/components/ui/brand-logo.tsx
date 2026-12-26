@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useBrandLogo } from "@/hooks/use-brand-logo";
-import { DEFAULT_BRAND_LOGO, type BrandLogoVariant } from "@/lib/branding/logo";
+import type { BrandLogoVariant } from "@/lib/branding/logo";
 
 type BrandLogoProps = {
   variant?: BrandLogoVariant;
@@ -11,6 +11,11 @@ type BrandLogoProps = {
   priority?: boolean;
 };
 
+/**
+ * Dynamic-only brand logo component (zero static /logo.png asset).
+ * Renders the Admin-uploaded Cloudinary logo; if not yet uploaded or offline
+ * without cache, renders a crisp typographic "RS" monogram placeholder.
+ */
 export function BrandLogo({
   variant = "header",
   alt = "Repair Series",
@@ -20,17 +25,25 @@ export function BrandLogo({
   const dynamicSrc = useBrandLogo(variant);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
-  const src = failedSrc === dynamicSrc ? DEFAULT_BRAND_LOGO : dynamicSrc;
+  if (!dynamicSrc || failedSrc === dynamicSrc) {
+    return (
+      <span
+        role="img"
+        aria-label={alt}
+        className={`inline-flex items-center justify-center rounded-lg bg-[#C86A37]/10 text-xs font-black tracking-tight text-[#C86A37] select-none ${className}`}
+      >
+        RS
+      </span>
+    );
+  }
 
   return (
     <img
-      src={src}
+      src={dynamicSrc}
       alt={alt}
       loading={priority ? "eager" : "lazy"}
       decoding={priority ? "sync" : "async"}
-      onError={() => {
-        if (src !== DEFAULT_BRAND_LOGO) setFailedSrc(dynamicSrc);
-      }}
+      onError={() => setFailedSrc(dynamicSrc)}
       className={className}
     />
   );

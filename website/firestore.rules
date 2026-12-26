@@ -233,6 +233,37 @@ service cloud.firestore {
       allow read, write: if isActiveAdmin();
     }
 
+    // In-project Help & Support + Booking Chat (replaces external chat-platform)
+    match /supportConversations/{convId} {
+      allow read: if isActiveAdmin() || (
+        isSignedIn() && request.auth.uid in resource.data.participantIds
+      );
+      allow create: if isActiveAdmin() || (
+        isSignedIn() &&
+        request.resource.data.participantIds is list &&
+        request.auth.uid in request.resource.data.participantIds
+      );
+      allow update: if isActiveAdmin() || (
+        isSignedIn() && request.auth.uid in resource.data.participantIds
+      );
+      allow delete: if isActiveAdmin();
+
+      match /messages/{msgId} {
+        allow read: if isActiveAdmin() || (
+          isSignedIn() &&
+          request.auth.uid in get(/databases/$(database)/documents/supportConversations/$(convId)).data.participantIds
+        );
+        allow create: if (isActiveAdmin() || (
+          isSignedIn() &&
+          request.auth.uid in get(/databases/$(database)/documents/supportConversations/$(convId)).data.participantIds
+        )) &&
+          request.resource.data.senderId == request.auth.uid &&
+          request.resource.data.type in ['text', 'image'] &&
+          (!('text' in request.resource.data) || (request.resource.data.text is string && request.resource.data.text.size() <= 4000));
+        allow update, delete: if isActiveAdmin();
+      }
+    }
+
     // Default deny
     match /{document=**} {
       allow read, write: if false;

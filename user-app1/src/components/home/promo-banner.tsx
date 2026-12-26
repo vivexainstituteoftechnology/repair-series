@@ -16,7 +16,7 @@ function MobileBannerCard({ banner }: { banner: NormalizedBanner }) {
   const hasDynamicContent = Boolean(banner.title || banner.tagline || banner.buttonText || banner.overlay);
   return (
     <div
-      className="relative min-h-[240px] h-auto w-[min(100%,380px)] shrink-0 snap-center overflow-hidden rounded-[20px] bg-[#E7E5E4] shadow-[0_12px_28px_rgba(8,15,28,0.12)] transition active:scale-[0.985]"
+      className="relative min-h-[240px] h-auto w-full max-w-full min-w-0 box-border shrink-0 snap-center overflow-hidden rounded-[20px] bg-[#E7E5E4] shadow-[0_12px_28px_rgba(8,15,28,0.12)] transition active:scale-[0.985]"
       aria-label="Promotional banner"
     >
       {hasDynamicContent ? (
@@ -121,8 +121,8 @@ export function PromoBannerSection({
 
   if (isMobileViewport || mobileOnly) {
     return (
-      <section className={`px-4 py-3 md:hidden ${className}`}>
-        <div className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <section className={`w-full max-w-full box-border overflow-hidden px-4 py-3 md:hidden ${className}`}>
+        <div className="flex w-full max-w-full min-w-0 snap-x snap-mandatory gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {mobileItems.map((b) => (
             <MobileBannerCard key={b.id} banner={b} />
           ))}

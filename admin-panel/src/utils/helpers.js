@@ -253,7 +253,8 @@ export const formatDateTime = (
 }
 
 export const downloadCsv = (filename, csvText) => {
-  const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' })
+  const bom = String(csvText || '').startsWith('\uFEFF') ? '' : '\uFEFF'
+  const blob = new Blob([bom + String(csvText || '')], { type: 'text/csv;charset=utf-8;' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url

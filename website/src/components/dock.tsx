@@ -132,7 +132,8 @@ export default function Dock() {
   return (
     <nav
       aria-label="Floating Navigation Dock"
-      className={`fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 flex w-[calc(100%-1.5rem)] max-w-xl sm:max-w-2xl items-center justify-between gap-1.5 sm:gap-3 rounded-xl border border-white/75 bg-white/70 px-3 py-2 sm:px-6 sm:py-2.5 shadow-[0_12px_40px_rgba(15,23,42,0.14),inset_0_1px_1px_rgba(255,255,255,0.9)] backdrop-blur-2xl backdrop-saturate-150 transition-all duration-300 ease-in-out hover:bg-white/80 hover:shadow-[0_16px_48px_rgba(15,23,42,0.2)] animate-in fade-in ${
+      style={{ bottom: "max(0.75rem, env(safe-area-inset-bottom, 0px))" }}
+      className={`fixed left-1/2 -translate-x-1/2 z-50 grid grid-cols-5 items-center w-[calc(100%-1rem)] max-w-xl sm:max-w-2xl box-border overflow-hidden gap-0.5 sm:gap-2 rounded-2xl border border-white/75 bg-white/80 px-1.5 py-1.5 sm:px-4 sm:py-2 shadow-[0_12px_40px_rgba(15,23,42,0.14),inset_0_1px_1px_rgba(255,255,255,0.9)] backdrop-blur-2xl backdrop-saturate-150 transition-all duration-300 ease-in-out hover:bg-white/90 animate-in fade-in ${
         isVisible
           ? "translate-y-0 opacity-100 pointer-events-auto"
           : "max-lg:translate-y-[200%] max-lg:opacity-0 max-lg:pointer-events-none lg:translate-y-0 lg:opacity-100"
@@ -149,7 +150,7 @@ export default function Dock() {
             key={item.name}
             href={resolvedHref}
             onClick={(e) => handleHomeClick(e, item.href)}
-            className={`group relative flex flex-1 flex-col items-center justify-center rounded-full px-2.5 sm:px-5 py-1.5 sm:py-2 transition-all duration-200 active:scale-95 ${
+            className={`group relative flex min-w-0 w-full flex-col items-center justify-center overflow-hidden rounded-xl px-1 sm:px-3 py-1.5 sm:py-2 transition-all duration-200 active:scale-95 ${
               isActive
                 ? "text-[#C86A37]"
                 : "text-slate-700 hover:text-slate-950 hover:bg-white/50"
@@ -157,19 +158,19 @@ export default function Dock() {
           >
             {/* Active Glass Pill Highlight */}
             {isActive && (
-              <span className="absolute inset-0 -z-10 rounded-full bg-white/85 ring-1 ring-[#C86A37]/30 shadow-[0_4px_14px_rgba(200,106,55,0.14),inset_0_1px_0_rgba(255,255,255,1)] transition-all duration-300" />
+              <span className="absolute inset-0 -z-10 rounded-xl bg-white/90 ring-1 ring-[#C86A37]/30 shadow-[0_4px_14px_rgba(200,106,55,0.14),inset_0_1px_0_rgba(255,255,255,1)] transition-all duration-300" />
             )}
 
             <Icon
-              size={21}
+              size={19}
               strokeWidth={isActive ? 2.5 : 2}
-              className={`transition-transform duration-200 group-hover:scale-110 ${
+              className={`shrink-0 transition-transform duration-200 group-hover:scale-110 ${
                 isActive ? "text-[#C86A37]" : "text-slate-700 group-hover:text-slate-950"
               }`}
             />
 
             <span
-              className={`mt-0.5 text-[10px] sm:text-xs leading-tight whitespace-nowrap transition-colors duration-200 ${
+              className={`mt-0.5 max-w-full truncate text-center text-[10px] sm:text-xs leading-tight transition-colors duration-200 ${
                 isActive
                   ? "font-bold text-[#C86A37]"
                   : "font-semibold text-slate-600 group-hover:text-slate-950"

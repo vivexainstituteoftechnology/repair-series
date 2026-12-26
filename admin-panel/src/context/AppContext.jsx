@@ -484,8 +484,6 @@ export function AppProvider({ children }) {
             sparePartCommissionPercent: docRow.sparePartCommissionPercent,
             customerPlatformFeeType: docRow.customerPlatformFeeType,
             customerPlatformFeeValue: docRow.customerPlatformFeeValue,
-            globalUpiId: docRow.globalUpiId,
-            globalPaymentQr: docRow.globalPaymentQr,
             googleReviewUrl: docRow.googleReviewUrl,
             homeReviews: Array.isArray(docRow.homeReviews) ? docRow.homeReviews : [],
             serviceAreas: Array.isArray(docRow.serviceAreas) ? docRow.serviceAreas : [],
@@ -2999,24 +2997,6 @@ export function AppProvider({ children }) {
     toast.success('Platform settings saved.')
   }
 
-  const updateGlobalPaymentSettings = async ({ globalUpiId, globalPaymentQr }) => {
-    if (session?.role !== ROLES.SUPER_ADMIN) {
-      throw new Error('Only Super Admins can update platform settings.')
-    }
-    if (!isFirebaseConfigured || !db) throw new Error('Firebase is not configured.')
-    const gid = String(globalUpiId ?? '')
-      .trim()
-      .toLowerCase()
-    const gqr = String(globalPaymentQr ?? '').trim()
-    await withMutating('platformSettings', async () => {
-      await upsertDoc('settings', 'general', {
-        globalUpiId: gid,
-        globalPaymentQr: gqr,
-      })
-    })
-    toast.success('Global payment settings saved.')
-  }
-
   const updateAppPublicSettings = async (patch) => {
     if (session?.role !== ROLES.SUPER_ADMIN) {
       throw new Error('Only Super Admins can update support and legal settings.')
@@ -3362,7 +3342,6 @@ export function AppProvider({ children }) {
     upsertCoupon,
     deleteCoupon,
     updatePlatformGeneral,
-    updateGlobalPaymentSettings,
     updateAppPublicSettings,
     updateServiceAreas,
     updateGurgaonSeoOverrides,

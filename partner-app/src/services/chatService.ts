@@ -1,12 +1,3 @@
-import { apiRequest } from "./apiClient";
-
-export type PartnerChatSession = {
-  configured: boolean;
-  chatOrigin: string;
-  assertion: string;
-  role: string;
-};
-
 export const PARTNER_CHAT_SUPPORT_CATEGORIES = [
   { id: "job_issue", label: "Job Issue", hint: "Scope, OTP or extra parts help" },
   { id: "payout_wallet", label: "Payout & Wallet", hint: "Settlement & balance query" },
@@ -15,27 +6,23 @@ export const PARTNER_CHAT_SUPPORT_CATEGORIES = [
   { id: "other_partner_support", label: "Other Partner Support", hint: "General partner operations" },
 ] as const;
 
-export async function requestPartnerChatSession(
-  bookingId?: string,
-): Promise<PartnerChatSession> {
-  return apiRequest<PartnerChatSession>("/api/chat/token", {
-    method: "POST",
-    data: bookingId ? { bookingId } : {},
-  });
-}
+export type SupportChatMessage = {
+  id: string;
+  senderId: string;
+  senderRole: "customer" | "technician" | "admin";
+  type: "text" | "image";
+  text?: string;
+  imageUrl?: string;
+  createdAt?: any;
+};
 
-export async function exchangePartnerChatToken(
-  chatOrigin: string,
-  assertion: string,
-): Promise<{ customToken: string; uid: string; syncedConversationId?: string }> {
-  const res = await fetch(`${chatOrigin.replace(/\/$/, "")}/api/auth/session`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ assertion }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.customToken) {
-    throw new Error(data.error || "Could not connect to Chat service.");
+export function resolveSupportConversationId(opts: {
+  mode: "booking" | "partner_support";
+  bookingId?: string;
+  partnerUid: string;
+}): string {
+  if (opts.mode === "booking" && opts.bookingId) {
+    return `booking_${opts.bookingId}`;
   }
-  return data;
+  return `partner_support_${opts.partnerUid}`;
 }
