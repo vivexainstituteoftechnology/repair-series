@@ -85,7 +85,6 @@ export function MapPinPicker({
     if (!searchQuery.trim() || searchQuery.trim().length < 2) {
       setPredictions([]);
       setDropdownOpen(false);
-      setSearching(false);
       return;
     }
 

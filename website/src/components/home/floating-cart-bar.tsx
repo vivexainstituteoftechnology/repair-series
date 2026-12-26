@@ -14,28 +14,20 @@ export function FloatingCartBar() {
   const pathname = usePathname() || "";
   const { items, itemCount, openCart, lastAddedEvent, dismissLastAdded } = useCart();
   const [dismissedAtCount, setDismissedAtCount] = useState<number | null>(null);
-  const [showAddedBanner, setShowAddedBanner] = useState(false);
+  const [expiredEventId, setExpiredEventId] = useState<number | null>(null);
 
-  // Re-open whenever a new item is explicitly added (even if user previously dismissed it)
+  const lastAddedId = lastAddedEvent?.id ?? null;
+
+  // Auto-hide the compact added-to-cart toast after 3.5s without synchronous setState in effect
   useEffect(() => {
-    if (!lastAddedEvent) {
-      setShowAddedBanner(false);
-      return;
-    }
-    setDismissedAtCount(null);
-    setShowAddedBanner(true);
+    if (lastAddedId == null) return;
     const timer = window.setTimeout(() => {
-      setShowAddedBanner(false);
+      setExpiredEventId(lastAddedId);
     }, 3500);
     return () => window.clearTimeout(timer);
-  }, [lastAddedEvent?.id]);
+  }, [lastAddedId]);
 
-  // Clear manual dismissal if cart becomes empty
-  useEffect(() => {
-    if (itemCount === 0 && dismissedAtCount !== null) {
-      setDismissedAtCount(null);
-    }
-  }, [itemCount, dismissedAtCount]);
+  const showAddedBanner = lastAddedId != null && expiredEventId !== lastAddedId;
 
   const categoryCount = useMemo(() => {
     const set = new Set<string>();
@@ -49,7 +41,8 @@ export function FloatingCartBar() {
     return items.reduce((sum, item) => sum + (Number(item.price) || 0) * (item.quantity || 1), 0);
   }, [items]);
 
-  const isManuallyDismissed = dismissedAtCount !== null && !showAddedBanner;
+  const isManuallyDismissed =
+    itemCount > 0 && dismissedAtCount === itemCount && !showAddedBanner;
 
   const shouldHide =
     itemCount === 0 ||
@@ -110,7 +103,7 @@ export function FloatingCartBar() {
           <button
             type="button"
             onClick={() => {
-              setShowAddedBanner(false);
+              if (lastAddedId != null) setExpiredEventId(lastAddedId);
               dismissLastAdded();
               openCart();
             }}
@@ -122,7 +115,7 @@ export function FloatingCartBar() {
           <button
             type="button"
             onClick={() => {
-              setShowAddedBanner(false);
+              if (lastAddedId != null) setExpiredEventId(lastAddedId);
               dismissLastAdded();
               setDismissedAtCount(itemCount);
             }}

@@ -86,7 +86,6 @@ export function MapPinPicker({
       abortRef.current = null;
     }
     if (!hasActiveSearch) {
-      setSearching(false);
       return;
     }
 
@@ -284,7 +283,7 @@ export function MapPinPicker({
             >
               <X className="size-3.5" />
             </button>
-          ) : searching ? (
+          ) : hasActiveSearch && searching ? (
             <Loader2 className="absolute right-3 size-3.5 animate-spin text-[#C45508]" />
           ) : null}
         </div>

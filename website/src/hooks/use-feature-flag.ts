@@ -76,12 +76,11 @@ function releaseSubscription() {
 }
 
 export function useFeatureFlags(): Record<string, boolean> {
-  const [flags, setFlags] = useState<Record<string, boolean>>(memoryFlags);
+  const [flags, setFlags] = useState<Record<string, boolean>>(() => memoryFlags);
 
   useEffect(() => {
     listeners.add(setFlags);
     ensureSubscription();
-    setFlags(memoryFlags);
     return () => {
       listeners.delete(setFlags);
       releaseSubscription();
