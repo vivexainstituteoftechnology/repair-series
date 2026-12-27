@@ -26,7 +26,7 @@ jobs:
       - run: npm run build
 
   user-app:
-    name: User App (Typecheck & Static Export)
+    name: User App (Live-URL Capacitor Shell)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -40,7 +40,7 @@ jobs:
           cache-dependency-path: user-app1/package-lock.json
       - run: npm ci
       - run: npx tsc --noEmit
-      - run: npm run build
+      - run: test -f out/offline.html && test -f out/index.html
 
   partner-app:
     name: Partner App (Typecheck & Expo Config)
