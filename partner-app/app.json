@@ -67,7 +67,8 @@
         }
       ],
       "expo-asset",
-      "expo-font"
+      "expo-font",
+      "./plugins/withLauncherIcons"
     ],
     "extra": {
       "eas": {

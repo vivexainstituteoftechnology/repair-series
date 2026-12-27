@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Button, Card, Field, Input, PageHeader } from '../components/ui'
 import { BrandLogoSettingsCard } from '../components/BrandLogoSettingsCard'
+import { LauncherIconsSettingsCard } from '../components/LauncherIconsSettingsCard'
 import { FeatureFlagsCard } from '../components/FeatureFlagsCard'
 import { useApp } from '../context/useApp'
 import { DEFAULT_ADDON_FEE_PERCENT } from '../utils/bookingFinance'
@@ -233,6 +234,7 @@ export function PlatformSettingsPage() {
       </Card>
 
       <BrandLogoSettingsCard />
+      <LauncherIconsSettingsCard />
       <FeatureFlagsCard />
     </div>
   )

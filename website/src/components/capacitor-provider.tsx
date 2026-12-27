@@ -10,6 +10,9 @@ import { SplashScreen } from "@capacitor/splash-screen";
 import { Keyboard } from "@capacitor/keyboard";
 import { nativeSafeFetch } from "@/lib/capacitor-api";
 import { closeTopOverlay } from "@/lib/navigation/overlay-stack";
+import { doc, onSnapshot } from "firebase/firestore";
+import { getDb } from "@/lib/firebase/firestore";
+import { syncCustomerLauncherIcon } from "@/lib/branding/launcher-icon";
 import {
   initializeNativePushListeners,
   setPushNavigationHandler,
@@ -84,6 +87,25 @@ export function CapacitorProvider({ children }: { children: React.ReactNode }) {
 
     void initializeNativePushListeners();
 
+    // Sync Admin-controlled dynamic launcher icon on native Android (skips if unchanged)
+    let unsubLauncherIcon: (() => void) | null = null;
+    const db = getDb();
+    if (db) {
+      unsubLauncherIcon = onSnapshot(
+        doc(db, "settings", "app"),
+        (snap) => {
+          if (!snap.exists()) return;
+          const data = snap.data() as {
+            launcherIcons?: { customer?: string };
+          };
+          if (data?.launcherIcons?.customer) {
+            void syncCustomerLauncherIcon(data.launcherIcons.customer);
+          }
+        },
+        () => {},
+      );
+    }
+
     CapApp.addListener("backButton", ({ canGoBack }) => {
       if (closeTopOverlay()) {
         return;
@@ -105,6 +127,7 @@ export function CapacitorProvider({ children }: { children: React.ReactNode }) {
     return () => {
       window.fetch = origFetch;
       backHandle?.remove().catch(() => {});
+      unsubLauncherIcon?.();
     };
   }, []);
 

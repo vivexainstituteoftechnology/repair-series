@@ -62,6 +62,19 @@ export async function GET(req: NextRequest) {
       meta: { hasBrandLogo: Boolean(brandLogoUrl) },
     });
 
+    const rawLauncher = (appCfg.launcherIcons && typeof appCfg.launcherIcons === "object"
+      ? appCfg.launcherIcons
+      : {}) as Record<string, unknown>;
+    const validPreset = (v: unknown) => {
+      const s = String(v || "default").trim().toLowerCase();
+      return s === "dark" || s === "festive" || s === "minimal" ? s : "default";
+    };
+    const launcherIcons = {
+      customer: validPreset(rawLauncher.customer),
+      partner: validPreset(rawLauncher.partner),
+      updatedAt: rawLauncher.updatedAt ?? null,
+    };
+
     const res = jsonWithCors(
       req,
       {
@@ -73,6 +86,7 @@ export async function GET(req: NextRequest) {
           admin: { url: adminLogoUrl || null, updatedAt: adminLogoUpdatedAt },
           partner: { url: partnerLogoUrl || null, updatedAt: partnerLogoUpdatedAt },
         },
+        launcherIcons,
         featureFlags,
       },
       { status: 200 },
