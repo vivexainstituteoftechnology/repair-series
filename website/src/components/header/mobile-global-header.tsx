@@ -62,8 +62,8 @@ export function MobileGlobalHeader() {
       <header
         className={`md:hidden fixed top-0 left-0 right-0 z-[1000] w-full select-none will-change-transform transition-[transform,background-color,box-shadow,backdrop-filter] duration-250 ease-out ${
           showSolidBackground
-            ? "bg-[#C45508]/95 backdrop-blur-md border-b border-[#A84706]/80 shadow-md"
-            : "bg-gradient-to-b from-black/55 via-black/25 to-transparent border-b border-transparent shadow-none"
+            ? "bg-[#C45508]/95 backdrop-blur-md shadow-md"
+            : "bg-gradient-to-b from-black/55 via-black/25 to-transparent border-transparent shadow-none"
         }`}
         style={{
           transform: isScrollingDown

@@ -242,7 +242,7 @@ export function DynamicBannerSlide({
       return (
         <h2
           key={`title-${index}`}
-          className={`w-full max-w-full min-w-0 font-black tracking-tight leading-tight transition-all duration-300 whitespace-pre-line break-words [overflow-wrap:anywhere] ${
+          className={`w-full max-w-full min-w-0 font-black tracking-tight leading-tight transition-all duration-300 whitespace-pre-line break-words [overflow-wrap:anywhere] line-clamp-2 ${
             activeSettings ? "" : "text-xl sm:text-2xl md:text-3xl lg:text-4xl"
           }`}
           style={{
@@ -274,7 +274,7 @@ export function DynamicBannerSlide({
       return (
         <p
           key={`tagline-${index}`}
-          className={`w-full max-w-full min-w-0 font-medium transition-all duration-300 whitespace-pre-line break-words [overflow-wrap:anywhere] ${
+          className={`w-full max-w-full min-w-0 font-medium transition-all duration-300 whitespace-pre-line break-words [overflow-wrap:anywhere] line-clamp-3 ${
             activeSettings ? "" : "text-xs sm:text-sm md:text-base"
           }`}
           style={{
@@ -320,27 +320,31 @@ export function DynamicBannerSlide({
           }}
           onClick={onButtonClick}
         >
-          <span>{btnText}</span>
-          <ArrowRight className="size-3.5 sm:size-4 transition-transform group-hover:translate-x-0.5" />
+          <span className="min-w-0 break-words">{btnText}</span>
+          <ArrowRight className="size-3.5 sm:size-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
         </span>
       );
 
       if (href && !onButtonClick) {
         const isExternal = href.startsWith("http");
         return (
-          <div key={`button-${index}`} style={animStyle} className="pt-1">
+          <div key={`button-${index}`} style={animStyle} className="pt-1 max-w-full">
             {isExternal ? (
               <a
                 href={href}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => e.stopPropagation()}
-                className="group inline-block"
+                className="group inline-block max-w-full"
               >
                 {btnContent}
               </a>
             ) : (
-              <Link href={href} onClick={(e) => e.stopPropagation()} className="group inline-block">
+              <Link
+                href={href}
+                onClick={(e) => e.stopPropagation()}
+                className="group inline-block max-w-full"
+              >
                 {btnContent}
               </Link>
             )}
@@ -349,8 +353,8 @@ export function DynamicBannerSlide({
       }
 
       return (
-        <div key={`button-${index}`} style={animStyle} className="pt-1">
-          <button type="button" className="group inline-block cursor-pointer">
+        <div key={`button-${index}`} style={animStyle} className="pt-1 max-w-full">
+          <button type="button" className="group inline-block max-w-full cursor-pointer">
             {btnContent}
           </button>
         </div>
@@ -382,7 +386,7 @@ export function DynamicBannerSlide({
     <div
       key={replayKey}
       onClick={onClick}
-      className={`relative w-full max-w-full min-w-0 h-full box-border overflow-hidden select-none ${className}`}
+      className={`relative w-full max-w-full min-w-0 shrink-0 h-full box-border overflow-hidden select-none ${className}`}
       style={style}
     >
       <style>{`
@@ -434,7 +438,7 @@ export function DynamicBannerSlide({
       {/* Content Overlay */}
       {hasOverlayContent ? (
         <div
-          className={`relative z-10 w-full max-w-full min-h-full min-w-0 box-border flex flex-col overflow-hidden p-4 sm:p-6 md:p-8 lg:p-10 ${vAlignClass}`}
+          className={`relative z-10 w-full max-w-full h-full min-w-0 box-border flex flex-col overflow-hidden p-4 sm:p-6 md:p-8 lg:p-10 ${vAlignClass}`}
         >
           <div
             className={`w-full min-w-0 max-w-full flex flex-col ${hAlignClass} transition-all duration-300`}

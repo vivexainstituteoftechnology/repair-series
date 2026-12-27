@@ -310,91 +310,113 @@ function HomeBannerBlock({
 
   if (!rows.length) return null;
 
+  const slideWrapperClass =
+    "w-full min-w-full max-w-full flex-[0_0_100%] shrink-0 snap-start overflow-hidden";
+
   return (
     <div
-      className={isFullWidth ? "group/banner relative w-full px-0 mx-0" : (variant === "mobile" ? "group/banner relative mt-5 px-4" : "group/banner relative w-full py-6")}
+      className={
+        isFullWidth
+          ? "group/banner relative w-full px-0 mx-0"
+          : variant === "mobile"
+          ? "group/banner relative mt-5 px-4"
+          : "group/banner relative w-full py-6"
+      }
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       onTouchStart={() => setIsPaused(true)}
       onTouchEnd={() => setIsPaused(false)}
     >
-      <div className="relative">
+      <div className="relative w-full max-w-full">
         <div
           ref={scrollerRef}
-          className={`flex snap-x snap-mandatory ${isFullWidth ? "gap-0" : "gap-3"} scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+          className={`flex w-full max-w-full snap-x snap-mandatory ${
+            isFullWidth ? "gap-0" : "gap-3"
+          } scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
             manualSwipe ? "overflow-x-auto" : "overflow-hidden"
           }`}
         >
-        {list.map((b, bIdx) => {
-          const action = String(b.clickAction || "").trim();
-          const href = action === "serviceType" ? "" : bannerSlideHref(b);
-          const img =
-            variant === "mobile"
-              ? b.mobileImage || b.websiteImage || b.image || b.imageUrl || ""
-              : b.websiteImage || b.mobileImage || b.image || b.imageUrl || "";
-          const hasDynamicContent = Boolean(b.title || b.tagline || b.buttonText || b.overlay);
-          const node = hasDynamicContent ? (
-            <DynamicBannerSlide
-              banner={b}
-              deviceMode={variant === "mobile" ? "mobile" : "desktop"}
-              replayKey={`${b.id}-${activeIndex}`}
-              priority={bIdx === 0}
-              className={`w-full ${isFullWidth ? "rounded-none" : "rounded-2xl"} overflow-hidden`}
-              style={isFitWidth ? { width: "100%", minHeight: "220px" } : { minHeight: height }}
-            />
-          ) : (
-            <RemoteImage
-              src={img}
-              alt={b.title || ""}
-              priority={bIdx === 0}
-              sizes="100vw"
-              componentName="HomeBannerBlock"
-              className={`w-full ${isFullWidth ? "rounded-none" : "rounded-2xl"} ${isFitWidth ? "h-auto object-contain" : "object-cover"} transition-transform duration-300`}
-              style={isFitWidth ? { width: "100%", height: "auto", display: "block" } : { height }}
-            />
-          );
-          if (action === "serviceType" && b.serviceTypeId && onSelectServiceType) {
-            return (
-              <button
-                key={`${b.id}-${bIdx}`}
-                type="button"
-                className="min-w-full shrink-0 snap-start text-left focus:outline-none"
-                onClick={() => onSelectServiceType(b.serviceTypeId!)}
-              >
-                {node}
-              </button>
+          {list.map((b, bIdx) => {
+            const action = String(b.clickAction || "").trim();
+            const href = action === "serviceType" ? "" : bannerSlideHref(b);
+            const img =
+              variant === "mobile"
+                ? b.mobileImage || b.websiteImage || b.image || b.imageUrl || ""
+                : b.websiteImage || b.mobileImage || b.image || b.imageUrl || "";
+            const hasDynamicContent = Boolean(b.title || b.tagline || b.buttonText || b.overlay);
+            const node = hasDynamicContent ? (
+              <DynamicBannerSlide
+                banner={b}
+                deviceMode={variant === "mobile" ? "mobile" : "desktop"}
+                replayKey={`${b.id}-${activeIndex}`}
+                priority={bIdx === 0}
+                className={`w-full ${isFullWidth ? "rounded-none" : "rounded-2xl"} overflow-hidden`}
+                style={isFitWidth ? { width: "100%", minHeight: "220px" } : { height }}
+              />
+            ) : (
+              <RemoteImage
+                src={img}
+                alt={b.title || ""}
+                priority={bIdx === 0}
+                sizes="100vw"
+                componentName="HomeBannerBlock"
+                className={`w-full ${isFullWidth ? "rounded-none" : "rounded-2xl"} ${
+                  isFitWidth ? "h-auto object-contain" : "object-cover"
+                } transition-transform duration-300`}
+                style={isFitWidth ? { width: "100%", height: "auto", display: "block" } : { height }}
+              />
             );
-          }
-          if (!href) return <div key={`${b.id}-${bIdx}`} className="min-w-full shrink-0 snap-start">{node}</div>;
-          const external = href.startsWith("http");
-          return (
-            <div
-              key={`${b.id}-${bIdx}`}
-              role="button"
-              tabIndex={0}
-              onClick={() => {
-                if (external) {
-                  window.open(href, "_blank", "noopener,noreferrer");
-                } else {
-                  router.push(href);
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
+
+            if (action === "serviceType" && b.serviceTypeId && onSelectServiceType) {
+              return (
+                <button
+                  key={`${b.id}-${bIdx}`}
+                  type="button"
+                  className={`${slideWrapperClass} text-left focus:outline-none`}
+                  onClick={() => onSelectServiceType(b.serviceTypeId!)}
+                >
+                  {node}
+                </button>
+              );
+            }
+
+            if (!href) {
+              return (
+                <div key={`${b.id}-${bIdx}`} className={slideWrapperClass}>
+                  {node}
+                </div>
+              );
+            }
+
+            const external = href.startsWith("http");
+            return (
+              <div
+                key={`${b.id}-${bIdx}`}
+                role="button"
+                tabIndex={0}
+                onClick={() => {
                   if (external) {
                     window.open(href, "_blank", "noopener,noreferrer");
                   } else {
                     router.push(href);
                   }
-                }
-              }}
-              className="min-w-full shrink-0 snap-start cursor-pointer focus:outline-none"
-            >
-              {node}
-            </div>
-          );
-        })}
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    if (external) {
+                      window.open(href, "_blank", "noopener,noreferrer");
+                    } else {
+                      router.push(href);
+                    }
+                  }
+                }}
+                className={`${slideWrapperClass} cursor-pointer focus:outline-none`}
+              >
+                {node}
+              </div>
+            );
+          })}
         </div>
 
         {manualSwipe && list.length > 1 ? (
@@ -579,11 +601,11 @@ function MobileSections({
                   <Link
                     key={`${item.id}-${idx}`}
                     href={itemHref(section, item)}
-                      onClick={(e) => {
-                        if (!isServiceTypeItem(section, item)) return;
-                        e.preventDefault();
-                        onSelectServiceType?.(String(item.id));
-                      }}
+                    onClick={(e) => {
+                      if (!isServiceTypeItem(section, item)) return;
+                      e.preventDefault();
+                      onSelectServiceType?.(String(item.id));
+                    }}
                     className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-[#E8E4E0]"
                   >
                     <span className="flex size-7 items-center justify-center rounded-full bg-[#FFF7ED] text-xs font-extrabold text-[#C86A37]">
@@ -953,15 +975,18 @@ function DesktopSections({
                       <Link
                         key={`${item.id}-${idx}`}
                         href={itemHref(section, item)}
-                      onClick={(e) => {
-                        if (!isServiceTypeItem(section, item)) return;
-                        e.preventDefault();
-                        onSelectServiceType?.(String(item.id));
-                      }}
+                        onClick={(e) => {
+                          if (!isServiceTypeItem(section, item)) return;
+                          e.preventDefault();
+                          onSelectServiceType?.(String(item.id));
+                        }}
                         className="group relative flex flex-col justify-between overflow-hidden rounded-[20px] border border-black/5 bg-white shadow-[0_10px_30px_rgba(0,0,0,0.02)] transition-all duration-300 hover:-translate-y-2 hover:shadow-[0_20px_40px_rgba(0,0,0,0.08)]"
                       >
                         <div className="relative flex h-[200px] w-full items-center justify-center overflow-hidden bg-gray-100">
-                          <RobustCategoryIcon item={item} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110" />
+                          <RobustCategoryIcon
+                            item={item}
+                            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+                          />
                           <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-black/40 opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
                         </div>
                         <div className="bg-white p-5">
