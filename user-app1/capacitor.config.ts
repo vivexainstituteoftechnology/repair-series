@@ -1,10 +1,14 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
+const LIVE_URL = (process.env.CAPACITOR_SERVER_URL || "https://www.repairseries.in").replace(/\/+$/, "");
+
 const config: CapacitorConfig = {
   appId: "com.repairseries.app",
   appName: "RepairSeries",
   webDir: "out",
   server: {
+    url: LIVE_URL,
+    errorPath: "/offline.html",
     androidScheme: "https",
     cleartext: process.env.CAPACITOR_ALLOW_CLEARTEXT === "true",
     allowNavigation: [
@@ -33,12 +37,13 @@ const config: CapacitorConfig = {
       showSpinner: false,
     },
     StatusBar: {
-      style: "DARK" as any,
+      overlaysWebView: false,
+      style: "LIGHT" as const,
       backgroundColor: "#FFFFFF",
     },
     Keyboard: {
-      resize: "body" as any,
-      style: "DARK" as any,
+      resize: "body" as const,
+      style: "DARK" as const,
       resizeOnFullScreen: true,
     },
     PushNotifications: {

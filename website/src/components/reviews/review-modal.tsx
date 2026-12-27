@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { StarRatingInput } from "./star-rating";
 import { getIdTokenSafe } from "@/lib/firebase/auth";
+import { useRegisterOverlay } from "@/lib/navigation/overlay-stack";
 import { X, Loader2, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -17,12 +19,24 @@ interface ReviewModalProps {
 }
 
 export function ReviewModal(props: ReviewModalProps) {
-  if (!props.isOpen) return null;
-  return (
+  useRegisterOverlay(props.isOpen, props.onClose);
+
+  useEffect(() => {
+    if (!props.isOpen || typeof document === "undefined") return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [props.isOpen]);
+
+  if (!props.isOpen || typeof document === "undefined") return null;
+  return createPortal(
     <ReviewModalContent
       key={`${props.bookingId}-${props.initialRating ?? 5}-${props.initialComment ?? ""}`}
       {...props}
-    />
+    />,
+    document.body,
   );
 }
 
@@ -87,12 +101,12 @@ function ReviewModalContent({
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-[9990] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) onClose();
       }}
     >
-      <div className="relative w-full max-w-lg overflow-hidden rounded-[24px] bg-white p-6 sm:p-8 shadow-2xl transition-all">
+      <div className="relative z-[9995] w-full max-w-lg overflow-hidden rounded-[24px] bg-white p-6 sm:p-8 shadow-2xl transition-all">
         {/* Close Button */}
         <button
           type="button"

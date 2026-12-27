@@ -1,5 +1,6 @@
 "use client";
 
+import { Capacitor } from "@capacitor/core";
 import { doc, arrayUnion, serverTimestamp, setDoc } from "firebase/firestore";
 import { getFirebaseApp } from "@/lib/firebase/client";
 import { getDb } from "@/lib/firebase/firestore";
@@ -13,7 +14,7 @@ export type WebPushStatus =
   | "error";
 
 export function isWebPushSupported(): boolean {
-  if (typeof window === "undefined") return false;
+  if (typeof window === "undefined" || Capacitor.isNativePlatform()) return false;
   return (
     "Notification" in window &&
     "serviceWorker" in navigator &&
@@ -22,7 +23,7 @@ export function isWebPushSupported(): boolean {
 }
 
 export function getWebNotificationPermission(): NotificationPermission | "unsupported" {
-  if (typeof window === "undefined" || !("Notification" in window)) {
+  if (typeof window === "undefined" || Capacitor.isNativePlatform() || !("Notification" in window)) {
     return "unsupported";
   }
   return Notification.permission;

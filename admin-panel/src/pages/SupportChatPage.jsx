@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   addDoc,
   collection,
@@ -10,16 +10,18 @@ import {
   serverTimestamp,
   updateDoc,
 } from 'firebase/firestore'
-import {
-  CheckCircle2,
-  LoaderCircle,
-  MessageSquare,
-  Send,
-} from 'lucide-react'
+import { CheckCircle2, LoaderCircle, MessageSquare, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge, Button, PageHeader } from '../components/ui'
-import { db } from '../firebase/config'
+import { auth, db } from '../firebase/config'
+import { websiteApiUrl } from '../services/websiteOrigin'
 import { useApp } from '../context/useApp'
+
+function isPermissionDenied(err) {
+  const code = String(err?.code || '').toLowerCase()
+  const msg = String(err?.message || '').toLowerCase()
+  return code.includes('permission-denied') || msg.includes('insufficient permissions')
+}
 
 export function SupportChatPage() {
   const { session } = useApp()
@@ -30,25 +32,77 @@ export function SupportChatPage() {
   const [messages, setMessages] = useState([])
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
+  const [useApiFallback, setUseApiFallback] = useState(false)
   const endRef = useRef(null)
 
+  const authedFetch = useCallback(async (path, init = {}) => {
+    const user = auth?.currentUser
+    if (!user) throw new Error('Sign in as admin first.')
+    const token = await user.getIdToken()
+    const res = await fetch(websiteApiUrl(path), {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        ...(init.headers || {}),
+      },
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`)
+    return data
+  }, [])
+
+  const loadInboxViaApi = useCallback(async () => {
+    const data = await authedFetch('/api/support-chat/messages?mode=inbox')
+    setConversations(Array.isArray(data.conversations) ? data.conversations : [])
+    setLoading(false)
+  }, [authedFetch])
+
+  const loadMessagesViaApi = useCallback(
+    async (convId) => {
+      if (!convId) return
+      const data = await authedFetch(`/api/support-chat/messages?convId=${encodeURIComponent(convId)}`)
+      setMessages(Array.isArray(data.messages) ? data.messages : [])
+      setTimeout(() => endRef.current?.scrollIntoView({ behavior: 'smooth' }), 60)
+    },
+    [authedFetch],
+  )
+
   useEffect(() => {
-    if (!db) {
-      setLoading(false)
-      return undefined
+    let cancelled = false
+    let pollTimer = null
+    if (useApiFallback || !db) {
+      void loadInboxViaApi().catch(() => setLoading(false))
+      pollTimer = window.setInterval(() => {
+        if (!cancelled) void loadInboxViaApi().catch(() => {})
+      }, 5000)
+      return () => {
+        cancelled = true
+        if (pollTimer) window.clearInterval(pollTimer)
+      }
     }
+
     const q = query(collection(db, 'supportConversations'), orderBy('lastMessageAt', 'desc'))
     const unsub = onSnapshot(
       q,
       (snap) => {
-        const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-        setConversations(rows)
+        setConversations(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
         setLoading(false)
       },
-      () => setLoading(false),
+      (err) => {
+        if (isPermissionDenied(err)) {
+          setUseApiFallback(true)
+        } else {
+          setLoading(false)
+        }
+      },
     )
-    return () => unsub()
-  }, [])
+    return () => {
+      cancelled = true
+      unsub()
+      if (pollTimer) window.clearInterval(pollTimer)
+    }
+  }, [useApiFallback, loadInboxViaApi])
 
   const filtered = useMemo(() => {
     return conversations.filter((c) => {
@@ -67,21 +121,42 @@ export function SupportChatPage() {
   )
 
   useEffect(() => {
-    if (!db || !selectedId) {
+    if (!selectedId) {
       setMessages([])
       return undefined
     }
+    let cancelled = false
+    if (useApiFallback || !db) {
+      void loadMessagesViaApi(selectedId).catch(() => {})
+      const poll = window.setInterval(() => {
+        if (!cancelled) void loadMessagesViaApi(selectedId).catch(() => {})
+      }, 4000)
+      return () => {
+        cancelled = true
+        window.clearInterval(poll)
+      }
+    }
+
     updateDoc(doc(db, 'supportConversations', selectedId), { unreadByAdmin: 0 }).catch(() => {})
     const mq = query(
       collection(db, 'supportConversations', selectedId, 'messages'),
       orderBy('createdAt', 'asc'),
     )
-    const unsub = onSnapshot(mq, (snap) => {
-      setMessages(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
-      setTimeout(() => endRef.current?.scrollIntoView({ behavior: 'smooth' }), 60)
-    })
-    return () => unsub()
-  }, [selectedId])
+    const unsub = onSnapshot(
+      mq,
+      (snap) => {
+        setMessages(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
+        setTimeout(() => endRef.current?.scrollIntoView({ behavior: 'smooth' }), 60)
+      },
+      (err) => {
+        if (isPermissionDenied(err)) setUseApiFallback(true)
+      },
+    )
+    return () => {
+      cancelled = true
+      unsub()
+    }
+  }, [selectedId, useApiFallback, loadMessagesViaApi])
 
   const sendReply = async (e) => {
     e.preventDefault()
@@ -89,22 +164,30 @@ export function SupportChatPage() {
     if (!text || !selectedId || !session?.uid) return
     setSending(true)
     try {
-      await addDoc(collection(db, 'supportConversations', selectedId, 'messages'), {
-        senderId: session.uid,
-        senderRole: 'admin',
-        type: 'text',
-        text,
-        readBy: [session.uid],
-        createdAt: serverTimestamp(),
-      })
-      await updateDoc(doc(db, 'supportConversations', selectedId), {
-        lastMessageText: text.slice(0, 120),
-        lastMessageType: 'text',
-        lastMessageAt: serverTimestamp(),
-        unreadByUser: increment(1),
-        assignedAdminId: session.uid,
-        updatedAt: serverTimestamp(),
-      })
+      if (useApiFallback || !db) {
+        await authedFetch('/api/support-chat/messages', {
+          method: 'POST',
+          body: JSON.stringify({ convId: selectedId, type: 'text', text }),
+        })
+        await loadMessagesViaApi(selectedId)
+      } else {
+        await addDoc(collection(db, 'supportConversations', selectedId, 'messages'), {
+          senderId: session.uid,
+          senderRole: 'admin',
+          type: 'text',
+          text,
+          readBy: [session.uid],
+          createdAt: serverTimestamp(),
+        })
+        await updateDoc(doc(db, 'supportConversations', selectedId), {
+          lastMessageText: text.slice(0, 120),
+          lastMessageType: 'text',
+          lastMessageAt: serverTimestamp(),
+          unreadByUser: increment(1),
+          assignedAdminId: session.uid,
+          updatedAt: serverTimestamp(),
+        })
+      }
       setDraft('')
     } catch (err) {
       toast.error(err?.message || 'Could not send reply.')
@@ -117,10 +200,18 @@ export function SupportChatPage() {
     if (!activeConv) return
     const next = activeConv.status === 'resolved' ? 'open' : 'resolved'
     try {
-      await updateDoc(doc(db, 'supportConversations', activeConv.id), {
-        status: next,
-        updatedAt: serverTimestamp(),
-      })
+      if (useApiFallback || !db) {
+        await authedFetch('/api/support-chat/messages', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'status', convId: activeConv.id, status: next }),
+        })
+        await loadInboxViaApi()
+      } else {
+        await updateDoc(doc(db, 'supportConversations', activeConv.id), {
+          status: next,
+          updatedAt: serverTimestamp(),
+        })
+      }
       toast.success(`Marked conversation ${next}.`)
     } catch (err) {
       toast.error(err?.message || 'Could not update status.')
@@ -159,7 +250,6 @@ export function SupportChatPage() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-12">
-        {/* Conversation list */}
         <div className="lg:col-span-4 rounded-2xl border border-slate-200 bg-white overflow-hidden dark:border-slate-800 dark:bg-slate-900 max-h-[650px] overflow-y-auto">
           {loading ? (
             <div className="flex items-center justify-center p-10 text-sm text-slate-500">
@@ -208,7 +298,6 @@ export function SupportChatPage() {
           )}
         </div>
 
-        {/* Thread */}
         <div className="lg:col-span-8 flex h-[650px] flex-col rounded-2xl border border-slate-200 bg-white overflow-hidden dark:border-slate-800 dark:bg-slate-900">
           {!activeConv ? (
             <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-sm text-slate-500">

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   addDoc,
   collection,
@@ -24,6 +25,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
+import { useRegisterOverlay } from "@/lib/navigation/overlay-stack";
 import { getDb } from "@/lib/firebase/firestore";
 
 type ChatMessage = {
@@ -33,7 +35,7 @@ type ChatMessage = {
   type: "text" | "image";
   text?: string;
   imageUrl?: string;
-  createdAt?: { toDate?: () => Date } | null;
+  createdAt?: { toDate?: () => Date } | string | null;
 };
 
 type ChatLauncherProps = {
@@ -43,6 +45,12 @@ type ChatLauncherProps = {
   counterpartyName?: string;
   disabled?: boolean;
 };
+
+function isPermissionDenied(err: unknown): boolean {
+  const code = String((err as { code?: string })?.code || "").toLowerCase();
+  const msg = String((err as { message?: string })?.message || "").toLowerCase();
+  return code.includes("permission-denied") || msg.includes("insufficient permissions");
+}
 
 export function BookingChatLauncher({
   bookingId,
@@ -59,9 +67,21 @@ export function BookingChatLauncher({
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [useServerFallback, setUseServerFallback] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+
+  useRegisterOverlay(open, () => setOpen(false));
+
+  useEffect(() => {
+    if (!open || typeof document === "undefined") return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [open]);
 
   const convId =
     mode === "booking" && bookingId
@@ -70,19 +90,61 @@ export function BookingChatLauncher({
         ? `customer_support_${user.uid}`
         : "";
 
+  const fetchViaApi = useCallback(async () => {
+    if (!user || !convId) return;
+    const token = await user.getIdToken();
+    const qs = new URLSearchParams({ convId });
+    if (bookingId) qs.set("bookingId", bookingId);
+    const res = await fetch(`/api/support-chat/messages?${qs.toString()}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      messages?: ChatMessage[];
+      error?: string;
+    };
+    if (!res.ok) throw new Error(data.error || "Could not load chat messages.");
+    setMessages(Array.isArray(data.messages) ? data.messages : []);
+    setLoading(false);
+    setError(null);
+    setTimeout(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), 60);
+  }, [user, convId, bookingId]);
+
   useEffect(() => {
     if (!open || !user || !convId) return;
 
     let cancelled = false;
     let unsub: (() => void) | null = null;
+    let pollTimer: number | null = null;
+
+    const startApiFallback = async () => {
+      if (cancelled) return;
+      setUseServerFallback(true);
+      try {
+        await fetchViaApi();
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Could not open chat.");
+          setLoading(false);
+        }
+        return;
+      }
+      pollTimer = window.setInterval(() => {
+        if (!cancelled) void fetchViaApi().catch(() => {});
+      }, 4500);
+    };
 
     const init = async () => {
       setLoading(true);
       setError(null);
+      if (useServerFallback) {
+        await startApiFallback();
+        return;
+      }
       try {
         const db = getDb();
         if (!db) {
-          throw new Error("Chat service is unavailable right now.");
+          await startApiFallback();
+          return;
         }
         const convRef = doc(db, "supportConversations", convId);
         const snap = await getDoc(convRef);
@@ -135,12 +197,18 @@ export function BookingChatLauncher({
             setTimeout(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), 60);
           },
           (err) => {
-            setError(err?.message || "Could not load chat messages.");
-            setLoading(false);
+            if (isPermissionDenied(err)) {
+              void startApiFallback();
+            } else {
+              setError(err?.message || "Could not load chat messages.");
+              setLoading(false);
+            }
           },
         );
       } catch (err) {
-        if (!cancelled) {
+        if (isPermissionDenied(err)) {
+          await startApiFallback();
+        } else if (!cancelled) {
           setError(err instanceof Error ? err.message : "Could not open chat.");
           setLoading(false);
         }
@@ -151,37 +219,78 @@ export function BookingChatLauncher({
     return () => {
       cancelled = true;
       unsub?.();
+      if (pollTimer != null) window.clearInterval(pollTimer);
     };
-  }, [open, user, convId, mode, bookingId, customer?.name, retryTick]);
+  }, [open, user, convId, mode, bookingId, customer?.name, retryTick, useServerFallback, fetchViaApi]);
+
+  const sendViaApi = async (payload: { type: "text" | "image"; text?: string; imageUrl?: string }) => {
+    if (!user || !convId) return;
+    const token = await user.getIdToken();
+    const res = await fetch("/api/support-chat/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        convId,
+        convType: mode === "booking" ? "booking" : "customer_support",
+        bookingId,
+        userName: String(customer?.name || user.displayName || "Customer"),
+        type: payload.type,
+        text: payload.text,
+        imageUrl: payload.imageUrl,
+      }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) throw new Error(data.error || "Message failed to send.");
+    await fetchViaApi();
+  };
 
   const sendMessage = async (payload: { type: "text" | "image"; text?: string; imageUrl?: string }) => {
     if (!user || !convId) return;
-    const db = getDb();
-    if (!db) return;
-    const convRef = doc(db, "supportConversations", convId);
     const textVal = String(payload.text || "").trim().slice(0, 4000);
     if (payload.type === "text" && !textVal) return;
 
     setSending(true);
     setError(null);
     try {
-      await addDoc(collection(db, "supportConversations", convId, "messages"), {
-        senderId: user.uid,
-        senderRole: "customer",
-        type: payload.type,
-        text: payload.type === "text" ? textVal : "",
-        ...(payload.imageUrl ? { imageUrl: payload.imageUrl } : {}),
-        readBy: [user.uid],
-        createdAt: serverTimestamp(),
-      });
-      await updateDoc(convRef, {
-        lastMessageText: payload.type === "image" ? "📷 Photo" : textVal.slice(0, 120),
-        lastMessageType: payload.type,
-        lastMessageAt: serverTimestamp(),
-        unreadByAdmin: increment(1),
-        status: "open",
-        updatedAt: serverTimestamp(),
-      });
+      if (useServerFallback) {
+        await sendViaApi({ ...payload, text: textVal });
+      } else {
+        const db = getDb();
+        if (!db) {
+          await sendViaApi({ ...payload, text: textVal });
+        } else {
+          try {
+            const convRef = doc(db, "supportConversations", convId);
+            await addDoc(collection(db, "supportConversations", convId, "messages"), {
+              senderId: user.uid,
+              senderRole: "customer",
+              type: payload.type,
+              text: payload.type === "text" ? textVal : "",
+              ...(payload.imageUrl ? { imageUrl: payload.imageUrl } : {}),
+              readBy: [user.uid],
+              createdAt: serverTimestamp(),
+            });
+            await updateDoc(convRef, {
+              lastMessageText: payload.type === "image" ? "📷 Photo" : textVal.slice(0, 120),
+              lastMessageType: payload.type,
+              lastMessageAt: serverTimestamp(),
+              unreadByAdmin: increment(1),
+              status: "open",
+              updatedAt: serverTimestamp(),
+            });
+          } catch (innerErr) {
+            if (isPermissionDenied(innerErr)) {
+              setUseServerFallback(true);
+              await sendViaApi({ ...payload, text: textVal });
+            } else {
+              throw innerErr;
+            }
+          }
+        }
+      }
       if (payload.type === "text") setDraft("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Message failed to send. Retry.");
@@ -243,9 +352,10 @@ export function BookingChatLauncher({
         </span>
       </Button>
 
-      {open ? (
-        <div className="fixed inset-0 z-[1100] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4">
-          <div className="relative flex h-[86vh] sm:h-[640px] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl border border-slate-200 bg-white shadow-2xl">
+      {open && typeof document !== "undefined"
+        ? createPortal(
+            <div className="fixed inset-0 z-[9990] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4">
+              <div className="relative z-[9995] flex h-[86vh] sm:h-[640px] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl border border-slate-200 bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 bg-[#F8F6F4]">
               <div className="flex items-center gap-2 min-w-0">
                 <MessageCircle className="size-4.5 shrink-0 text-[#C45508]" />
@@ -386,8 +496,10 @@ export function BookingChatLauncher({
               </form>
             ) : null}
           </div>
-        </div>
-      ) : null}
+        </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 }

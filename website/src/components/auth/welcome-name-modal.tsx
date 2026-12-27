@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { Loader2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { completeCustomerProfileName } from "@/lib/firebase/auth-phone";
@@ -16,7 +17,7 @@ export function WelcomeNameModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,14 +42,14 @@ export function WelcomeNameModal({
     }
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[9990] flex items-center justify-center bg-[#0a0f1c]/60 px-4 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#0a0f1c]/60 px-4 backdrop-blur-sm animate-in fade-in duration-200"
       role="dialog"
       aria-modal="true"
       aria-labelledby="welcome-name-title"
     >
-      <div className="w-full max-w-md overflow-hidden rounded-[28px] border border-orange-100 bg-white p-7 shadow-2xl">
+      <div className="relative z-[10000] w-full max-w-md overflow-hidden rounded-[28px] border border-orange-100 bg-white p-7 shadow-2xl">
         <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-[#FDE7DD] px-3 py-1 text-xs font-bold text-[#9A4206]">
           <Sparkles className="size-3.5 text-[#C45508]" />
           <span>Account Setup</span>
@@ -112,6 +113,7 @@ export function WelcomeNameModal({
           </Button>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

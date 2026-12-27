@@ -236,7 +236,10 @@ service cloud.firestore {
     // In-project Help & Support + Booking Chat (replaces external chat-platform)
     match /supportConversations/{convId} {
       allow read: if isActiveAdmin() || (
-        isSignedIn() && request.auth.uid in resource.data.participantIds
+        isSignedIn() && (
+          resource == null ||
+          request.auth.uid in resource.data.participantIds
+        )
       );
       allow create: if isActiveAdmin() || (
         isSignedIn() &&
@@ -250,8 +253,10 @@ service cloud.firestore {
 
       match /messages/{msgId} {
         allow read: if isActiveAdmin() || (
-          isSignedIn() &&
-          request.auth.uid in get(/databases/$(database)/documents/supportConversations/$(convId)).data.participantIds
+          isSignedIn() && (
+            !exists(/databases/$(database)/documents/supportConversations/$(convId)) ||
+            request.auth.uid in get(/databases/$(database)/documents/supportConversations/$(convId)).data.participantIds
+          )
         );
         allow create: if (isActiveAdmin() || (
           isSignedIn() &&

@@ -59,7 +59,7 @@ export function FloatingCartBar() {
     : "";
 
   return (
-    <div className="fixed bottom-20 sm:bottom-24 mb-2 inset-x-0 z-50 flex flex-col items-center gap-2 px-4 pointer-events-none animate-in fade-in slide-in-from-bottom-3 duration-300">
+    <div className="fixed bottom-20 sm:bottom-24 mb-2 inset-x-0 z-40 flex flex-col items-center gap-2 px-4 pointer-events-none animate-in fade-in slide-in-from-bottom-3 duration-300">
       {showAddedBanner && lastAddedEvent ? (
         <div
           role="status"

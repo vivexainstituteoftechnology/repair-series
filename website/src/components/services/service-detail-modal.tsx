@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   X,
@@ -752,23 +753,25 @@ export function ServiceDetailModal() {
     }
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === "undefined") return null;
 
-  return (
-    <div className="fixed inset-0 z-999 flex items-end justify-center md:items-center p-0 md:p-6 select-none sm:select-auto">
+  return createPortal(
+    <div className="fixed inset-0 z-[9990] flex items-end justify-center md:items-center p-0 md:p-6 select-none sm:select-auto">
       <div
         onClick={closeServiceModal}
-        className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity duration-300 animate-in fade-in motion-reduce:animate-none"
+        className="fixed inset-0 z-[9990] bg-black/60 backdrop-blur-xs transition-opacity duration-300 animate-in fade-in motion-reduce:animate-none"
       />
 
       {service ? (
-        <ServiceDetailModalBody
-          key={service.id}
-          service={service}
-          closeServiceModal={closeServiceModal}
-        />
+        <div className="relative z-[9995] flex w-full justify-center">
+          <ServiceDetailModalBody
+            key={service.id}
+            service={service}
+            closeServiceModal={closeServiceModal}
+          />
+        </div>
       ) : (
-        <div className="relative z-10 flex flex-col w-full max-h-[85vh] md:max-w-lg rounded-t-[28px] md:rounded-[28px] bg-white shadow-2xl overflow-hidden animate-in slide-in-from-bottom duration-300 md:animate-in md:fade-in md:zoom-in-95 motion-reduce:animate-none">
+        <div className="relative z-[9995] flex flex-col w-full max-h-[85vh] md:max-w-lg rounded-t-[28px] md:rounded-[28px] bg-white shadow-2xl overflow-hidden animate-in slide-in-from-bottom duration-300 md:animate-in md:fade-in md:zoom-in-95 motion-reduce:animate-none">
           <button
             type="button"
             onClick={closeServiceModal}
@@ -799,6 +802,7 @@ export function ServiceDetailModal() {
           )}
         </div>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }

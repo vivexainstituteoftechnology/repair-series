@@ -133,7 +133,7 @@ export default function Dock() {
     <nav
       aria-label="Floating Navigation Dock"
       style={{ bottom: "max(0.75rem, env(safe-area-inset-bottom, 0px))" }}
-      className={`fixed left-1/2 -translate-x-1/2 z-50 grid grid-cols-5 items-center w-[calc(100%-1rem)] max-w-xl sm:max-w-2xl box-border overflow-hidden gap-0.5 sm:gap-2 rounded-2xl border border-white/75 bg-white/80 px-1.5 py-1.5 sm:px-4 sm:py-2 shadow-[0_12px_40px_rgba(15,23,42,0.14),inset_0_1px_1px_rgba(255,255,255,0.9)] backdrop-blur-2xl backdrop-saturate-150 transition-all duration-300 ease-in-out hover:bg-white/90 animate-in fade-in ${
+      className={`fixed left-1/2 -translate-x-1/2 z-40 grid grid-cols-5 items-center w-[calc(100%-1rem)] max-w-xl sm:max-w-2xl box-border overflow-hidden gap-0.5 sm:gap-2 rounded-2xl border border-white/75 bg-white/80 px-1.5 py-1.5 sm:px-4 sm:py-2 shadow-[0_12px_40px_rgba(15,23,42,0.14),inset_0_1px_1px_rgba(255,255,255,0.9)] backdrop-blur-2xl backdrop-saturate-150 transition-all duration-300 ease-in-out hover:bg-white/90 animate-in fade-in ${
         isVisible
           ? "translate-y-0 opacity-100 pointer-events-auto"
           : "max-lg:translate-y-[200%] max-lg:opacity-0 max-lg:pointer-events-none lg:translate-y-0 lg:opacity-100"

@@ -1,4 +1,5 @@
 import { FirebaseError } from "firebase/app";
+import { Capacitor } from "@capacitor/core";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
@@ -164,8 +165,18 @@ export function mapPhoneAuthError(error: unknown): string {
   }
   if (
     code === "auth/invalid-app-credential" ||
-    blob.includes("INVALID_APP_CREDENTIAL")
+    blob.includes("INVALID_APP_CREDENTIAL") ||
+    blob.includes("MISSING A VALID APP IDENTIFIER") ||
+    blob.includes("PLAY_INTEGRITY") ||
+    blob.includes("PLAY INTEGRITY") ||
+    blob.includes("SAFETYNET") ||
+    blob.includes("INVALID APP INFO") ||
+    blob.includes("SHA-1") ||
+    blob.includes("SHA-256")
   ) {
+    if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
+      return "App verification failed (Play Integrity / SHA fingerprint mismatch). Confirm SHA-1 & SHA-256 for this build are added in Firebase Console for com.repairseries.app, Play Integrity API is enabled in Google Cloud, and replace android/app/google-services.json.";
+    }
     const host =
       typeof window !== "undefined" ? window.location.hostname : "";
     if (host === "localhost") {
@@ -198,16 +209,24 @@ export function mapPhoneAuthError(error: unknown): string {
   ) {
     return "Verification check failed. Refresh the page and try again.";
   }
-  if (code === "auth/invalid-verification-code" || code === "auth/invalid-verification-id") {
+  if (
+    code === "auth/invalid-verification-code" ||
+    code === "auth/invalid-verification-id" ||
+    blob.includes("SMS VERIFICATION CODE USED TO CREATE")
+  ) {
     return "Invalid OTP. Please check the code and try again.";
   }
-  if (code === "auth/code-expired" || code === "auth/session-expired") {
+  if (
+    code === "auth/code-expired" ||
+    code === "auth/session-expired" ||
+    blob.includes("SMS CODE HAS EXPIRED")
+  ) {
     return "This OTP has expired. Request a new code.";
   }
   if (code === "auth/missing-verification-code") {
     return "Enter the 6-digit OTP.";
   }
-  if (code === "auth/network-request-failed") {
+  if (code === "auth/network-request-failed" || blob.includes("NETWORK ERROR")) {
     return "Network error. Check your connection and try again.";
   }
   if (code === "auth/user-disabled") {
@@ -220,15 +239,26 @@ export function mapPhoneAuthError(error: unknown): string {
   ) {
     return "Real SMS OTP requires Firebase Blaze billing. Test phone numbers still work without SMS.";
   }
-  if (code === "auth/operation-not-allowed" || blob.includes("OPERATION_NOT_ALLOWED")) {
+  if (
+    code === "auth/operation-not-allowed" ||
+    blob.includes("OPERATION_NOT_ALLOWED") ||
+    blob.includes("SIGN-IN PROVIDER IS DISABLED")
+  ) {
     return "Phone login is not enabled. Please contact support.";
   }
-  if (code === "auth/app-not-authorized" || blob.includes("APP_NOT_AUTHORIZED")) {
-    return "This app is not authorized for phone login. Please contact support.";
+  if (
+    code === "auth/app-not-authorized" ||
+    blob.includes("APP_NOT_AUTHORIZED") ||
+    blob.includes("NOT AUTHORIZED TO USE FIREBASE AUTHENTICATION")
+  ) {
+    return "This app build is not authorized for Firebase Phone Auth. Please register its SHA-1 and SHA-256 fingerprints in Firebase Console.";
   }
   if (/already been rendered/i.test(message)) {
     return "Verification check failed. Refresh the page and try again.";
   }
   if (/blocked|suspended|pending/i.test(message)) return message;
+  if (typeof window !== "undefined" && Capacitor.isNativePlatform() && message.trim()) {
+    return `Authentication failed: ${message.trim().slice(0, 180)}`;
+  }
   return "Authentication failed. Please try again.";
 }

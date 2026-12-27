@@ -3,14 +3,16 @@
 import { doc, getDoc, onSnapshot } from "firebase/firestore";
 import { RemoteImage as Image } from "@/components/remote-image";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertTriangle,
   ArrowLeft,
   Calendar,
   Check,
   Clock,
+  Copy,
   CreditCard,
   Edit3,
   ExternalLink,
@@ -50,6 +52,7 @@ import {
   getBookingTimeline,
   getEffectiveBookingStatusColor,
   getEffectiveBookingStatusLabel,
+  normalizeLifecycleStatus,
   normalizeStatus,
 } from "@/lib/booking/status";
 import type { BookingDoc, TechnicianDoc } from "@/lib/booking/types";
@@ -69,7 +72,20 @@ const CANCEL_REASONS = [
   "Other",
 ] as const;
 
+function formatIstDateTime(val: Date): string {
+  try {
+    return val.toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  } catch {
+    return val.toLocaleString();
+  }
+}
+
 export function BookingDetail({ bookingId }: { bookingId: string }) {
+  const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const db = useMemo(() => getDb(), []);
   const searchParams = useSearchParams();
@@ -95,6 +111,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
     serviceId: string;
     revisitPolicy: Record<string, unknown> | null;
     imageUrl: string | null;
+    durationMinutes: number;
   } | null>(null);
   const [googleReviewUrl, setGoogleReviewUrl] = useState("");
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
@@ -106,11 +123,21 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
   const [payOnlineBusy, setPayOnlineBusy] = useState(false);
   const [payOnlineError, setPayOnlineError] = useState<string | null>(null);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
   const autoPayTriggeredRef = useRef<string | null>(null);
 
   useRegisterOverlay(cancelModalOpen, () => {
     if (!cancelling) setCancelModalOpen(false);
   });
+
+  useEffect(() => {
+    if (!cancelModalOpen || typeof document === "undefined") return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [cancelModalOpen]);
 
   useEffect(() => {
     if (!db) return;
@@ -226,7 +253,8 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
   useEffect(() => {
     if (!booking?.id) return;
     const st = normalizeStatus(booking.status);
-    const isPendingTech = !booking.technicianId && st !== "completed" && st !== "cancelled" && st !== "canceled";
+    const isPendingTech =
+      !booking.technicianId && st !== "completed" && st !== "cancelled" && st !== "canceled";
     if (isPendingTech) {
       const timer = setTimeout(() => {
         void triggerBackgroundAssignmentQueue(booking.id);
@@ -238,21 +266,27 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
   const embeddedPolicyEnabled =
     (booking as { revisitPolicy?: { enabled?: boolean } } | null)?.revisitPolicy?.enabled === true;
   const embeddedServiceImage = String(
-    (booking as { serviceImage?: string; image?: string } | null)?.serviceImage ||
+    (booking as { variationImage?: string; serviceImage?: string; image?: string } | null)
+      ?.variationImage ||
+      (booking as { serviceImage?: string; image?: string } | null)?.serviceImage ||
       (booking as { image?: string } | null)?.image ||
       "",
   ).trim();
+  const embeddedDuration =
+    Number((booking as { durationMinutes?: number; duration?: number } | null)?.durationMinutes || 0) ||
+    Number((booking as { duration?: number } | null)?.duration || 0) ||
+    0;
 
   useEffect(() => {
     if (!db || !booking?.serviceId) return;
-    if (embeddedPolicyEnabled && embeddedServiceImage) return;
+    if (embeddedPolicyEnabled && embeddedServiceImage && embeddedDuration > 0) return;
     const serviceId = String(booking.serviceId);
     let cancelled = false;
     void getDoc(doc(db, "services", serviceId))
       .then((snap) => {
         if (cancelled) return;
         if (!snap.exists()) {
-          setServiceMetaRecord({ serviceId, revisitPolicy: null, imageUrl: null });
+          setServiceMetaRecord({ serviceId, revisitPolicy: null, imageUrl: null, durationMinutes: 0 });
           return;
         }
         const data = snap.data() as {
@@ -260,22 +294,25 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
           image?: string;
           imageUrl?: string;
           homeImage?: string;
+          durationMinutes?: number;
+          duration?: number;
         };
         setServiceMetaRecord({
           serviceId,
           revisitPolicy: data.revisitPolicy || null,
           imageUrl: String(data.imageUrl || data.image || data.homeImage || "").trim() || null,
+          durationMinutes: Number(data.durationMinutes || data.duration || 0) || 0,
         });
       })
       .catch(() => {
         if (!cancelled) {
-          setServiceMetaRecord({ serviceId, revisitPolicy: null, imageUrl: null });
+          setServiceMetaRecord({ serviceId, revisitPolicy: null, imageUrl: null, durationMinutes: 0 });
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [db, booking?.serviceId, embeddedPolicyEnabled, embeddedServiceImage]);
+  }, [db, booking?.serviceId, embeddedPolicyEnabled, embeddedServiceImage, embeddedDuration]);
 
   const technician =
     booking?.technicianId && techRecord?.techId === booking.technicianId ? techRecord.data : null;
@@ -284,28 +321,35 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
       ? serviceMetaRecord
       : null;
 
+  const copyBookingCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(true);
+      window.setTimeout(() => setCopiedCode(false), 1800);
+    } catch {
+      /* ignore */
+    }
+  };
+
   if (loading) {
     return (
       <div className="space-y-4">
-        <div className="flex items-center justify-between gap-4">
-          <div className="space-y-2">
-            <Skeleton className="h-7 w-56 rounded-lg" />
-            <Skeleton className="h-4 w-32 rounded-md" />
-          </div>
-          <Skeleton className="h-7 w-24 rounded-full" />
+        <div className="flex items-center gap-3">
+          <Skeleton className="size-10 rounded-full" />
+          <Skeleton className="h-6 w-40 rounded-lg" />
         </div>
         <div className="rounded-[24px] border border-black/5 bg-white p-5 shadow-xs space-y-4">
-          <Skeleton className="h-5 w-40 rounded-md" />
-          <SkeletonText lines={3} />
-        </div>
-        <div className="rounded-[24px] border border-black/5 bg-white p-5 shadow-xs space-y-3">
-          <div className="flex items-center gap-3">
-            <Skeleton className="size-12 rounded-full" />
-            <div className="flex-1 space-y-1.5">
-              <Skeleton className="h-4 w-36 rounded" />
-              <Skeleton className="h-3.5 w-24 rounded" />
+          <div className="flex gap-3.5">
+            <Skeleton className="size-18 rounded-2xl" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-5 w-48 rounded-md" />
+              <Skeleton className="h-4 w-32 rounded-md" />
             </div>
           </div>
+        </div>
+        <div className="rounded-[24px] border border-black/5 bg-white p-5 shadow-xs space-y-3">
+          <Skeleton className="h-4 w-36 rounded" />
+          <SkeletonText lines={3} />
         </div>
       </div>
     );
@@ -332,20 +376,44 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
     Number(booking.serviceSubtotal ?? booking.serviceAmount ?? bookingRecord.servicePrice ?? booking.amount) || 0;
   const visitingCharge = Number(booking.visitingCharge) || 0;
   const convenienceFee =
-    Number(booking.convenienceFee ?? booking.customerConvenienceFee ?? bookingRecord.customerPlatformFee ?? bookingRecord.quotedConvenienceFee) || 0;
+    Number(
+      booking.convenienceFee ??
+        booking.customerConvenienceFee ??
+        bookingRecord.customerPlatformFee ??
+        bookingRecord.quotedConvenienceFee,
+    ) || 0;
   const addedServicesAmount = Number(bookingRecord.addedServicesAmount || 0) || 0;
   const sparePartValue = Number(bookingRecord.sparePartValue || 0) || 0;
   const discountAmount = Number(bookingRecord.discountAmount ?? bookingRecord.couponDiscount ?? 0) || 0;
   const gstAmount = Number(booking.gstAmount ?? booking.gst ?? 0) || 0;
 
   const statusNorm = normalizeStatus(booking.status);
-  const isCompleted = statusNorm === "completed";
-  const isCancelled = statusNorm === "cancelled" || statusNorm === "canceled";
+  const lc = normalizeLifecycleStatus(booking);
+  const isCompleted = statusNorm === "completed" || lc === "COMPLETED";
+  const isVisitOnly = statusNorm === "visitonly" || lc === "VISIT_ONLY";
+  const isCancelled = statusNorm === "cancelled" || statusNorm === "canceled" || lc === "CANCELLED";
+  const isTerminal = isCompleted || isVisitOnly || isCancelled;
+  const hasStarted =
+    Boolean(bookingRecord.jobStartedAt) ||
+    statusNorm === "inprogress" ||
+    statusNorm === "started" ||
+    lc === "JOB_STARTED" ||
+    lc === "WORK_IN_PROGRESS";
+
   const isPaidOnline = isBookingOnlinePaid(bookingRecord);
-  const paymentStatusStr = String(booking.paymentStatus || (bookingRecord.payment as { status?: string } | undefined)?.status || "").toUpperCase();
+  const paymentStatusStr = String(
+    booking.paymentStatus || (bookingRecord.payment as { status?: string } | undefined)?.status || "",
+  ).toUpperCase();
 
   const serviceThumb = embeddedServiceImage || serviceMeta?.imageUrl || "";
-  const durationMinutes = Number(bookingRecord.durationMinutes || 0) || 0;
+  const durationMinutes = embeddedDuration || serviceMeta?.durationMinutes || 0;
+  const displayCode = String(booking.bookingCode || booking.id.slice(-8).toUpperCase());
+  const serviceTitle = String(booking.serviceName || bookingRecord.serviceTitle || "Service").trim();
+  const variationTitle = String(booking.variationName || bookingRecord.variationTitle || "").trim();
+
+  const hasInvoice = Boolean(
+    String(booking.invoicePdfUrl || "").trim() || String(booking.invoiceNumber || "").trim(),
+  );
 
   const cancelEval = evaluateCancellation({
     slotStartMs: slotStartMsFromBooking(bookingRecord),
@@ -354,13 +422,12 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
   });
   const canCancel =
     ["New", "Assigned", "pending"].includes(String(booking.status ?? "").trim()) &&
+    !hasStarted &&
     cancelEval.allowed;
 
   const showOtp =
-    !isCompleted &&
-    !isCancelled &&
-    statusNorm !== "inprogress" &&
-    statusNorm !== "started" &&
+    !isTerminal &&
+    !hasStarted &&
     booking.otp != null &&
     String(booking.otp).trim() !== "";
 
@@ -379,6 +446,15 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
     Number.isFinite(addrLng) &&
     !(addrLat === 0 && addrLng === 0);
 
+  const partnerAssigned = Boolean(booking.technicianId || technician);
+  const partnerName = String(technician?.name || bookingRecord.technicianName || "Service Partner");
+  const partnerPhone = String(technician?.phone || bookingRecord.technicianPhone || "").trim();
+  const partnerPhoto = String(technician?.profilePhotoUrl || "").trim();
+  const partnerRating =
+    typeof technician?.rating === "number" && technician.rating > 0
+      ? technician.rating.toFixed(1)
+      : null;
+
   const onConfirmCancel = async () => {
     if (!db || !user || cancelling) return;
     setCancelling(true);
@@ -394,209 +470,213 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
   };
 
   return (
-    <div className="space-y-4 pb-20 sm:space-y-5">
-      <div className="flex items-center justify-between gap-3">
-        <Link
-          href="/dashboard/bookings"
-          className="inline-flex items-center text-sm font-semibold text-[#64748b] transition-colors hover:text-[#C86A37]"
+    <div className="space-y-4 pb-24 sm:space-y-5">
+      {/* Desktop-only heading (mobile uses the single top MobileAppHeader) */}
+      <div className="hidden items-center gap-3 md:flex">
+        <button
+          type="button"
+          onClick={() => {
+            if (typeof window !== "undefined" && window.history.length > 1) {
+              router.back();
+            } else {
+              router.push("/dashboard/bookings");
+            }
+          }}
+          aria-label="Go back"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-2xs transition active:scale-95 hover:bg-slate-50"
         >
-          <ArrowLeft className="mr-1.5 size-4" /> My Bookings
-        </Link>
-        <span className="text-xs font-semibold text-[#64748b]">
-          {booking.bookingCode ?? `ID: ${booking.id.slice(-8).toUpperCase()}`}
-        </span>
+          <ArrowLeft className="size-4.5" />
+        </button>
+        <h1 className="text-xl font-extrabold tracking-tight text-[#0a0f1c]">
+          Booking Details
+        </h1>
       </div>
 
-      {/* 1. SERVICE INFORMATION AT TOP */}
-      <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
-        <div className="flex items-start gap-4">
-          <div className="relative size-16 shrink-0 overflow-hidden rounded-2xl border border-slate-100 bg-slate-50 sm:size-20">
-            {serviceThumb ? (
-              <Image
-                src={serviceThumb}
-                alt={booking.serviceName ?? "Service"}
-                fill
-                className="object-cover"
-              />
-            ) : (
-              <div className="flex size-full items-center justify-center text-[#C86A37]">
-                <Sparkles className="size-7" />
-              </div>
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0">
-                <h1 className="text-lg font-extrabold text-[#0a0f1c] sm:text-2xl">
-                  {booking.serviceName ?? "Service"}
-                </h1>
-                {booking.variationName ? (
-                  <p className="mt-0.5 text-xs font-semibold text-[#C86A37] sm:text-sm">
-                    {booking.variationName}
-                  </p>
-                ) : null}
-              </div>
-              <span
-                className={[
-                  "shrink-0 rounded-full px-3 py-1 text-xs font-bold",
-                  getEffectiveBookingStatusColor(booking),
-                ].join(" ")}
-              >
-                {getEffectiveBookingStatusLabel(booking)}
-              </span>
+      {/* 1. SERVICE DETAIL SECTION */}
+      <section className="space-y-3">
+        <div className="rounded-[24px] border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5">
+          <div className="flex items-start gap-3.5">
+            <div className="relative aspect-square w-20 shrink-0 overflow-hidden rounded-2xl border border-slate-100 bg-slate-50">
+              {serviceThumb ? (
+                <Image
+                  src={serviceThumb}
+                  alt={serviceTitle}
+                  fill
+                  sizes="80px"
+                  className="object-cover"
+                />
+              ) : (
+                <div className="flex size-full items-center justify-center text-[#C86A37]">
+                  <Sparkles className="size-7" />
+                </div>
+              )}
             </div>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#64748b]">
-              <span>Booking ID: {booking.bookingCode ?? booking.id}</span>
-              {durationMinutes > 0 ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
-                  <Clock className="size-3 text-[#C86A37]" /> ~{durationMinutes} min
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="text-base font-extrabold leading-snug text-[#0a0f1c] sm:text-lg">
+                    {serviceTitle}
+                  </h2>
+                  {variationTitle ? (
+                    <p className="mt-0.5 text-xs font-semibold text-[#C86A37] sm:text-sm">
+                      {variationTitle}
+                    </p>
+                  ) : null}
+                </div>
+                <span
+                  className={[
+                    "shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap",
+                    getEffectiveBookingStatusColor(booking),
+                  ].join(" ")}
+                >
+                  {getEffectiveBookingStatusLabel(booking)}
                 </span>
+              </div>
+
+              {durationMinutes > 0 ? (
+                <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                  <Clock className="size-3.5 text-[#C86A37]" />
+                  <span>{durationMinutes} mins</span>
+                </div>
               ) : null}
             </div>
           </div>
         </div>
-      </section>
 
-      {/* 2. SELECTED DATE & TIME SLOT */}
-      <section className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-xs">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#C86A37]">
-            <Calendar className="size-4" />
-            Scheduled Date &amp; Time
-          </div>
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <div>
-              <div className="text-xs text-[#64748b]">Date</div>
-              <div className="mt-0.5 text-sm font-bold text-[#0a0f1c]">
-                {booking.bookingDate ?? booking.scheduledSlotDate ?? booking.date ?? "—"}
+        {/* Active Interactive Approval & Payment Banners */}
+        {showOtp ? (
+          <div className="rounded-[24px] border border-purple-200 bg-purple-50/90 p-4 shadow-xs sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-extrabold text-[#0a0f1c] sm:text-base">
+                  Start Service OTP
+                </h3>
+                <p className="mt-0.5 text-xs text-[#64748b]">
+                  Share this code with your partner when they arrive to begin work.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-purple-300 bg-white px-4 py-2 font-mono text-2xl font-black tracking-[0.25em] text-[#0a0f1c]">
+                {String(booking.otp)}
               </div>
             </div>
-            <div>
-              <div className="text-xs text-[#64748b]">Time Slot</div>
+          </div>
+        ) : null}
+
+        {user ? <BookingPaymentRequestBanner booking={booking} customerId={user.uid} /> : null}
+        {user ? (
+          <>
+            <BookingStartFallbackApproval
+              bookingId={booking.id}
+              startFallbackRequest={
+                bookingRecord.startFallbackRequest as
+                  | { id?: string; status?: string; requestedAt?: string; expiresAt?: string }
+                  | undefined
+              }
+            />
+            <BookingPauseApproval
+              bookingId={booking.id}
+              pauseRequest={booking.pauseRequest as Record<string, unknown> | undefined}
+            />
+            <BookingExtrasApproval
+              bookingId={booking.id}
+              customerId={user.uid}
+              request={booking.extrasApprovalRequest as Record<string, unknown> | undefined}
+            />
+          </>
+        ) : null}
+      </section>
+
+      {/* 2. BOOKING DETAIL SECTION */}
+      <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
+        <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#C86A37]">
+          Booking Detail
+        </h2>
+        <div className="mt-4 space-y-4">
+          {/* Date & Time Slot */}
+          <div className="flex items-start gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C86A37]">
+              <Calendar className="size-4.5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-slate-500">Date &amp; Time Slot</div>
               <div className="mt-0.5 text-sm font-bold text-[#0a0f1c]">
+                {booking.bookingDate ?? booking.scheduledSlotDate ?? booking.date ?? "—"} ·{" "}
                 {booking.slot ?? booking.scheduledSlotLabel ?? booking.time ?? "—"}
               </div>
             </div>
           </div>
-        </div>
 
-        {/* 3. CUSTOMER SERVICE ADDRESS */}
-        <div className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#C86A37]">
-              <MapPin className="size-4" />
-              Service Address
+          {/* Service Address */}
+          <div className="flex items-start gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C86A37]">
+              <MapPin className="size-4.5" />
             </div>
-            {addrObj.type ? (
-              <span className="rounded-full bg-[#FFF7ED] px-2.5 py-0.5 text-[11px] font-bold text-[#C86A37]">
-                {String(addrObj.type)}
-              </span>
-            ) : null}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-slate-500">Service Address</span>
+                {addrObj.type ? (
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                    {String(addrObj.type)}
+                  </span>
+                ) : null}
+              </div>
+              <p className="mt-0.5 text-sm font-medium leading-relaxed text-[#0a0f1c]">
+                {formatAddressForDisplay(booking.address)}
+              </p>
+              {hasAddressCoords ? (
+                <a
+                  href={`https://www.google.com/maps?q=${addrLat},${addrLng}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-[#C86A37] hover:underline"
+                >
+                  <ExternalLink className="size-3.5" /> View pin on Google Maps
+                </a>
+              ) : null}
+            </div>
           </div>
-          <p className="mt-2.5 text-sm font-medium leading-relaxed text-[#0a0f1c]">
-            {formatAddressForDisplay(booking.address)}
-          </p>
-          {hasAddressCoords ? (
-            <a
-              href={`https://www.google.com/maps?q=${addrLat},${addrLng}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-[#C86A37] hover:underline"
+
+          {/* Booking ID with one-tap copy */}
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50/80 px-3.5 py-2.5">
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold text-slate-500">Booking ID</div>
+              <div className="truncate font-mono text-sm font-extrabold text-[#0a0f1c]">
+                {displayCode}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void copyBookingCode(displayCode)}
+              aria-label="Copy Booking ID"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs transition active:scale-95 hover:bg-slate-50"
             >
-              <ExternalLink className="size-3.5" /> View pin on Google Maps
-            </a>
-          ) : null}
+              {copiedCode ? (
+                <>
+                  <Check className="size-3.5 text-emerald-600" />
+                  <span className="text-emerald-700">Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="size-3.5" />
+                  <span>Copy</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </section>
 
-      {/* 4. PAYMENT OPTION (Only shown if payment is still pending / Pay Later) */}
-      {!isPaidOnline && !isCancelled ? (
-        <section className="rounded-[24px] border border-orange-200 bg-orange-50/80 p-5 shadow-xs sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[#C86A37] text-white">
-                <CreditCard className="size-5" />
-              </div>
-              <div>
-                <h2 className="text-base font-extrabold text-[#0a0f1c] sm:text-lg">
-                  Payment Pending — Pay Now
-                </h2>
-                <p className="mt-0.5 text-xs text-[#64748b] sm:text-sm">
-                  Pay securely via UPI, Card, or Netbanking. Or pay after service completion.
-                </p>
-                {payOnlineError ? (
-                  <p className="mt-2 text-xs font-semibold text-red-600">{payOnlineError}</p>
-                ) : null}
-              </div>
-            </div>
-            <Button
-              className="w-full rounded-full bg-[#C86A37] px-6 font-bold text-white shadow-sm hover:bg-[#A85028] sm:w-auto"
-              disabled={payOnlineBusy || !user}
-              onClick={() => void handlePayOnline()}
-            >
-              {payOnlineBusy ? (
-                <>
-                  <Loader2 className="mr-2 size-4 animate-spin" /> Opening Razorpay...
-                </>
-              ) : (
-                `Pay Now ₹${total}`
-              )}
-            </Button>
-          </div>
-        </section>
-      ) : null}
-
-      {/* Active workflow cards: OTP, Partner Payment Request, Pause Approval, Extras Approval */}
-      {showOtp ? (
-        <section className="rounded-[24px] border border-purple-200 bg-purple-50/90 p-5 shadow-xs sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="text-base font-extrabold text-[#0a0f1c] sm:text-lg">
-                Start Service OTP
-              </h2>
-              <p className="mt-0.5 text-xs text-[#64748b] sm:text-sm">
-                Share this code with your partner when they reach your doorstep to begin work.
-              </p>
-            </div>
-            <div className="rounded-2xl border border-purple-300 bg-white px-5 py-2.5 text-2xl font-black tracking-[0.25em] text-[#0a0f1c]">
-              {String(booking.otp)}
-            </div>
-          </div>
-        </section>
-      ) : null}
-
-      {user ? <BookingPaymentRequestBanner booking={booking} customerId={user.uid} /> : null}
-      {user ? (
-        <>
-          <BookingStartFallbackApproval
-            bookingId={booking.id}
-            startFallbackRequest={
-              (booking as unknown as Record<string, unknown>).startFallbackRequest as
-                | { id?: string; status?: string; requestedAt?: string; expiresAt?: string }
-                | undefined
-            }
-          />
-          <BookingPauseApproval
-            bookingId={booking.id}
-            pauseRequest={booking.pauseRequest as Record<string, unknown> | undefined}
-          />
-          <BookingExtrasApproval
-            bookingId={booking.id}
-            customerId={user.uid}
-            request={booking.extrasApprovalRequest as Record<string, unknown> | undefined}
-          />
-        </>
-      ) : null}
-
-      {/* 5. LIVE BOOKING STATUS TIMELINE */}
+      {/* 3. BOOKING STATUS TIMELINE + LIVE TRACKING */}
       <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-extrabold text-[#0a0f1c] sm:text-lg">
-            Live Booking Status
-          </h2>
+          <h2 className="text-base font-extrabold text-[#0a0f1c]">Booking Status Timeline</h2>
           {isCancelled ? (
             <span className="rounded-full bg-red-100 px-3 py-0.5 text-xs font-bold text-red-700">
               Cancelled
+            </span>
+          ) : isVisitOnly ? (
+            <span className="rounded-full bg-amber-100 px-3 py-0.5 text-xs font-bold text-amber-800">
+              Visit Only
             </span>
           ) : null}
         </div>
@@ -626,17 +706,14 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
               </div>
               {step.at ? (
                 <div className="mt-0.5 text-xs text-[#64748b]">
-                  {step.at.toLocaleString("en-IN", {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  })}
+                  {formatIstDateTime(step.at)}
                 </div>
               ) : null}
             </div>
           ))}
         </div>
 
-        {!technician && !isCompleted && !isCancelled ? (
+        {!partnerAssigned && !isTerminal ? (
           <div className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/70 p-4">
             <Sparkles className="mt-0.5 size-5 shrink-0 text-[#C86A37]" />
             <div>
@@ -651,25 +728,23 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
         ) : null}
       </section>
 
-      {/* 6. LIVE PARTNER TRACKING */}
-      {technician && !isCompleted && !isCancelled ? (
+      {technician && !isTerminal ? (
         <LivePartnerTracking booking={booking} technician={technician} />
       ) : null}
 
-      {/* 7. PARTNER DETAILS SECTION */}
-      {technician ? (
+      {/* 4. SERVICE PARTNER DETAIL SECTION */}
+      {partnerAssigned ? (
         <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
-          <h2 className="text-base font-extrabold text-[#0a0f1c] sm:text-lg">
-            Assigned Service Partner
-          </h2>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+          <h2 className="text-base font-extrabold text-[#0a0f1c]">Service Partner Detail</h2>
+          <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3.5">
               <div className="relative size-14 shrink-0 overflow-hidden rounded-full border border-[#C86A37]/25 bg-slate-100">
-                {technician.profilePhotoUrl ? (
+                {partnerPhoto ? (
                   <Image
-                    src={technician.profilePhotoUrl}
-                    alt={technician.name ?? "Partner"}
+                    src={partnerPhoto}
+                    alt={partnerName}
                     fill
+                    sizes="56px"
                     className="object-cover"
                   />
                 ) : (
@@ -678,57 +753,249 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
                   </div>
                 )}
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-base font-bold text-[#0a0f1c]">
-                    {technician.name ?? "Service Partner"}
-                  </span>
+                  <span className="text-base font-extrabold text-[#0a0f1c]">{partnerName}</span>
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
-                    <ShieldCheck className="size-3 text-emerald-600" /> KYC Verified
+                    <ShieldCheck className="size-3 text-emerald-600" />
+                    Verified Partner
                   </span>
                 </div>
-                <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-[#64748b]">
-                  {typeof technician.rating === "number" ? (
-                    <span className="inline-flex items-center gap-1 font-semibold text-[#0a0f1c]">
-                      <Star className="size-3.5 fill-amber-400 text-amber-400" />
-                      {technician.rating.toFixed(1)} rating
-                    </span>
-                  ) : null}
-                  {technician.phone && !isCompleted && !isCancelled ? (
-                    <span>Phone: {technician.phone}</span>
-                  ) : null}
-                </div>
+                {partnerRating ? (
+                  <div className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-[#0a0f1c]">
+                    <Star className="size-3.5 fill-amber-400 text-amber-400" />
+                    <span>{partnerRating}</span>
+                    <span className="font-medium text-slate-500">rating</span>
+                  </div>
+                ) : (
+                  <div className="mt-1 text-xs font-medium text-slate-500">
+                    Background checked &amp; trained
+                  </div>
+                )}
               </div>
             </div>
 
-            {!isCompleted && !isCancelled ? (
+            {!isTerminal ? (
               <div className="flex flex-wrap items-center gap-2">
-                {technician.phone ? (
+                {partnerPhone ? (
                   <a
-                    href={`tel:${technician.phone}`}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 text-xs font-bold text-slate-800 shadow-2xs transition hover:bg-slate-50"
+                    href={`tel:${partnerPhone}`}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 text-xs font-bold text-slate-800 shadow-2xs transition active:scale-95 hover:bg-slate-50"
                   >
                     <Phone className="size-3.5 text-[#C86A37]" />
-                    Call Partner
+                    Call
                   </a>
-                ) : null}
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    className="inline-flex h-10 items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-4 text-xs font-bold text-slate-400 cursor-not-allowed"
+                  >
+                    <Phone className="size-3.5" />
+                    Call
+                  </button>
+                )}
                 {user ? (
                   <BookingChatLauncher
                     bookingId={booking.id}
                     mode="booking"
-                    counterpartyName={technician.name || undefined}
+                    label="Chat"
+                    counterpartyName={partnerName}
                   />
                 ) : null}
               </div>
-            ) : null}
+            ) : (
+              <span className="inline-flex self-start rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold text-slate-500 sm:self-auto">
+                Call &amp; Chat closed
+              </span>
+            )}
           </div>
         </section>
       ) : null}
 
-      {/* Pause/Resume & Completion Photos + Customer Rating */}
+      {/* 5. RESCHEDULE VISIT SECTION */}
+      {!hasStarted && !isTerminal ? (
+        <BookingReschedulePanel booking={booking} bookingId={booking.id} />
+      ) : null}
+
+      {/* 6. BILL SUMMARY SECTION */}
+      <section className="rounded-[24px] border border-[#C86A37]/20 bg-[#FFF7ED]/60 p-5 shadow-xs sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-extrabold uppercase tracking-wide text-[#C86A37]">
+            Bill Summary
+          </h2>
+          <span
+            className={[
+              "rounded-full px-2.5 py-0.5 text-[11px] font-bold",
+              isPaidOnline
+                ? "bg-emerald-100 text-emerald-800"
+                : isCancelled
+                  ? "bg-slate-200 text-slate-700"
+                  : "bg-white text-slate-700",
+            ].join(" ")}
+          >
+            {paymentStatusStr === "CASH_COLLECTED"
+              ? "Cash Collected"
+              : isPaidOnline
+                ? "Paid Online"
+                : isCancelled
+                  ? "Cancelled"
+                  : "Pay Later / Due"}
+          </span>
+        </div>
+
+        <div className="mt-4 space-y-2 text-sm">
+          <div className="flex justify-between">
+            <span className="text-[#64748b]">Service charge</span>
+            <span className="font-medium text-[#0a0f1c]">₹{serviceCharge}</span>
+          </div>
+          {addedServicesAmount > 0 ? (
+            <div className="flex justify-between">
+              <span className="text-[#64748b]">Additional services</span>
+              <span className="font-medium text-[#0a0f1c]">₹{addedServicesAmount}</span>
+            </div>
+          ) : null}
+          {sparePartValue > 0 ? (
+            <div className="flex justify-between">
+              <span className="text-[#64748b]">Spare parts</span>
+              <span className="font-medium text-[#0a0f1c]">₹{sparePartValue}</span>
+            </div>
+          ) : null}
+          {visitingCharge > 0 ? (
+            <div className="flex justify-between">
+              <span className="text-[#64748b]">Visiting charge</span>
+              <span className="font-medium text-[#0a0f1c]">₹{visitingCharge}</span>
+            </div>
+          ) : null}
+          {convenienceFee > 0 ? (
+            <div className="flex justify-between">
+              <span className="text-[#64748b]">Platform &amp; Convenience Fee</span>
+              <span className="font-medium text-[#0a0f1c]">₹{convenienceFee}</span>
+            </div>
+          ) : null}
+          {gstAmount > 0 ? (
+            <div className="flex justify-between">
+              <span className="text-[#64748b]">Taxes &amp; GST</span>
+              <span className="font-medium text-[#0a0f1c]">₹{gstAmount}</span>
+            </div>
+          ) : null}
+          {discountAmount > 0 ? (
+            <div className="flex justify-between text-emerald-700">
+              <span>Promo discount</span>
+              <span>-₹{discountAmount}</span>
+            </div>
+          ) : null}
+          <div className="flex justify-between border-t border-orange-200 pt-3 text-base">
+            <span className="font-bold text-[#0a0f1c]">Total Payable</span>
+            <span className="font-black text-[#0a0f1c]">₹{total}</span>
+          </div>
+        </div>
+
+        {/* Pending Online Payment CTA */}
+        {!isPaidOnline && !isCancelled ? (
+          <div className="mt-4 border-t border-orange-200/80 pt-4">
+            <Button
+              className="w-full rounded-full bg-[#C86A37] px-6 font-bold text-white shadow-sm hover:bg-[#A85028] sm:w-auto"
+              disabled={payOnlineBusy || !user}
+              onClick={() => void handlePayOnline()}
+            >
+              {payOnlineBusy ? (
+                <>
+                  <Loader2 className="mr-2 size-4 animate-spin" /> Opening Razorpay...
+                </>
+              ) : (
+                <>
+                  <CreditCard className="mr-2 size-4" /> Pay Now ₹{total}
+                </>
+              )}
+            </Button>
+            {payOnlineError ? (
+              <p className="mt-2 text-xs font-semibold text-red-600">{payOnlineError}</p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* Download Invoice inside Bill Summary when Completed or Invoice exists */}
+        {isCompleted || hasInvoice ? (
+          <div className="mt-4 border-t border-orange-200/80 pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full rounded-full border-[#C86A37]/40 bg-white font-bold text-[#C86A37] hover:bg-[#FFF7ED] sm:w-auto"
+              disabled={invoiceBusy || !user}
+              onClick={() => {
+                void (async () => {
+                  if (!user) return;
+                  setInvoiceBusy(true);
+                  setInvoiceError(null);
+                  try {
+                    const token = await user.getIdToken();
+                    let pdfUrl = String(booking.invoicePdfUrl || "").trim();
+                    if (!/res\.cloudinary\.com/i.test(pdfUrl)) {
+                      const generated = await fetch("/api/invoices/generate", {
+                        method: "POST",
+                        headers: {
+                          Authorization: `Bearer ${token}`,
+                          "Content-Type": "application/json",
+                        },
+                        body: JSON.stringify({
+                          bookingId: booking.id,
+                          force: false,
+                          sendEmail: false,
+                        }),
+                      });
+                      const payload = (await generated.json().catch(() => ({}))) as {
+                        error?: string;
+                        pdfUrl?: string;
+                        invoicePdfUrl?: string;
+                      };
+                      pdfUrl = String(payload.pdfUrl || payload.invoicePdfUrl || "").trim();
+                      if (!generated.ok && !/res\.cloudinary\.com/i.test(pdfUrl)) {
+                        throw new Error(payload.error || "Invoice is not ready yet");
+                      }
+                    }
+                    await downloadOwnInvoicePdf({
+                      bookingId: booking.id,
+                      token,
+                      pdfUrl,
+                      fileName: booking.invoiceNumber
+                        ? `${booking.invoiceNumber}.pdf`
+                        : undefined,
+                    });
+                  } catch (e) {
+                    setInvoiceError(
+                      e instanceof Error ? e.message : "Could not download invoice",
+                    );
+                  } finally {
+                    setInvoiceBusy(false);
+                  }
+                })();
+              }}
+            >
+              {invoiceBusy ? (
+                <>
+                  <Loader2 className="mr-2 size-4 animate-spin" /> Preparing invoice...
+                </>
+              ) : (
+                <>
+                  <FileDown className="mr-2 size-4" /> Download Invoice
+                </>
+              )}
+            </Button>
+            {booking.invoiceNumber ? (
+              <p className="mt-2 text-xs text-[#64748b]">Invoice: {booking.invoiceNumber}</p>
+            ) : null}
+            {invoiceError ? (
+              <p className="mt-2 text-xs font-semibold text-red-600">{invoiceError}</p>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
+
+      {/* Optional Evidence & Rating Sections */}
       {Array.isArray(booking.pauseHistory) && booking.pauseHistory.length > 0 ? (
         <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
-          <h2 className="text-base font-extrabold text-[#0a0f1c] sm:text-lg">
+          <h2 className="text-base font-extrabold text-[#0a0f1c]">
             Pause &amp; Resume Evidence
           </h2>
           <div className="mt-4 space-y-4">
@@ -753,6 +1020,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
                       <img
                         src={String(entry.damagedPartImageUrl)}
                         alt="Inspection photo"
+                        loading="lazy"
                         className="h-36 w-full rounded-lg border object-cover"
                       />
                     </div>
@@ -766,6 +1034,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
                       <img
                         src={String(entry.resumePartImageUrl)}
                         alt="Work resumed progress"
+                        loading="lazy"
                         className="h-36 w-full rounded-lg border object-cover"
                       />
                     </div>
@@ -780,9 +1049,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
       {Array.isArray(bookingRecord.completionPhotos) &&
       (bookingRecord.completionPhotos as Array<{ url?: string }>).length > 0 ? (
         <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
-          <h2 className="text-base font-extrabold text-[#0a0f1c] sm:text-lg">
-            Completed Job Photos
-          </h2>
+          <h2 className="text-base font-extrabold text-[#0a0f1c]">Completed Job Photos</h2>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {(bookingRecord.completionPhotos as Array<{ url?: string }>).map((ph, idx) =>
               ph?.url ? (
@@ -791,6 +1058,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
                   key={idx}
                   src={ph.url}
                   alt={`Completion proof ${idx + 1}`}
+                  loading="lazy"
                   className="h-32 w-full rounded-xl border object-cover"
                 />
               ) : null,
@@ -807,7 +1075,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
                 <Star className="size-6 fill-[#F59E0B] text-[#F59E0B]" />
               </div>
               <div>
-                <h2 className="text-base font-extrabold text-[#0a0f1c] sm:text-lg">
+                <h2 className="text-base font-extrabold text-[#0a0f1c]">
                   {booking.customerRating != null
                     ? "Your Rating & Review"
                     : "Rate Your Service Experience"}
@@ -880,366 +1148,194 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
         </section>
       ) : null}
 
-      {canClaimFreeRevisit ? (
-        <section className="rounded-[24px] border border-[#C86A37]/30 bg-[#FFF7ED] p-5 text-center shadow-xs sm:p-6">
-          <h2 className="text-base font-extrabold text-[#0a0f1c] sm:text-lg">
-            Free revisit available
-          </h2>
-          <p className="mt-1.5 text-xs text-[#64748b] sm:text-sm">
-            Same technician will handle this revisit. Remaining: {revisitLeft}
-          </p>
+      {/* 7. HELP SECTION (Support Chat, Cancel Booking, Warranty Revisit) */}
+      <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
+        <div className="flex items-start gap-3">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-[#C86A37]">
+            <HelpCircle className="size-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-extrabold text-[#0a0f1c]">Help &amp; Support</h2>
+            <p className="mt-0.5 text-xs text-[#64748b]">
+              Chat with our support team, cancel an eligible visit, or claim a warranty revisit.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2.5">
+          {user ? (
+            <BookingChatLauncher
+              bookingId={booking.id}
+              mode="customer_support"
+              label="Help & Support Chat"
+            />
+          ) : null}
+
+          {canCancel ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-full border-red-200 text-red-700 hover:bg-red-50"
+              onClick={() => {
+                setCancelError(null);
+                setCancelModalOpen(true);
+              }}
+            >
+              Cancel Booking
+            </Button>
+          ) : null}
+
+          {canClaimFreeRevisit ? (
+            <Link
+              href={`${getBookPath({
+                id: String(booking.serviceId || ""),
+                name: String(booking.serviceName || ""),
+              })}?revisitFrom=${booking.id}`}
+              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-emerald-600 px-4 text-xs font-bold text-white transition hover:bg-emerald-700"
+            >
+              <ShieldCheck className="size-3.5" />
+              Warranty Revisit ({revisitLeft} left)
+            </Link>
+          ) : null}
+
           <Link
-            href={`${getBookPath({
-              id: String(booking.serviceId || ""),
-              name: String(booking.serviceName || ""),
-            })}?revisitFrom=${booking.id}`}
-            className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#C86A37] px-6 py-2.5 text-sm font-bold text-white transition hover:bg-[#A85028]"
+            href="/refund"
+            className="inline-flex h-10 items-center rounded-full border border-slate-200 px-4 text-xs font-bold text-slate-700 hover:bg-slate-50"
           >
-            Claim Free Revisit
+            Cancellation Policy
           </Link>
-        </section>
-      ) : null}
+        </div>
 
-      {/* 8. RESCHEDULE BOOKING SECTION */}
-      <BookingReschedulePanel booking={booking} bookingId={booking.id} />
-
-      {/* 9. CANCEL BOOKING SECTION */}
-      {canCancel ? (
-        <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
-          <h2 className="text-base font-extrabold text-[#0a0f1c] sm:text-lg">
-            Cancel Booking
-          </h2>
-          <p className="mt-1 text-xs text-[#64748b] sm:text-sm">
+        {canCancel ? (
+          <p className="mt-3 text-xs text-[#64748b]">
             Free cancellation up to 2 hours before the slot. Within 2 hours, a 5% fee applies.
             {cancelEval.reason === "LATE_FEE"
               ? ` Late cancellation fee: ₹${cancelEval.chargeAmount}. Refund: ₹${cancelEval.refundAmount}.`
               : ""}
           </p>
-          <Button
-            variant="outline"
-            className="mt-4 w-full rounded-full border-red-200 text-red-700 hover:bg-red-50 sm:w-auto"
-            onClick={() => {
-              setCancelError(null);
-              setCancelModalOpen(true);
-            }}
-          >
-            Cancel booking
-          </Button>
-        </section>
-      ) : null}
-
-      {/* 10. FULL PAYMENT SUMMARY */}
-      <section className="rounded-[24px] border border-[#C86A37]/20 bg-[#FFF7ED]/60 p-5 shadow-xs sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-extrabold uppercase tracking-wide text-[#C86A37]">
-            Payment Summary
-          </h2>
-          <span
-            className={[
-              "rounded-full px-2.5 py-0.5 text-[11px] font-bold",
-              isPaidOnline
-                ? "bg-emerald-100 text-emerald-800"
-                : isCancelled
-                  ? "bg-slate-200 text-slate-700"
-                  : "bg-white text-slate-700",
-            ].join(" ")}
-          >
-            {paymentStatusStr === "CASH_COLLECTED"
-              ? "Cash Collected"
-              : isPaidOnline
-                ? "Paid Online"
-                : isCancelled
-                  ? "Cancelled"
-                  : "Pay Later / Due"}
-          </span>
-        </div>
-
-        <div className="mt-4 space-y-2 text-sm">
-          <div className="flex justify-between">
-            <span className="text-[#64748b]">Service charge</span>
-            <span className="font-medium text-[#0a0f1c]">₹{serviceCharge}</span>
-          </div>
-          {addedServicesAmount > 0 ? (
-            <div className="flex justify-between">
-              <span className="text-[#64748b]">Additional services</span>
-              <span className="font-medium text-[#0a0f1c]">₹{addedServicesAmount}</span>
-            </div>
-          ) : null}
-          {sparePartValue > 0 ? (
-            <div className="flex justify-between">
-              <span className="text-[#64748b]">Spare parts</span>
-              <span className="font-medium text-[#0a0f1c]">₹{sparePartValue}</span>
-            </div>
-          ) : null}
-          {visitingCharge > 0 ? (
-            <div className="flex justify-between">
-              <span className="text-[#64748b]">Visiting charge</span>
-              <span className="font-medium text-[#0a0f1c]">₹{visitingCharge}</span>
-            </div>
-          ) : null}
-          {convenienceFee > 0 ? (
-            <div className="flex justify-between">
-              <span className="text-[#64748b]">Convenience &amp; safety fee</span>
-              <span className="font-medium text-[#0a0f1c]">₹{convenienceFee}</span>
-            </div>
-          ) : null}
-          {gstAmount > 0 ? (
-            <div className="flex justify-between">
-              <span className="text-[#64748b]">Taxes &amp; GST</span>
-              <span className="font-medium text-[#0a0f1c]">₹{gstAmount}</span>
-            </div>
-          ) : null}
-          {discountAmount > 0 ? (
-            <div className="flex justify-between text-emerald-700">
-              <span>Promo discount</span>
-              <span>-₹{discountAmount}</span>
-            </div>
-          ) : null}
-          <div className="flex justify-between border-t border-orange-200 pt-3 text-base">
-            <span className="font-bold text-[#0a0f1c]">Total Payable</span>
-            <span className="font-black text-[#0a0f1c]">₹{total}</span>
-          </div>
-        </div>
-
-        {isCompleted ? (
-          <div className="mt-4 border-t border-orange-200/80 pt-4">
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full rounded-full border-[#C86A37]/40 bg-white font-bold text-[#C86A37] hover:bg-[#FFF7ED] sm:w-auto"
-              disabled={invoiceBusy || !user}
-              onClick={() => {
-                void (async () => {
-                  if (!user) return;
-                  setInvoiceBusy(true);
-                  setInvoiceError(null);
-                  try {
-                    const token = await user.getIdToken();
-                    let pdfUrl = String(booking.invoicePdfUrl || "").trim();
-                    if (!/res\.cloudinary\.com/i.test(pdfUrl)) {
-                      const generated = await fetch("/api/invoices/generate", {
-                        method: "POST",
-                        headers: {
-                          Authorization: `Bearer ${token}`,
-                          "Content-Type": "application/json",
-                        },
-                        body: JSON.stringify({
-                          bookingId: booking.id,
-                          force: false,
-                          sendEmail: false,
-                        }),
-                      });
-                      const payload = (await generated.json().catch(() => ({}))) as {
-                        error?: string;
-                        pdfUrl?: string;
-                        invoicePdfUrl?: string;
-                      };
-                      pdfUrl = String(payload.pdfUrl || payload.invoicePdfUrl || "").trim();
-                      if (!generated.ok && !/res\.cloudinary\.com/i.test(pdfUrl)) {
-                        throw new Error(payload.error || "Invoice is not ready yet");
-                      }
-                    }
-                    await downloadOwnInvoicePdf({
-                      bookingId: booking.id,
-                      token,
-                      pdfUrl,
-                      fileName: booking.invoiceNumber
-                        ? `${booking.invoiceNumber}.pdf`
-                        : undefined,
-                    });
-                  } catch (e) {
-                    setInvoiceError(
-                      e instanceof Error ? e.message : "Could not download invoice",
-                    );
-                  } finally {
-                    setInvoiceBusy(false);
-                  }
-                })();
-              }}
-            >
-              {invoiceBusy ? (
-                <>
-                  <Loader2 className="mr-2 size-4 animate-spin" /> Preparing invoice...
-                </>
-              ) : (
-                <>
-                  <FileDown className="mr-2 size-4" /> Download Invoice PDF
-                </>
-              )}
-            </Button>
-            {booking.invoiceNumber ? (
-              <p className="mt-2 text-xs text-[#64748b]">
-                Invoice: {booking.invoiceNumber}
-              </p>
-            ) : null}
-            {invoiceError ? (
-              <p className="mt-2 text-xs font-semibold text-red-600">{invoiceError}</p>
-            ) : null}
-          </div>
         ) : null}
       </section>
 
-      {/* 11. HELP / SUPPORT SECTION */}
-      <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-[#C86A37]">
-              <HelpCircle className="size-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-extrabold text-[#0a0f1c]">
-                Need Help with This Booking?
-              </h2>
-              <p className="mt-0.5 text-xs text-[#64748b]">
-                Reach our customer care team for instant support, refunds, or service questions.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {user ? (
-              <BookingChatLauncher
-                bookingId={booking.id}
-                mode="customer_support"
-                label="Booking Support Chat"
-              />
-            ) : null}
-            <Link
-              href="/contact"
-              className="inline-flex h-10 items-center rounded-full border border-slate-200 px-4 text-xs font-bold text-slate-700 hover:bg-slate-50"
+      {/* Cancel Confirmation Modal (Portalized at z-[9990]/[9995]) */}
+      {cancelModalOpen && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-[9990] flex items-end justify-center bg-black/55 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+              onClick={() => {
+                if (!cancelling) setCancelModalOpen(false);
+              }}
             >
-              Contact Us
-            </Link>
-            <Link
-              href="/refund"
-              className="inline-flex h-10 items-center rounded-full border border-slate-200 px-4 text-xs font-bold text-slate-700 hover:bg-slate-50"
-            >
-              Cancellation Policy
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Cancel Confirmation Modal */}
-      {cancelModalOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"
-          onClick={() => {
-            if (!cancelling) setCancelModalOpen(false);
-          }}
-        >
-          <div
-            className="w-full max-w-md rounded-t-[28px] bg-white p-6 shadow-xl sm:rounded-[28px]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="flex size-10 items-center justify-center rounded-full bg-red-100 text-red-600">
-                  <AlertTriangle className="size-5" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-extrabold text-[#0a0f1c]">
-                    Cancel This Booking?
-                  </h3>
-                  <p className="text-xs text-[#64748b]">
-                    {booking.serviceName ?? "Service"}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={cancelling}
-                onClick={() => setCancelModalOpen(false)}
-                className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-                aria-label="Close"
+              <div
+                className="relative z-[9995] w-full max-w-md rounded-t-[28px] bg-white p-6 shadow-2xl sm:rounded-[28px]"
+                onClick={(e) => e.stopPropagation()}
               >
-                <X className="size-5" />
-              </button>
-            </div>
-
-            <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-900">
-              {cancelEval.reason === "LATE_FEE" ? (
-                <span>
-                  Because your scheduled slot is under 2 hours away, a{" "}
-                  <strong>5% cancellation fee (₹{cancelEval.chargeAmount})</strong> applies.
-                  {isPaidOnline
-                    ? ` Refund amount: ₹${cancelEval.refundAmount}.`
-                    : ""}
-                </span>
-              ) : (
-                <span>
-                  <strong>Free cancellation applies.</strong>{" "}
-                  {isPaidOnline
-                    ? `Full refund of ₹${cancelEval.refundAmount} will be processed to your original payment method.`
-                    : "No cancellation charges apply."}
-                </span>
-              )}
-            </div>
-
-            <div className="mt-4">
-              <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Select a reason
-              </div>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {CANCEL_REASONS.map((r) => (
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex size-10 items-center justify-center rounded-full bg-red-100 text-red-600">
+                      <AlertTriangle className="size-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-extrabold text-[#0a0f1c]">
+                        Cancel This Booking?
+                      </h3>
+                      <p className="text-xs text-[#64748b]">{serviceTitle}</p>
+                    </div>
+                  </div>
                   <button
-                    key={r}
                     type="button"
                     disabled={cancelling}
-                    onClick={() => setCancelReason(r)}
-                    className={[
-                      "rounded-full border px-3 py-1.5 text-xs font-semibold transition",
-                      cancelReason === r
-                        ? "border-[#C86A37] bg-[#FFF7ED] text-[#C86A37]"
-                        : "border-slate-200 text-slate-600 hover:border-slate-300",
-                    ].join(" ")}
+                    onClick={() => setCancelModalOpen(false)}
+                    className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                    aria-label="Close"
                   >
-                    {r}
+                    <X className="size-5" />
                   </button>
-                ))}
+                </div>
+
+                <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-900">
+                  {cancelEval.reason === "LATE_FEE" ? (
+                    <span>
+                      Because your scheduled slot is under 2 hours away, a{" "}
+                      <strong>5% cancellation fee (₹{cancelEval.chargeAmount})</strong> applies.
+                      {isPaidOnline ? ` Refund amount: ₹${cancelEval.refundAmount}.` : ""}
+                    </span>
+                  ) : (
+                    <span>
+                      <strong>Free cancellation applies.</strong>{" "}
+                      {isPaidOnline
+                        ? `Full refund of ₹${cancelEval.refundAmount} will be processed to your original payment method.`
+                        : "No cancellation charges apply."}
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-4">
+                  <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Select a reason
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {CANCEL_REASONS.map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        disabled={cancelling}
+                        onClick={() => setCancelReason(r)}
+                        className={[
+                          "rounded-full border px-3 py-1.5 text-xs font-semibold transition",
+                          cancelReason === r
+                            ? "border-[#C86A37] bg-[#FFF7ED] text-[#C86A37]"
+                            : "border-slate-200 text-slate-600 hover:border-slate-300",
+                        ].join(" ")}
+                      >
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {cancelError ? (
+                  <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                    {cancelError}
+                  </p>
+                ) : null}
+
+                <div className="mt-6 flex gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={cancelling}
+                    onClick={() => setCancelModalOpen(false)}
+                    className="flex-1 rounded-full"
+                  >
+                    Keep Booking
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={cancelling}
+                    onClick={() => void onConfirmCancel()}
+                    className="flex-1 rounded-full bg-red-600 font-bold text-white hover:bg-red-700"
+                  >
+                    {cancelling ? (
+                      <>
+                        <Loader2 className="mr-2 size-4 animate-spin" /> Cancelling...
+                      </>
+                    ) : (
+                      "Yes, Cancel Booking"
+                    )}
+                  </Button>
+                </div>
               </div>
-            </div>
-
-            {cancelError ? (
-              <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
-                {cancelError}
-              </p>
-            ) : null}
-
-            <div className="mt-6 flex gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={cancelling}
-                onClick={() => setCancelModalOpen(false)}
-                className="flex-1 rounded-full"
-              >
-                Keep Booking
-              </Button>
-              <Button
-                type="button"
-                disabled={cancelling}
-                onClick={() => void onConfirmCancel()}
-                className="flex-1 rounded-full bg-red-600 font-bold text-white hover:bg-red-700"
-              >
-                {cancelling ? (
-                  <>
-                    <Loader2 className="mr-2 size-4 animate-spin" /> Cancelling...
-                  </>
-                ) : (
-                  "Yes, Cancel Booking"
-                )}
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+            </div>,
+            document.body,
+          )
+        : null}
 
       {booking ? (
         <ReviewModal
           isOpen={reviewModalOpen}
           onClose={() => setReviewModalOpen(false)}
           bookingId={booking.id}
-          serviceName={String(booking.serviceName || "Service")}
+          serviceName={serviceTitle}
           initialRating={
             typeof booking.customerRating === "number" ? booking.customerRating : 5
           }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -126,18 +127,18 @@ export function CartDrawer() {
     router.push("/cart/checkout");
   };
 
-  if (!isCartOpen) return null;
+  if (!isCartOpen || typeof document === "undefined") return null;
 
-  return (
-    <div className="fixed inset-0 z-[100] flex justify-end">
+  return createPortal(
+    <div className="fixed inset-0 z-[9990] flex justify-end">
       {/* Backdrop */}
       <div
         onClick={closeCart}
-        className="fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity duration-300 animate-in fade-in"
+        className="fixed inset-0 z-[9990] bg-black/50 backdrop-blur-xs transition-opacity duration-300 animate-in fade-in"
       />
 
       {/* Slide-over Drawer */}
-      <div className="relative z-10 flex h-full w-full max-w-md flex-col bg-white shadow-2xl transition-transform duration-300 animate-in slide-in-from-right duration-300">
+      <div className="relative z-[9995] flex h-full w-full max-w-md flex-col bg-white shadow-2xl transition-transform duration-300 animate-in slide-in-from-right duration-300">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 px-4 sm:px-5 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-3.5">
           <div className="flex items-center gap-2.5">
@@ -353,6 +354,7 @@ export function CartDrawer() {
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

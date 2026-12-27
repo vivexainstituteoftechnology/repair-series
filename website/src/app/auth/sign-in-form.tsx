@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
@@ -10,12 +11,14 @@ import {
   useSyncExternalStore,
 } from "react";
 import { onAuthStateChanged } from "firebase/auth";
-import { CheckCircle2, Loader2, RefreshCw } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Capacitor } from "@capacitor/core";
 import {
-  AuthError,
-  AuthShell,
-} from "@/components/auth/auth-shell";
+  AlertCircle,
+  ArrowLeft,
+  ChevronDown,
+  Clock,
+  Loader2,
+} from "lucide-react";
 import { WelcomeNameModal } from "@/components/auth/welcome-name-modal";
 import { isCustomerProfileIncomplete } from "@/components/auth/complete-profile-gate";
 import { PhoneRecaptchaBox } from "@/components/auth/phone-recaptcha";
@@ -52,6 +55,12 @@ type WebOtpCredentialRequestOptions = CredentialRequestOptions & {
 
 type WebOtpCredential = Credential & { code?: string };
 
+function formatCountdown(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
 export function SignInForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -64,11 +73,14 @@ export function SignInForm() {
   const [verifying, setVerifying] = useState(false);
   const [needsNameModal, setNeedsNameModal] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
-  const [created, setCreated] = useState(false);
   const [captchaMountKey, setCaptchaMountKey] = useState(0);
 
+  const isNative = useSyncExternalStore(
+    subscribeNoop,
+    () => Capacitor.isNativePlatform(),
+    () => false,
+  );
   const clientLocSnapshot = useSyncExternalStore(
     subscribeNoop,
     () =>
@@ -76,24 +88,34 @@ export function SignInForm() {
     () => "",
   );
   const [clientHost, clientPort, clientPathWithQuery] = clientLocSnapshot.split("|");
-  const onLocalhost = clientHost === "localhost";
+  const onLocalhost = !isNative && clientHost === "localhost";
   const loopbackAuthUrl = clientLocSnapshot
     ? `http://127.0.0.1${clientPort ? `:${clientPort}` : ""}${clientPathWithQuery || ""}`
     : "http://127.0.0.1:3000/auth";
 
   const verificationInFlightRef = useRef(false);
+  const phoneInputRef = useRef<HTMLInputElement>(null);
 
   const returnUrl =
-    searchParams.get("return") || getAuthReturnUrl() || "/dashboard/bookings";
+    searchParams.get("return") || getAuthReturnUrl() || (isNative ? "/" : "/dashboard/bookings");
 
-  // Cleanup verifier on unmount
   useEffect(() => {
     return () => {
       clearPhoneVerifier();
     };
   }, []);
 
-  // If already logged in, redirect immediately without showing OTP or CAPTCHA
+  // Auto-focus phone input when entering Step 1
+  useEffect(() => {
+    if (step === "phone") {
+      const id = window.setTimeout(() => {
+        phoneInputRef.current?.focus();
+      }, 80);
+      return () => window.clearTimeout(id);
+    }
+  }, [step]);
+
+  // If already logged in, redirect immediately
   useEffect(() => {
     const auth = getAuthClient();
     if (!auth) return undefined;
@@ -112,7 +134,7 @@ export function SignInForm() {
     return () => unsub();
   }, [db, needsNameModal, returnUrl, router, step]);
 
-  // Resend cooldown countdown
+  // Resend cooldown timer
   useEffect(() => {
     if (cooldown <= 0) return;
     const t = window.setTimeout(() => setCooldown((c) => c - 1), 1000);
@@ -132,11 +154,12 @@ export function SignInForm() {
         throw new BlockedAccountError();
       }
     }
-    setCreated(Boolean(resolved.created));
 
     const mustCollectName =
       Boolean(resolved.needsName) ||
-      (customerDoc ? isCustomerProfileIncomplete(customerDoc as Record<string, unknown>) : Boolean(resolved.created));
+      (customerDoc
+        ? isCustomerProfileIncomplete(customerDoc as Record<string, unknown>)
+        : Boolean(resolved.created));
 
     if (mustCollectName) {
       setVerifying(false);
@@ -149,12 +172,11 @@ export function SignInForm() {
     router.replace(returnUrl);
   }, [db, returnUrl, router]);
 
-  // Perform OTP confirmation with duplicate prevention
   const executeVerify = useCallback(
     async (codeToVerify: string) => {
       const clean = codeToVerify.replace(/\D/g, "");
       if (clean.length !== OTP_LENGTH) {
-        setError("Enter the 6-digit OTP.");
+        setError("Enter the 6-digit verification code.");
         return;
       }
       if (verificationInFlightRef.current) return;
@@ -169,7 +191,7 @@ export function SignInForm() {
         setError(
           err instanceof Error
             ? err.message
-            : "Invalid OTP. Please check the code and try again.",
+            : "Invalid verification code. Please try again.",
         );
         verificationInFlightRef.current = false;
         setVerifying(false);
@@ -178,9 +200,9 @@ export function SignInForm() {
     [finishLogin],
   );
 
-  // Automatic WebOTP API Listener (Android Chrome & modern browsers)
+  // Automatic WebOTP API listener (Android Chrome)
   useEffect(() => {
-    if (step !== "otp") return undefined;
+    if (isNative || step !== "otp") return undefined;
     if (typeof window === "undefined" || !("OTPCredential" in window)) return undefined;
 
     const ac = new AbortController();
@@ -196,26 +218,20 @@ export function SignInForm() {
           const detected = content.code.replace(/\D/g, "").slice(0, OTP_LENGTH);
           if (detected.length === OTP_LENGTH) {
             setOtp(detected);
-            setInfoMessage("OTP detected automatically.");
             void executeVerify(detected);
           }
         }
       })
-      .catch((err) => {
-        if (err.name !== "AbortError") {
-          console.debug("[web-otp] listener notice:", err);
-        }
-      });
+      .catch(() => {});
 
     return () => {
       ac.abort();
     };
-  }, [step, executeVerify]);
+  }, [isNative, step, executeVerify]);
 
   const onSendOtp = async (e?: React.FormEvent) => {
     e?.preventDefault();
     setError(null);
-    setInfoMessage(null);
 
     const parsed = parseIndiaMobile(phone);
     if (!parsed.ok) {
@@ -227,7 +243,6 @@ export function SignInForm() {
     try {
       const res = await sendCustomerOtp(parsed.national);
       if (res.alreadySignedIn) {
-        // User already has an active session for this phone number
         await finishLogin();
         return;
       }
@@ -235,7 +250,6 @@ export function SignInForm() {
       setOtp("");
       verificationInFlightRef.current = false;
       setCooldown(RESEND_COOLDOWN_SECONDS);
-      setInfoMessage(`OTP sent to +91 ${formatNationalInput(phone)}`);
     } catch (err) {
       setError(
         err instanceof Error
@@ -251,7 +265,6 @@ export function SignInForm() {
   const onResendOtp = async () => {
     if (cooldown > 0 || loading || verifying) return;
     setError(null);
-    setInfoMessage(null);
     const parsed = parseIndiaMobile(phone);
     if (!parsed.ok) {
       setError(parsed.error);
@@ -264,7 +277,6 @@ export function SignInForm() {
       setOtp("");
       verificationInFlightRef.current = false;
       setCooldown(RESEND_COOLDOWN_SECONDS);
-      setInfoMessage(`New OTP sent to +91 ${formatNationalInput(phone)}`);
     } catch (err) {
       setError(
         err instanceof Error
@@ -276,182 +288,260 @@ export function SignInForm() {
     }
   };
 
-  const onVerifySubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    void executeVerify(otp);
+  const handleHeaderBack = () => {
+    if (step === "otp") {
+      setStep("phone");
+      setOtp("");
+      setError(null);
+      verificationInFlightRef.current = false;
+      return;
+    }
+    if (typeof window !== "undefined" && window.history.length > 1 && !isNative) {
+      router.back();
+    } else {
+      router.push("/");
+    }
   };
 
-  const isPhoneValid = phone.replace(/\D/g, "").length === 10;
-  const isOtpComplete = otp.replace(/\D/g, "").length === OTP_LENGTH;
+  const phoneDigits = phone.replace(/\D/g, "");
+  const isPhoneValid = phoneDigits.length === 10 && /^[6-9]/.test(phoneDigits);
 
   return (
-    <AuthShell
-      title={step === "phone" ? "Sign in" : "Enter Verification Code"}
-      subtitle={
-        step === "phone"
-          ? "Enter your 10-digit mobile number. We'll send an OTP to verify."
-          : `We sent a 6-digit verification code to +91 ${formatNationalInput(phone)}`
-      }
-    >
-      {error ? <AuthError message={error} /> : null}
-
-      {infoMessage ? (
-        <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 animate-in fade-in">
-          <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
-          <span>{infoMessage}</span>
-        </div>
-      ) : null}
-
-      {onLocalhost ? (
-        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 leading-relaxed">
-          Firebase blocks real SMS OTP on <span className="font-bold">localhost</span>.
-          For testing with real Indian numbers, access via{" "}
-          <a className="font-bold underline" href={loopbackAuthUrl}>
-            {loopbackAuthUrl}
-          </a>{" "}
-          (add <span className="font-semibold">127.0.0.1</span> to Firebase Authorized domains). Test phone numbers work on both.
-        </div>
-      ) : null}
-
-      {step === "phone" ? (
-        <form onSubmit={onSendOtp} className="mt-6 space-y-4">
-          <div>
-            <label className="mb-1.5 block text-sm font-semibold text-[#0a0f1c]">
-              Mobile number
-            </label>
-            <div className="flex overflow-hidden rounded-xl border border-gray-200 bg-white transition-all focus-within:border-[#C45508] focus-within:ring-2 focus-within:ring-[#C45508]/20">
-              <span className="flex items-center border-r border-gray-200 bg-gray-50 px-3.5 text-sm font-bold text-[#0a0f1c] select-none">
-                +91
-              </span>
-              <input
-                type="tel"
-                inputMode="numeric"
-                autoComplete="tel-national"
-                value={phone}
-                disabled={loading}
-                onChange={(ev) => setPhone(formatNationalInput(ev.target.value))}
-                placeholder="98765 43210"
-                className="h-12 flex-1 px-3 text-base font-semibold tracking-wide text-slate-900 placeholder:text-gray-400 outline-none"
-              />
-            </div>
-            <p className="mt-1 text-[11px] text-gray-500 font-medium">
-              We&apos;ll auto-verify your OTP via SMS.
-            </p>
-          </div>
-
-          {/* Invisible background reCAPTCHA — no repetitive visible checkbox */}
-          <PhoneRecaptchaBox
-            active
-            remountKey={captchaMountKey}
-            onVerifiedChange={() => {}}
-          />
-
-          <Button
-            type="submit"
-            size="lg"
-            className="w-full rounded-full font-bold cursor-pointer transition-all active:scale-98"
-            disabled={loading || !isPhoneValid}
+    <div className="min-h-[100dvh] bg-white flex flex-col justify-between md:items-center md:justify-center md:bg-[#F8F6F4] md:py-10 md:px-4">
+      <div className="flex flex-1 flex-col justify-between w-full bg-white md:flex-initial md:min-h-[580px] md:max-w-[440px] md:rounded-3xl md:border md:border-slate-200/80 md:shadow-lg md:overflow-hidden">
+        {/* Top bar with back arrow + subtle hairline border */}
+        <div>
+          <header
+            className="flex h-14 items-center border-b border-slate-200/80 bg-white px-2"
+            style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
           >
-            {loading ? (
-              <span className="inline-flex items-center gap-2">
-                <Loader2 className="size-4 animate-spin" />
-                <span>Sending OTP...</span>
-              </span>
-            ) : (
-              "Get OTP"
-            )}
-          </Button>
-        </form>
-      ) : (
-        <form onSubmit={onVerifySubmit} className="mt-6 space-y-5">
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-sm font-semibold text-[#0a0f1c]">
-                Verification code (OTP)
-              </label>
-              <button
-                type="button"
-                onClick={() => {
-                  setStep("phone");
-                  setError(null);
-                  setInfoMessage(null);
-                  // Preserve entered mobile number for quick editing
-                }}
-                className="text-xs font-bold text-[#C86A37] hover:underline"
-              >
-                Change number
-              </button>
-            </div>
-
-            {/* 6-box Segmented OTP Input with auto-focus, paste & WebOTP auto-submit */}
-            <OtpInput
-              value={otp}
-              onChange={(val) => {
-                setOtp(val);
-                if (error) setError(null);
-              }}
-              onComplete={(code) => {
-                void executeVerify(code);
-              }}
-              disabled={loading || verifying}
-              hasError={Boolean(error)}
-              autoFocus
-            />
-
-            <p className="mt-2 text-center text-xs text-gray-500 font-medium">
-              Auto-fills on supported Android &amp; iOS devices.
-            </p>
-          </div>
-
-          <Button
-            type="submit"
-            size="lg"
-            className="w-full rounded-full font-bold cursor-pointer transition-all active:scale-98"
-            disabled={loading || verifying || !isOtpComplete}
-          >
-            {verifying ? (
-              <span className="inline-flex items-center gap-2">
-                <Loader2 className="size-4 animate-spin" />
-                <span>Verifying code...</span>
-              </span>
-            ) : (
-              "Verify & Proceed"
-            )}
-          </Button>
-
-          <div className="flex items-center justify-between pt-1 text-sm border-t border-gray-100">
-            <span className="text-xs text-slate-500 font-medium">
-              Didn&apos;t receive code?
-            </span>
-
             <button
               type="button"
-              disabled={loading || verifying || cooldown > 0}
-              onClick={onResendOtp}
-              className={`inline-flex items-center gap-1.5 text-xs font-bold transition-colors ${
-                cooldown > 0
-                  ? "text-slate-400 cursor-not-allowed"
-                  : "text-[#C86A37] hover:text-[#A85028] cursor-pointer"
+              onClick={handleHeaderBack}
+              aria-label={step === "otp" ? "Back to phone number" : "Go back"}
+              className="flex size-10 items-center justify-center rounded-full text-slate-800 transition active:scale-95 hover:bg-slate-100"
+            >
+              <ArrowLeft className="size-5" />
+            </button>
+          </header>
+
+          {/* Main Left-Aligned Content */}
+          <div className="px-6 pt-8 pb-6">
+            {step === "phone" ? (
+              <form id="rs-phone-form" onSubmit={onSendOtp} className="space-y-6">
+                {/* Brand Copper Phone + soft peach message bubble icon (matches reference) */}
+                <div className="inline-flex" aria-hidden="true">
+                  <svg width="44" height="44" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="20" y="6" width="18" height="14" rx="4" fill="#FDE7DD" />
+                    <path d="M24 20L20 24V20H24Z" fill="#FDE7DD" />
+                    <path
+                      d="M15.8 10.6C15.1 9.1 13.7 8.4 12.1 8.6L9.4 9C7.8 9.2 6.7 10.6 6.9 12.2C8.3 22.8 16.2 30.7 26.8 32.1C28.4 32.3 29.8 31.2 30 29.6L30.4 26.9C30.6 25.3 29.9 23.9 28.4 23.2L24.9 21.5C23.5 20.8 21.8 21.2 20.9 22.4L19.4 24.2C16.9 22.8 14.8 20.7 13.4 18.2L15.2 16.7C16.4 15.8 16.8 14.1 16.1 12.7L15.8 10.6Z"
+                      fill="#C86A37"
+                    />
+                  </svg>
+                </div>
+
+                <div>
+                  <h1 className="text-[26px] font-extrabold tracking-tight leading-tight text-[#0A0F1C]">
+                    Enter your phone number
+                  </h1>
+                  <p className="mt-2 text-sm leading-relaxed text-[#64748B]">
+                    We&apos;ll send you a text with a verification code. Standard tariff may apply.
+                  </p>
+                </div>
+
+                {/* Single unified rounded input container */}
+                <div
+                  className={`flex h-13 w-full overflow-hidden rounded-xl border bg-white transition-all ${
+                    error
+                      ? "border-rose-400 ring-2 ring-rose-100"
+                      : "border-[#E2E8F0] focus-within:border-[#C86A37] focus-within:ring-2 focus-within:ring-[#C86A37]/20"
+                  }`}
+                >
+                  <div className="flex shrink-0 items-center gap-1 border-r border-[#E2E8F0] bg-white px-3.5 text-sm font-semibold text-[#1E293B] select-none">
+                    <span>+91</span>
+                    <ChevronDown className="size-3.5 text-[#64748B]" />
+                  </div>
+                  <input
+                    ref={phoneInputRef}
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel"
+                    maxLength={10}
+                    value={phoneDigits}
+                    disabled={loading}
+                    onChange={(ev) => {
+                      const clean = formatNationalInput(ev.target.value).replace(/\D/g, "").slice(0, 10);
+                      setPhone(clean);
+                      if (error) setError(null);
+                    }}
+                    placeholder="Phone number"
+                    aria-label="Phone number"
+                    className="min-w-0 flex-1 bg-transparent px-3.5 text-base font-semibold tracking-wide text-[#0A0F1C] placeholder:text-[#94A3B8] placeholder:font-medium outline-none"
+                  />
+                </div>
+
+                {error ? (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+                  >
+                    <AlertCircle className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                    <span className="leading-snug">{error}</span>
+                  </div>
+                ) : null}
+
+                {onLocalhost ? (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900">
+                    Real SMS OTP is blocked on <span className="font-bold">localhost</span>. Use{" "}
+                    <a className="font-bold underline" href={loopbackAuthUrl}>
+                      {loopbackAuthUrl}
+                    </a>{" "}
+                    or Firebase test phone numbers.
+                  </div>
+                ) : null}
+
+                {!isNative ? (
+                  <PhoneRecaptchaBox
+                    active
+                    remountKey={captchaMountKey}
+                    onVerifiedChange={() => {}}
+                  />
+                ) : null}
+              </form>
+            ) : (
+              <div className="space-y-6">
+                {/* Outlined phone with Brand Copper SMS bubble & dots (matches reference) */}
+                <div className="inline-flex" aria-hidden="true">
+                  <svg width="46" height="46" viewBox="0 0 46 46" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="14" y="6" width="22" height="34" rx="3.5" stroke="#0A0F1C" strokeWidth="2.2" fill="#FFFFFF" />
+                    <line x1="21" y1="35" x2="29" y2="35" stroke="#0A0F1C" strokeWidth="2.2" strokeLinecap="round" />
+                    <rect x="4" y="13" width="22" height="14" rx="3" fill="#C86A37" />
+                    <path d="M10 27L6 31V27H10Z" fill="#C86A37" />
+                    <circle cx="9.5" cy="20" r="1.4" fill="#FFFFFF" />
+                    <circle cx="13.5" cy="20" r="1.4" fill="#FFFFFF" />
+                    <circle cx="17.5" cy="20" r="1.4" fill="#FFFFFF" />
+                    <circle cx="21.5" cy="20" r="1.4" fill="#FFFFFF" />
+                  </svg>
+                </div>
+
+                <div>
+                  <h1 className="text-[26px] font-extrabold tracking-tight leading-tight text-[#0A0F1C]">
+                    Enter verification code
+                  </h1>
+                  <p className="mt-2 text-sm leading-relaxed text-[#64748B]">
+                    A 6-digit verification code has been sent on{" "}
+                    <span className="font-semibold text-[#1E293B]">+91 {phoneDigits}</span>
+                  </p>
+                </div>
+
+                <div>
+                  <OtpInput
+                    value={otp}
+                    onChange={(val) => {
+                      setOtp(val);
+                      if (error) setError(null);
+                    }}
+                    onComplete={(code) => {
+                      void executeVerify(code);
+                    }}
+                    disabled={loading || verifying}
+                    hasError={Boolean(error)}
+                    autoFocus
+                  />
+
+                  {verifying ? (
+                    <div className="mt-4 flex items-center gap-2 text-xs font-semibold text-[#C86A37]">
+                      <Loader2 className="size-4 animate-spin" />
+                      <span>Verifying code...</span>
+                    </div>
+                  ) : null}
+                </div>
+
+                {error ? (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+                  >
+                    <AlertCircle className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                    <span className="leading-snug">{error}</span>
+                  </div>
+                ) : null}
+
+                {/* Subtle dashed divider + Resend row */}
+                <div className="border-t border-dashed border-[#E2E8F0] pt-5 space-y-3.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-[#1E293B]">Resend the code on</span>
+                    <span className="inline-flex items-center gap-1 font-bold tabular-nums text-[#0A0F1C]">
+                      <Clock className="size-3.5 text-[#0A0F1C]" />
+                      {formatCountdown(cooldown)}
+                    </span>
+                  </div>
+
+                  <div>
+                    <button
+                      type="button"
+                      disabled={loading || verifying || cooldown > 0}
+                      onClick={() => void onResendOtp()}
+                      className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl border px-5 text-xs font-bold transition active:scale-95 ${
+                        cooldown > 0 || loading || verifying
+                          ? "border-[#E2E8F0] bg-white text-[#94A3B8] cursor-not-allowed"
+                          : "border-[#C86A37] bg-white text-[#C86A37] hover:bg-[#FDE7DD]/40"
+                      }`}
+                    >
+                      {loading ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                      <span>SMS</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Bottom-anchored CTA area (Step 1) */}
+        {step === "phone" ? (
+          <div
+            className="bg-white px-6 pt-3 pb-6 space-y-3.5"
+            style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom, 0px))" }}
+          >
+            <p className="text-center text-xs leading-relaxed text-[#64748B]">
+              By continuing, you agree to our{" "}
+              <Link href="/terms" className="font-semibold text-[#C86A37] underline underline-offset-2">
+                T&amp;C
+              </Link>{" "}
+              and{" "}
+              <Link
+                href="/privacy-policy"
+                className="font-semibold text-[#C86A37] underline underline-offset-2"
+              >
+                Privacy policy
+              </Link>
+            </p>
+            <button
+              type="submit"
+              form="rs-phone-form"
+              disabled={loading || !isPhoneValid}
+              className={`flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold transition-all active:scale-[0.98] ${
+                isPhoneValid && !loading
+                  ? "bg-[#C86A37] text-white shadow-sm hover:bg-[#9A4206]"
+                  : "bg-[#F1F5F9] text-[#94A3B8] cursor-not-allowed"
               }`}
             >
-              <RefreshCw className={`size-3 ${loading ? "animate-spin" : ""}`} />
-              <span>
-                {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend OTP"}
-              </span>
+              {loading ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  <span>Sending code...</span>
+                </>
+              ) : (
+                "Continue"
+              )}
             </button>
           </div>
-        </form>
-      )}
-
-      {created ? (
-        <p className="mt-4 text-center text-xs text-emerald-700 font-medium">
-          Customer account initialized successfully.
-        </p>
-      ) : null}
-
-      <p className="mt-6 text-center text-xs text-[#64748b]">
-        By signing in, you agree to RepairSeries Terms of Service and Privacy Policy.
-      </p>
+        ) : (
+          <div className="px-6 pb-6" style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom, 0px))" }} />
+        )}
+      </div>
 
       <WelcomeNameModal
         open={needsNameModal}
@@ -461,6 +551,6 @@ export function SignInForm() {
           router.replace(returnUrl);
         }}
       />
-    </AuthShell>
+    </div>
   );
 }

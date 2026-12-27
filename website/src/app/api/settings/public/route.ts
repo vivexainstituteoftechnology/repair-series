@@ -36,11 +36,22 @@ export async function GET(req: NextRequest) {
     const appCfg = appSnap.exists ? (appSnap.data() as Record<string, unknown>) : {};
     const rawFlags = flagsSnap.exists ? (flagsSnap.data() as Record<string, unknown>) : {};
 
-    const brandLogoUrl = String(
-      appCfg.brandLogoUrl || general.brandLogoUrl || "",
+    const rawLogos = (appCfg.logos && typeof appCfg.logos === "object"
+      ? appCfg.logos
+      : {}) as Record<string, { url?: unknown; updatedAt?: unknown } | undefined>;
+
+    const customerLogoUrl = String(
+      rawLogos.customer?.url || appCfg.customerLogoUrl || appCfg.brandLogoUrl || general.brandLogoUrl || "",
     ).trim();
-    const brandLogoUpdatedAt =
-      appCfg.brandLogoUpdatedAt || general.brandLogoUpdatedAt || null;
+    const customerLogoUpdatedAt =
+      rawLogos.customer?.updatedAt ?? appCfg.brandLogoUpdatedAt ?? general.brandLogoUpdatedAt ?? null;
+    const adminLogoUrl = String(rawLogos.admin?.url || appCfg.adminLogoUrl || "").trim();
+    const adminLogoUpdatedAt = rawLogos.admin?.updatedAt ?? null;
+    const partnerLogoUrl = String(rawLogos.partner?.url || appCfg.partnerLogoUrl || "").trim();
+    const partnerLogoUpdatedAt = rawLogos.partner?.updatedAt ?? null;
+
+    const brandLogoUrl = customerLogoUrl;
+    const brandLogoUpdatedAt = customerLogoUpdatedAt;
 
     const featureFlags: Record<string, boolean> = { ...DEFAULT_FEATURE_FLAGS };
     for (const [k, v] of Object.entries(rawFlags)) {
@@ -57,6 +68,11 @@ export async function GET(req: NextRequest) {
         ok: true,
         brandLogoUrl: brandLogoUrl || null,
         brandLogoUpdatedAt,
+        logos: {
+          customer: { url: customerLogoUrl || null, updatedAt: customerLogoUpdatedAt },
+          admin: { url: adminLogoUrl || null, updatedAt: adminLogoUpdatedAt },
+          partner: { url: partnerLogoUrl || null, updatedAt: partnerLogoUpdatedAt },
+        },
         featureFlags,
       },
       { status: 200 },

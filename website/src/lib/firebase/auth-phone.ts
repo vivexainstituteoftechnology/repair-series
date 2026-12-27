@@ -10,9 +10,13 @@ import {
   type ConfirmationResult,
 } from "firebase/auth";
 import { doc, serverTimestamp, setDoc } from "firebase/firestore";
+import { Capacitor } from "@capacitor/core";
+import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
 import { getAuthClient } from "@/lib/firebase/auth";
 import { getDb } from "@/lib/firebase/firestore";
+import { nativeSafeFetch } from "@/lib/capacitor-api";
 import { clearPrivateSessionCache } from "@/lib/cache/session-cleanup";
+import { removeCurrentDevicePushToken } from "@/lib/notifications/push-client";
 import { logPhoneOtpFailure, toPhoneAuthUserError } from "@/lib/auth/phone-errors";
 import { parseIndiaMobile } from "@/lib/auth/phone";
 
@@ -23,6 +27,8 @@ const OTP_SEND_TIMEOUT_MS = 60_000;
 let verifier: RecaptchaVerifier | null = null;
 let confirmation: ConfirmationResult | null = null;
 let sendInFlight = false;
+let nativeVerificationId: string | null = null;
+let nativeAutoVerified = false;
 
 function requireBrowser() {
   if (typeof window === "undefined" || typeof document === "undefined") {
@@ -46,11 +52,6 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
   });
 }
 
-/**
- * Creates a brand new, isolated DOM container for reCAPTCHA.
- * Removing the old element guarantees Google's recaptcha__en.js will NEVER
- * throw "reCAPTCHA has already been rendered in this element".
- */
 function getFreshRecaptchaHost(): HTMLElement {
   requireBrowser();
   const existing = document.getElementById(PHONE_RECAPTCHA_ID);
@@ -98,9 +99,6 @@ export function clearPhoneVerifier() {
   }
 }
 
-/**
- * Gets or creates the invisible reCAPTCHA verifier with a clean DOM target.
- */
 export function getOrCreatePhoneVerifier(auth: Auth, forceReset = false): RecaptchaVerifier {
   requireBrowser();
 
@@ -125,7 +123,6 @@ export function getOrCreatePhoneVerifier(auth: Auth, forceReset = false): Recapt
   return next;
 }
 
-/** Legacy export kept for backward compatibility */
 export async function mountVisiblePhoneRecaptcha(
   onVerifiedChange?: (verified: boolean) => void,
 ): Promise<void> {
@@ -151,10 +148,80 @@ export async function sendCustomerOtp(rawPhone: string) {
   }
 
   sendInFlight = true;
-  let appVerifier: RecaptchaVerifier | null = null;
+  nativeAutoVerified = false;
 
+  // 1. Native Mobile Platform Path (Android & iOS)
+  if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
+    try {
+      await FirebaseAuthentication.removeAllListeners();
+
+      return await new Promise<{ e164: string; alreadySignedIn: boolean }>((resolve, reject) => {
+        let isSettled = false;
+
+        const cleanup = () => {
+          sendInFlight = false;
+        };
+
+        const timer = setTimeout(() => {
+          if (!isSettled) {
+            isSettled = true;
+            cleanup();
+            reject(new Error("Unable to send OTP. Please check your network and try again."));
+          }
+        }, OTP_SEND_TIMEOUT_MS);
+
+        Promise.all([
+          FirebaseAuthentication.addListener("phoneCodeSent", (event) => {
+            if (isSettled) return;
+            isSettled = true;
+            clearTimeout(timer);
+            cleanup();
+            nativeVerificationId = event.verificationId;
+            resolve({ e164: parsed.e164, alreadySignedIn: false });
+          }),
+          FirebaseAuthentication.addListener("phoneVerificationCompleted", async () => {
+            if (isSettled) return;
+            isSettled = true;
+            clearTimeout(timer);
+            cleanup();
+            nativeAutoVerified = true;
+            resolve({ e164: parsed.e164, alreadySignedIn: true });
+          }),
+          FirebaseAuthentication.addListener("phoneVerificationFailed", (event) => {
+            if (isSettled) return;
+            isSettled = true;
+            clearTimeout(timer);
+            cleanup();
+            reject(new Error(event.message || "Phone verification failed"));
+          }),
+        ])
+          .then(() =>
+            FirebaseAuthentication.signInWithPhoneNumber({
+              phoneNumber: parsed.e164,
+            }),
+          )
+          .catch((err) => {
+            if (isSettled) return;
+            isSettled = true;
+            clearTimeout(timer);
+            cleanup();
+            reject(err);
+          });
+      });
+    } catch (error) {
+      logPhoneOtpFailure(error, {
+        isNative: true,
+        e164: parsed.e164,
+      });
+      throw toPhoneAuthUserError(error);
+    } finally {
+      sendInFlight = false;
+    }
+  }
+
+  // 2. Web Fallback Path
+  let appVerifier: RecaptchaVerifier | null = null;
   try {
-    // Always obtain a fresh, clean verifier with a brand new DOM container
     appVerifier = getOrCreatePhoneVerifier(auth, true);
 
     confirmation = await withTimeout(
@@ -183,6 +250,26 @@ export async function sendCustomerOtp(rawPhone: string) {
 export async function confirmCustomerOtp(code: string) {
   const otp = String(code || "").replace(/\D/g, "");
   if (otp.length !== 6) throw new Error("Enter the 6-digit OTP.");
+
+  if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
+    if (nativeAutoVerified) {
+      return;
+    }
+    if (!nativeVerificationId) {
+      throw new Error("Please request a new OTP first.");
+    }
+    try {
+      const res = await FirebaseAuthentication.confirmVerificationCode({
+        verificationId: nativeVerificationId,
+        verificationCode: otp,
+      });
+      return res.user;
+    } catch (error) {
+      logPhoneOtpFailure(error, { stage: "confirmNative" });
+      throw toPhoneAuthUserError(error);
+    }
+  }
+
   if (!confirmation) throw new Error("Please request a new OTP first.");
   try {
     const cred = await confirmation.confirm(otp);
@@ -195,24 +282,88 @@ export async function confirmCustomerOtp(code: string) {
 
 export async function signOutCustomer() {
   const auth = getAuthClient();
+  const uid = auth?.currentUser?.uid;
+  await removeCurrentDevicePushToken(uid);
   clearPrivateSessionCache();
+  if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
+    await FirebaseAuthentication.signOut().catch(() => undefined);
+  }
   if (auth) {
     await signOut(auth).catch(() => undefined);
   }
 }
 
+export async function syncNativeSessionToWeb(): Promise<boolean> {
+  if (typeof window === "undefined" || !Capacitor.isNativePlatform()) return false;
+  const auth = getAuthClient();
+  if (!auth) return false;
+  if (auth.currentUser) return true;
+
+  try {
+    const current = await FirebaseAuthentication.getCurrentUser();
+    if (!current?.user) return false;
+    const tokenRes = await FirebaseAuthentication.getIdToken({ forceRefresh: false }).catch(
+      () => null,
+    );
+    if (!tokenRes?.token) return false;
+
+    const res = await nativeSafeFetch("/api/auth/resolve-identity", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${tokenRes.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ role: "customer", issueCustomToken: true }),
+    });
+    const payload = (await res.json().catch(() => ({}))) as {
+      customToken?: string;
+    };
+    if (res.ok && payload.customToken) {
+      await signInWithCustomToken(auth, payload.customToken);
+      return true;
+    }
+  } catch {
+    /* ignore background restore failures */
+  }
+  return false;
+}
+
 export async function resolveCustomerIdentity(displayName?: string) {
   const auth = getAuthClient();
-  if (!auth?.currentUser) throw new Error("Sign in required");
-  const token = await auth.currentUser.getIdToken();
-  const res = await fetch("/api/auth/resolve-identity", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ role: "customer", displayName: displayName || "" }),
-  });
+  const isNative = typeof window !== "undefined" && Capacitor.isNativePlatform();
+  let token: string | undefined;
+
+  if (isNative) {
+    const res = await FirebaseAuthentication.getIdToken({ forceRefresh: true }).catch(() => null);
+    token = res?.token;
+  }
+  if (!token && auth?.currentUser) {
+    token = await auth.currentUser.getIdToken(true).catch(() => undefined);
+  }
+
+  if (!token) throw new Error("Sign in required. Please verify OTP again.");
+
+  let res: Response;
+  try {
+    res = await nativeSafeFetch("/api/auth/resolve-identity", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        role: "customer",
+        displayName: displayName || "",
+        issueCustomToken: isNative,
+      }),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    throw new Error(
+      msg || "Network connection error while verifying your account. Please check your internet and try again.",
+    );
+  }
+
   const payload = (await res.json().catch(() => ({}))) as {
     error?: string;
     customToken?: string;
@@ -227,7 +378,7 @@ export async function resolveCustomerIdentity(displayName?: string) {
     await signOutCustomer();
     throw new Error(payload.error || "Could not complete sign in.");
   }
-  if (payload.customToken) {
+  if (payload.customToken && auth) {
     await signInWithCustomToken(auth, payload.customToken);
   }
   return payload;
@@ -238,41 +389,60 @@ export async function completeCustomerProfileName(fullName: string): Promise<str
   if (cleaned.length < 2) {
     throw new Error("Please enter your full name (at least 2 characters).");
   }
+
   const auth = getAuthClient();
   const db = getDb();
-  if (!auth?.currentUser || !db) {
+  let uid = auth?.currentUser?.uid;
+  let phone = auth?.currentUser?.phoneNumber || "";
+
+  if (!uid && typeof window !== "undefined" && Capacitor.isNativePlatform()) {
+    await syncNativeSessionToWeb();
+    uid = auth?.currentUser?.uid;
+    phone = auth?.currentUser?.phoneNumber || phone;
+    if (!uid) {
+      const nativeUser = await FirebaseAuthentication.getCurrentUser().catch(() => null);
+      uid = nativeUser?.user?.uid;
+      phone = nativeUser?.user?.phoneNumber || phone;
+    }
+  }
+
+  if (!uid || !db) {
     throw new Error("Session expired. Please sign in again.");
   }
 
-  await updateProfile(auth.currentUser, { displayName: cleaned }).catch(() => undefined);
+  if (auth?.currentUser) {
+    await updateProfile(auth.currentUser, { displayName: cleaned }).catch(() => undefined);
+  }
+
   await setDoc(
-    doc(db, "customers", auth.currentUser.uid),
+    doc(db, "customers", uid),
     {
-      uid: auth.currentUser.uid,
+      uid,
       name: cleaned,
       profileCompleted: true,
-      ...(auth.currentUser.phoneNumber
-        ? {
-            phone: auth.currentUser.phoneNumber,
-            phoneNormalized: auth.currentUser.phoneNumber,
-            phoneVerified: true,
-          }
-        : {}),
+      ...(phone ? { phone, phoneNormalized: phone, phoneVerified: true } : {}),
       updatedAt: serverTimestamp(),
     },
     { merge: true },
   );
 
+  // Sync display name to backend identity best-effort
   try {
-    const token = await auth.currentUser.getIdToken();
-    await fetch("/api/auth/resolve-identity", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ role: "customer", displayName: cleaned }),
-    }).catch(() => undefined);
+    const token =
+      (await auth?.currentUser?.getIdToken().catch(() => undefined)) ||
+      (typeof window !== "undefined" && Capacitor.isNativePlatform()
+        ? (await FirebaseAuthentication.getIdToken().catch(() => null))?.token
+        : undefined);
+    if (token) {
+      await nativeSafeFetch("/api/auth/resolve-identity", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ role: "customer", displayName: cleaned }),
+      }).catch(() => undefined);
+    }
   } catch {
     /* non-fatal */
   }

@@ -1,4 +1,5 @@
-import React from 'react'
+import React, { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { Search, X, Loader2, ArrowUpRight, ArrowDownRight } from 'lucide-react'
 import { cn } from '../utils/helpers'
 
@@ -352,17 +353,26 @@ export function SearchInput({ value, onChange, placeholder = 'Search...', classN
 }
 
 export function Modal({ open, title, onClose, children, className, bodyClassName, footer }) {
-  if (!open) return null
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return undefined
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prev
+    }
+  }, [open])
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-3 sm:p-5">
+  if (!open || typeof document === 'undefined') return null
+
+  return createPortal(
+    <div className="fixed inset-0 z-[9995] flex items-center justify-center overflow-y-auto p-3 sm:p-5">
       <div
-        className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity animate-fade-in"
+        className="fixed inset-0 z-[9990] bg-slate-900/50 backdrop-blur-xs transition-opacity animate-fade-in"
         onClick={onClose}
       />
       <div
         className={cn(
-          'relative z-10 flex max-h-[92vh] w-full max-w-2xl flex-col rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100',
+          'relative z-[9995] flex max-h-[92vh] w-full max-w-2xl flex-col rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100',
           className,
         )}
       >
@@ -384,7 +394,8 @@ export function Modal({ open, title, onClose, children, className, bodyClassName
           </div>
         ) : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Capacitor } from "@capacitor/core";
+import { Network } from "@capacitor/network";
 import { WifiOff, Wifi } from "lucide-react";
 
 export function OfflineStatusBanner() {
@@ -11,30 +13,55 @@ export function OfflineStatusBanner() {
     if (typeof window === "undefined") return;
 
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let removeCapListener: (() => void) | null = null;
+
+    const applyStatus = (connected: boolean, notifyReconnect = true) => {
+      if (!connected) {
+        if (reconnectTimer) clearTimeout(reconnectTimer);
+        setJustReconnected(false);
+        setIsOffline(true);
+      } else {
+        setIsOffline((wasOffline) => {
+          if (wasOffline && notifyReconnect) {
+            setJustReconnected(true);
+            reconnectTimer = setTimeout(() => setJustReconnected(false), 3200);
+          }
+          return false;
+        });
+      }
+    };
+
     const initTimer = setTimeout(() => {
-      setIsOffline(navigator.onLine === false);
+      applyStatus(navigator.onLine !== false, false);
     }, 0);
 
-    const handleOffline = () => {
-      if (reconnectTimer) clearTimeout(reconnectTimer);
-      setJustReconnected(false);
-      setIsOffline(true);
-    };
+    const onOffline = () => applyStatus(false);
+    const onOnline = () => applyStatus(true);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
 
-    const handleOnline = () => {
-      setIsOffline(false);
-      setJustReconnected(true);
-      reconnectTimer = setTimeout(() => setJustReconnected(false), 3200);
-    };
+    if (Capacitor.isNativePlatform()) {
+      void Network.getStatus()
+        .then((status) => applyStatus(status.connected, false))
+        .catch(() => {});
 
-    window.addEventListener("offline", handleOffline);
-    window.addEventListener("online", handleOnline);
+      void Network.addListener("networkStatusChange", (status) => {
+        applyStatus(status.connected);
+      })
+        .then((handle) => {
+          removeCapListener = () => {
+            void handle.remove();
+          };
+        })
+        .catch(() => {});
+    }
 
     return () => {
       clearTimeout(initTimer);
       if (reconnectTimer) clearTimeout(reconnectTimer);
-      window.removeEventListener("offline", handleOffline);
-      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
+      removeCapListener?.();
     };
   }, []);
 
@@ -44,7 +71,7 @@ export function OfflineStatusBanner() {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-20 sm:bottom-5 z-50 flex justify-center px-4"
+      className="pointer-events-none fixed inset-x-0 bottom-20 sm:bottom-5 z-[10000] flex justify-center px-4"
     >
       <div
         className={`pointer-events-auto inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold shadow-lg backdrop-blur-md border transition-all ${

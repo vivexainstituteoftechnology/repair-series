@@ -43,7 +43,7 @@ function PlayStoreIcon(props: React.SVGProps<SVGSVGElement>) {
 
 export function SiteFooter() {
   const pathname = usePathname() || "/";
-  if (pathname.startsWith("/wall-panel")) return null;
+  if (pathname.startsWith("/wall-panel") || pathname.startsWith("/auth")) return null;
   const isHome = pathname === "/";
 
   return (

@@ -153,9 +153,9 @@ export function OtpInput({
               hasError
                 ? "border-rose-400 bg-rose-50/50 text-rose-900 focus:border-rose-500 focus:ring-2 focus:ring-rose-200"
                 : isFilled
-                  ? "border-[#C45508] bg-orange-50/20 text-slate-900 shadow-2xs"
-                  : "border-gray-200 bg-white text-slate-900 hover:border-gray-300 focus:border-[#C45508] focus:ring-2 focus:ring-[#C45508]/20 focus:bg-white"
-            } ${disabled ? "opacity-60 cursor-not-allowed bg-gray-50" : "cursor-text"}`}
+                  ? "border-[#C86A37] bg-[#FDE7DD]/25 text-[#0A0F1C] shadow-2xs focus:border-[#C86A37] focus:ring-2 focus:ring-[#C86A37]/15"
+                  : "border-[#E2E8F0] bg-white text-[#0A0F1C] hover:border-slate-300 focus:border-[#C86A37] focus:ring-2 focus:ring-[#C86A37]/15 focus:bg-white"
+            } ${disabled ? "opacity-60 cursor-not-allowed bg-slate-50" : "cursor-text"}`}
           />
         );
       })}

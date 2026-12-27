@@ -4,6 +4,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { AdminLayout } from './components/Layout'
+import { DynamicFavicon } from './components/DynamicFavicon'
 import { useApp } from './context/useApp'
 import { LoginPage } from './pages/LoginPage'
 import { canAccessPath, getDefaultRoute } from './utils/rbac'
@@ -100,6 +101,7 @@ function RoleAwareRedirect() {
 function App() {
   return (
     <>
+      <DynamicFavicon />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route

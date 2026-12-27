@@ -58,6 +58,8 @@ export function MobileAppHeader() {
   // On home, location landing pages, dev tools, or dedicated Wall Panels studio screens, mobile app header is not shown
   if (
     pathname === "/" ||
+    pathname.startsWith("/auth") ||
+    pathname.startsWith("/login") ||
     pathname.startsWith("/dev") ||
     pathname.startsWith("/wall-panel") ||
     pathname.startsWith("/service-areas")

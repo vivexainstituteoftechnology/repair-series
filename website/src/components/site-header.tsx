@@ -12,8 +12,8 @@ import { BrandLogo } from "@/components/ui/brand-logo";
 export function SiteHeader() {
   const pathname = usePathname() || "/";
 
-  // Hide on dedicated Wall Panels studio screens (Requirement 2)
-  if (pathname.startsWith("/wall-panel")) return null;
+  // Hide on dedicated Wall Panels studio screens and full-screen auth flow
+  if (pathname.startsWith("/wall-panel") || pathname.startsWith("/auth")) return null;
 
   const handleHomeClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (pathname === "/") {

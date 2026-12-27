@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { db } from "../services/firebase";
+import { getApiBaseUrl } from "../services/apiClient";
 
 const LOGO_CACHE_KEY = "rs_partner_brand_logo_v2";
 
@@ -46,22 +47,43 @@ export function usePartnerBrandLogo(size = 256): string | null {
       })
       .catch(() => {});
 
+    const applyLogo = (rawUrl: unknown, updatedAtRaw: unknown) => {
+      if (cancelled) return;
+      const url = String(rawUrl || "").trim();
+      const updatedAt = (updatedAtRaw as string | number | null | undefined) ?? null;
+      if (url) {
+        const next = { url, updatedAt };
+        memoryLogo = next;
+        setLogo(next);
+        AsyncStorage.setItem(LOGO_CACHE_KEY, JSON.stringify(next)).catch(() => {});
+      }
+    };
+
+    const fetchFallback = () => {
+      getApiBaseUrl()
+        .then((base) => fetch(`${base}/api/settings/public`))
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json) => {
+          if (cancelled || !json) return;
+          const entry = json.logos?.partner;
+          if (entry?.url) applyLogo(entry.url, entry.updatedAt);
+        })
+        .catch(() => {});
+    };
+
     const unsub = onSnapshot(
       doc(db, "settings", "app"),
       (snap) => {
-        if (cancelled || !snap.exists()) return;
+        if (cancelled) return;
+        if (!snap.exists()) {
+          fetchFallback();
+          return;
+        }
         const data = snap.data() as Record<string, any>;
         const partnerEntry = data.logos?.partner;
-        const url = String(partnerEntry?.url || data.partnerLogoUrl || "").trim();
-        const updatedAt = partnerEntry?.updatedAt ?? null;
-        if (url) {
-          const next = { url, updatedAt };
-          memoryLogo = next;
-          setLogo(next);
-          AsyncStorage.setItem(LOGO_CACHE_KEY, JSON.stringify(next)).catch(() => {});
-        }
+        applyLogo(partnerEntry?.url || data.partnerLogoUrl || "", partnerEntry?.updatedAt ?? null);
       },
-      () => {},
+      () => fetchFallback(),
     );
 
     return () => {
