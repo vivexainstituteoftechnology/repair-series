@@ -8,7 +8,7 @@ export function PageHeader({ title, description, actions, badge }) {
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pb-2">
       <div>
         <div className="flex items-center gap-2.5">
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0A0F1C] dark:text-white">
             {title}
           </h1>
           {badge ? (
@@ -32,7 +32,7 @@ export function Card({ className, children, hover = false, ...props }) {
   return (
     <div
       className={cn(
-        'rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100',
+        'rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100',
         hover && 'transition-colors duration-150 hover:border-slate-300 dark:hover:border-slate-700',
         className,
       )}

@@ -1,6 +1,6 @@
 import React from "react";
 import { View, StyleSheet, ViewStyle } from "react-native";
-import { COLORS, RADIUS, SPACING } from "../../config/theme";
+import { COLORS, SPACING } from "../../config/theme";
 
 interface CardProps {
   children: React.ReactNode;
@@ -32,31 +32,26 @@ export const Card: React.FC<CardProps> = ({
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: RADIUS.lg,
-    padding: SPACING.lg,
+    borderRadius: 12,
+    padding: SPACING.md,
     backgroundColor: COLORS.card,
   },
   defaultCard: {
     borderWidth: 1,
-    borderColor: COLORS.border,
-    shadowColor: COLORS.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
+    borderColor: "#E2E8F0",
   },
   elevated: {
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
-    shadowColor: COLORS.shadowMedium,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 5,
+    borderColor: "#E2E8F0",
+    shadowColor: COLORS.shadow,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
   },
   outlined: {
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
     backgroundColor: COLORS.card,
   },
   accent: {

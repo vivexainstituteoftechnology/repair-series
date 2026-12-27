@@ -127,7 +127,7 @@ export function PlatformSettingsPage() {
         description="Live commission, fee, branding & feature flag settings. All online payments process exclusively via Razorpay."
       />
 
-      <Card className="space-y-6 rounded-3xl border border-slate-200 p-5 shadow-sm dark:border-slate-700 sm:p-6">
+      <Card className="space-y-5 rounded-xl border border-[#E2E8F0] p-5 dark:border-slate-700 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
             Last updated:{' '}

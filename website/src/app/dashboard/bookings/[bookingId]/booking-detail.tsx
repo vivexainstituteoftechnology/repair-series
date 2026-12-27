@@ -338,7 +338,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
           <Skeleton className="size-10 rounded-full" />
           <Skeleton className="h-6 w-40 rounded-lg" />
         </div>
-        <div className="rounded-[24px] border border-black/5 bg-white p-5 shadow-xs space-y-4">
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4">
           <div className="flex gap-3.5">
             <Skeleton className="size-18 rounded-2xl" />
             <div className="flex-1 space-y-2">
@@ -347,7 +347,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
             </div>
           </div>
         </div>
-        <div className="rounded-[24px] border border-black/5 bg-white p-5 shadow-xs space-y-3">
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3">
           <Skeleton className="h-4 w-36 rounded" />
           <SkeletonText lines={3} />
         </div>
@@ -494,7 +494,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
 
       {/* 1. SERVICE DETAIL SECTION */}
       <section className="space-y-3">
-        <div className="rounded-[24px] border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5">
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs sm:p-5">
           <div className="flex items-start gap-3.5">
             <div className="relative aspect-square w-20 shrink-0 overflow-hidden rounded-2xl border border-slate-100 bg-slate-50">
               {serviceThumb ? (
@@ -545,7 +545,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
 
         {/* Active Interactive Approval & Payment Banners */}
         {showOtp ? (
-          <div className="rounded-[24px] border border-purple-200 bg-purple-50/90 p-4 shadow-xs sm:p-5">
+          <div className="rounded-xl border border-purple-200 bg-purple-50/70 p-4 shadow-xs sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-extrabold text-[#0a0f1c] sm:text-base">
@@ -587,7 +587,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
       </section>
 
       {/* 2. BOOKING DETAIL SECTION */}
-      <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
+      <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs sm:p-6">
         <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#C86A37]">
           Booking Detail
         </h2>
@@ -637,7 +637,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
           </div>
 
           {/* Booking ID with one-tap copy */}
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50/80 px-3.5 py-2.5">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3.5">
             <div className="min-w-0">
               <div className="text-[11px] font-semibold text-slate-500">Booking ID</div>
               <div className="truncate font-mono text-sm font-extrabold text-[#0a0f1c]">
@@ -667,7 +667,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
       </section>
 
       {/* 3. BOOKING STATUS TIMELINE + LIVE TRACKING */}
-      <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
+      <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs sm:p-6">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-base font-extrabold text-[#0a0f1c]">Booking Status Timeline</h2>
           {isCancelled ? (
@@ -734,7 +734,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
 
       {/* 4. SERVICE PARTNER DETAIL SECTION */}
       {partnerAssigned ? (
-        <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs sm:p-6">
           <h2 className="text-base font-extrabold text-[#0a0f1c]">Service Partner Detail</h2>
           <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3.5">
@@ -819,7 +819,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
       ) : null}
 
       {/* 6. BILL SUMMARY SECTION */}
-      <section className="rounded-[24px] border border-[#C86A37]/20 bg-[#FFF7ED]/60 p-5 shadow-xs sm:p-6">
+      <section className="rounded-xl border border-[#C86A37]/25 bg-[#FFF7ED]/50 p-5 shadow-xs sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-extrabold uppercase tracking-wide text-[#C86A37]">
             Bill Summary
@@ -994,7 +994,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
 
       {/* Optional Evidence & Rating Sections */}
       {Array.isArray(booking.pauseHistory) && booking.pauseHistory.length > 0 ? (
-        <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs sm:p-6">
           <h2 className="text-base font-extrabold text-[#0a0f1c]">
             Pause &amp; Resume Evidence
           </h2>
@@ -1048,7 +1048,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
 
       {Array.isArray(bookingRecord.completionPhotos) &&
       (bookingRecord.completionPhotos as Array<{ url?: string }>).length > 0 ? (
-        <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs sm:p-6">
           <h2 className="text-base font-extrabold text-[#0a0f1c]">Completed Job Photos</h2>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {(bookingRecord.completionPhotos as Array<{ url?: string }>).map((ph, idx) =>
@@ -1068,7 +1068,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
       ) : null}
 
       {isCompleted ? (
-        <section className="rounded-[24px] border border-[#C86A37]/20 bg-white p-5 shadow-xs sm:p-6">
+        <section className="rounded-xl border border-[#C86A37]/25 bg-white p-5 shadow-xs sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="flex size-11 items-center justify-center rounded-2xl bg-[#FFF7ED] text-[#C86A37]">
@@ -1149,7 +1149,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
       ) : null}
 
       {/* 7. HELP SECTION (Support Chat, Cancel Booking, Warranty Revisit) */}
-      <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
+      <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs sm:p-6">
         <div className="flex items-start gap-3">
           <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-[#C86A37]">
             <HelpCircle className="size-5" />
@@ -1226,7 +1226,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
               }}
             >
               <div
-                className="relative z-[9995] w-full max-w-md rounded-t-[28px] bg-white p-6 shadow-2xl sm:rounded-[28px]"
+                className="relative z-[9995] w-full max-w-md rounded-t-2xl bg-white p-6 shadow-xl sm:rounded-2xl"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="flex items-start justify-between gap-3">

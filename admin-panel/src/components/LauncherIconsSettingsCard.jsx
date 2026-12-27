@@ -182,7 +182,7 @@ export function LauncherIconsSettingsCard() {
   }
 
   return (
-    <Card className="space-y-6 rounded-3xl border border-slate-200 p-5 shadow-sm dark:border-slate-700 sm:p-6">
+    <Card className="space-y-5 rounded-xl border border-[#E2E8F0] p-5 dark:border-slate-700 sm:p-6">
       <div className="flex items-start gap-3">
         <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary-50 text-primary-700 dark:bg-primary-950/60 dark:text-primary-300">
           <Smartphone className="size-5" />

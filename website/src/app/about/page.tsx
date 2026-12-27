@@ -187,7 +187,7 @@ export default function AboutPage() {
         </section>
 
         {/* What We Repair */}
-        <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-2xs sm:p-6">
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-2xs sm:p-6">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-lg font-extrabold text-[#0a0f1c] sm:text-xl">
               What We Repair &amp; Service
@@ -211,7 +211,7 @@ export default function AboutPage() {
         </section>
 
         {/* How It Works */}
-        <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-2xs sm:p-6">
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-2xs sm:p-6">
           <h2 className="text-lg font-extrabold text-[#0a0f1c] sm:text-xl">How It Works</h2>
           <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
             {STEPS.map((st) => (

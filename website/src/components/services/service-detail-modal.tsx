@@ -291,7 +291,7 @@ function ServiceDetailModalBody({ service, closeServiceModal }: ModalBodyProps) 
         transform: touchDeltaY > 0 ? `translateY(${touchDeltaY}px)` : undefined,
         transition: touchDeltaY === 0 ? "transform 0.25s ease-out" : undefined,
       }}
-      className="relative z-10 flex flex-col w-full max-h-[92vh] md:max-h-[88vh] md:max-w-2xl lg:max-w-3xl rounded-t-[28px] md:rounded-[28px] bg-white shadow-2xl overflow-hidden transition-transform animate-in slide-in-from-bottom duration-300 md:animate-in md:fade-in md:zoom-in-95 motion-reduce:animate-none"
+      className="relative z-10 flex flex-col w-full max-h-[92vh] md:max-h-[88vh] md:max-w-2xl lg:max-w-3xl rounded-t-2xl md:rounded-2xl bg-white shadow-xl overflow-hidden transition-transform animate-in slide-in-from-bottom duration-300 md:animate-in md:fade-in md:zoom-in-95 motion-reduce:animate-none"
     >
       {/* Mobile Drag Handle Indicator */}
       <div className="pt-2.5 pb-1 flex justify-center md:hidden shrink-0 cursor-grab active:cursor-grabbing">
@@ -771,7 +771,7 @@ export function ServiceDetailModal() {
           />
         </div>
       ) : (
-        <div className="relative z-[9995] flex flex-col w-full max-h-[85vh] md:max-w-lg rounded-t-[28px] md:rounded-[28px] bg-white shadow-2xl overflow-hidden animate-in slide-in-from-bottom duration-300 md:animate-in md:fade-in md:zoom-in-95 motion-reduce:animate-none">
+        <div className="relative z-[9995] flex flex-col w-full max-h-[85vh] md:max-w-lg rounded-t-2xl md:rounded-2xl bg-white shadow-xl overflow-hidden animate-in slide-in-from-bottom duration-300 md:animate-in md:fade-in md:zoom-in-95 motion-reduce:animate-none">
           <button
             type="button"
             onClick={closeServiceModal}

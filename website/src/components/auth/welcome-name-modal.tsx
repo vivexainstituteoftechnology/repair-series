@@ -49,7 +49,7 @@ export function WelcomeNameModal({
       aria-modal="true"
       aria-labelledby="welcome-name-title"
     >
-      <div className="relative z-[10000] w-full max-w-md overflow-hidden rounded-[28px] border border-orange-100 bg-white p-7 shadow-2xl">
+      <div className="relative z-[10000] w-full max-w-md overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xl">
         <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-[#FDE7DD] px-3 py-1 text-xs font-bold text-[#9A4206]">
           <Sparkles className="size-3.5 text-[#C45508]" />
           <span>Account Setup</span>

@@ -154,13 +154,13 @@ export default function CartPageClient() {
         </div>
 
         {items.length === 0 ? (
-          <div className="mt-8 sm:mt-12 flex flex-col items-center rounded-3xl border border-dashed border-gray-200 bg-white px-5 py-14 sm:py-16 text-center shadow-xs">
+          <div className="mt-8 sm:mt-12 flex flex-col items-center rounded-xl border border-dashed border-[#E2E8F0] bg-white px-5 py-14 sm:py-16 text-center shadow-xs">
             <ShoppingBag className="mb-4 size-14 text-gray-300" />
             <h2 className="text-xl font-bold text-[#0a0f1c]">Your cart is empty</h2>
             <p className="mt-1 max-w-sm text-sm text-[#64748b]">Explore our doorstep home repair, maintenance, and cleaning services.</p>
             <Link
               href="/services"
-              className="mt-6 inline-flex h-12 items-center justify-center rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] px-8 text-sm font-bold text-white shadow-sm transition hover:opacity-95 active:scale-95"
+              className="mt-6 inline-flex h-12 items-center justify-center rounded-lg bg-[#C86A37] hover:bg-[#9A4206] px-8 text-sm font-bold text-white shadow-sm transition hover:opacity-95 active:scale-95"
             >
               Browse All Services
             </Link>
@@ -347,7 +347,7 @@ export default function CartPageClient() {
                 type="button"
                 disabled={checkoutBusy || items.length === 0}
                 onClick={checkout}
-                className="mt-6 hidden md:inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] text-sm font-bold text-white shadow-sm transition hover:opacity-95 active:scale-[0.98] disabled:opacity-60"
+                className="mt-6 hidden md:inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#C86A37] hover:bg-[#9A4206] text-sm font-bold text-white shadow-sm transition hover:opacity-95 active:scale-[0.98] disabled:opacity-60"
               >
                 {checkoutBusy ? <Loader2 className="size-4 animate-spin" /> : null}
                 <span>{checkoutBusy ? "Proceeding..." : "Proceed to Checkout"}</span>
@@ -374,7 +374,7 @@ export default function CartPageClient() {
               type="button"
               disabled={checkoutBusy}
               onClick={checkout}
-              className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] px-6 text-sm font-bold text-white shadow-sm transition-transform active:scale-95 disabled:opacity-60"
+              className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-[#C86A37] hover:bg-[#9A4206] px-6 text-sm font-bold text-white shadow-sm transition-transform active:scale-95 disabled:opacity-60"
             >
               {checkoutBusy ? <Loader2 className="size-4 animate-spin" /> : null}
               <span>{checkoutBusy ? "Proceeding..." : "Proceed to Checkout"}</span>

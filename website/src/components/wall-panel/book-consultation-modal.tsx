@@ -146,10 +146,10 @@ export function BookConsultationModal({
   if (typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[9990] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in duration-200">
-      <div className="relative z-[9995] w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom-6 sm:zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-[9990] flex items-end sm:items-center justify-center bg-black/55 p-0 sm:p-4 animate-in fade-in duration-150">
+      <div className="relative z-[9995] w-full max-w-lg bg-white rounded-t-2xl sm:rounded-2xl border border-[#E2E8F0] shadow-xl max-h-[92vh] flex flex-col overflow-hidden">
         {/* Top Header */}
-        <div className="relative flex items-center justify-between border-b border-slate-100 px-5 py-4 bg-gradient-to-r from-slate-50 to-white">
+        <div className="relative flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4 bg-white">
           <div className="flex items-center gap-2.5">
             <div className="flex size-9 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C45508]">
               <Layers className="size-5" />
@@ -422,7 +422,7 @@ export function BookConsultationModal({
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C45508] to-[#9A3412] py-3.5 px-4 text-sm font-bold text-white shadow-lg shadow-[#C45508]/25 hover:opacity-95 active:scale-[0.99] transition disabled:opacity-60"
+                  className="w-full flex items-center justify-center gap-2 rounded-lg bg-[#C86A37] py-3 px-4 text-sm font-semibold text-white hover:bg-[#9A4206] active:scale-[0.98] transition-colors disabled:opacity-60"
                 >
                   {busy ? (
                     <>

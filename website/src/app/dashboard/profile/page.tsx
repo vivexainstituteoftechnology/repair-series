@@ -208,7 +208,7 @@ export default function ProfilePage() {
         <div className="block lg:hidden space-y-5 animate-in fade-in duration-300">
           
           {/* A. Profile Header */}
-          <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xs">
+          <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
             <h1 className="text-xl font-black tracking-tight text-slate-900 mb-4">
               My Profile
             </h1>
@@ -279,7 +279,7 @@ export default function ProfilePage() {
           </div>
 
           {/* C. Account Settings Container (Rounded Container with 6 items: Icon + Name + Right Arrow) */}
-          <div className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-xs divide-y divide-slate-100">
+          <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-xs divide-y divide-slate-100">
             {accountSettingsItems.map((item) => {
               const Icon = item.icon;
               const content = (
@@ -345,7 +345,7 @@ export default function ProfilePage() {
         <div className="hidden lg:block animate-in fade-in duration-300">
           
           {/* Dedicated Profile Header Card */}
-          <div className="mb-8 rounded-3xl border border-slate-200/80 bg-white p-7 shadow-xs">
+          <div className="mb-8 rounded-xl border border-[#E2E8F0] bg-white p-7 shadow-xs">
             <div className="flex items-center justify-between gap-6">
               <div className="flex items-center gap-5">
                 <div className="relative size-20 shrink-0 rounded-full bg-gradient-to-br from-[#C45508] to-[#9A3412] p-0.5 shadow-sm">
@@ -462,7 +462,7 @@ export default function ProfilePage() {
               <h2 className="text-xs font-black uppercase tracking-wider text-slate-400 px-1 mb-3">
                 Account Settings
               </h2>
-              <div className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-xs divide-y divide-slate-100">
+              <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-xs divide-y divide-slate-100">
                 {accountSettingsItems.map((item) => {
                   const Icon = item.icon;
                   const inner = (
@@ -516,7 +516,7 @@ export default function ProfilePage() {
       {/* ============================================================== */}
       {showLogoutModal ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-sm overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl animate-in zoom-in-95 duration-200">
+          <div className="w-full max-w-sm overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xl animate-in zoom-in-95 duration-200">
             <div className="flex size-12 items-center justify-center rounded-2xl bg-red-50 text-red-600 mb-4 border border-red-100">
               <LogOut className="size-6" />
             </div>
@@ -553,7 +553,7 @@ export default function ProfilePage() {
       {/* ============================================================== */}
       {showSettingsModal ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl animate-in zoom-in-95 duration-200">
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xl animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
               <h3 className="text-lg font-bold text-slate-900">Account Settings</h3>
               <button
@@ -675,7 +675,7 @@ export default function ProfilePage() {
       {/* ============================================================== */}
       {showRatingModal ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-sm overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl animate-in zoom-in-95 duration-200 text-center">
+          <div className="w-full max-w-sm overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xl animate-in zoom-in-95 duration-200 text-center">
             <div className="flex size-14 items-center justify-center rounded-2xl bg-yellow-50 text-yellow-600 mx-auto mb-4 border border-yellow-200">
               <Star className="size-7 fill-yellow-500 text-yellow-500" />
             </div>

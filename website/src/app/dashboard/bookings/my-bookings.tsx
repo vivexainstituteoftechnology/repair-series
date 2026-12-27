@@ -312,7 +312,7 @@ export function MyBookings() {
           onChange={(e) => setSearchInput(e.target.value)}
           placeholder="Search your bookings"
           aria-label="Search your bookings"
-          className="h-11 w-full rounded-2xl border border-slate-200 bg-white pl-10 pr-10 text-sm font-medium text-slate-900 shadow-2xs outline-none transition placeholder:text-slate-400 focus:border-[#C86A37] focus:ring-2 focus:ring-[#C86A37]/15"
+          className="h-11 w-full rounded-lg border border-[#E2E8F0] bg-white pl-10 pr-10 text-sm font-medium text-[#0A0F1C] outline-none transition-colors placeholder:text-[#94A3B8] focus:border-[#C86A37] focus:ring-2 focus:ring-[#C86A37]/15"
         />
         {searchInput ? (
           <button
@@ -437,7 +437,7 @@ export function MyBookings() {
               <Link
                 key={b.id}
                 href={bookingDetailHref(b.id)}
-                className="group block rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs transition-all active:scale-[0.99] hover:-translate-y-0.5 hover:border-[#C86A37]/40 hover:shadow-md sm:p-4"
+                className="group block rounded-xl border border-[#E2E8F0] bg-white p-3.5 transition-colors active:scale-[0.99] hover:border-[#C86A37]/50 sm:p-4"
               >
                 {/* Top Row: 2-column thumbnail + title/bookedAt */}
                 <div className="flex items-start gap-3">

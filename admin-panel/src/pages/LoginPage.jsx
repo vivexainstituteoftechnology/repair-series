@@ -50,48 +50,42 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-4 dark:bg-[#0B0F19]">
-      <div className="grid w-full max-w-5xl overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 lg:grid-cols-2">
+      <div className="grid w-full max-w-4xl overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:grid-cols-2">
         {/* Left Visual Brand Column */}
-        <div className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-[#3E1606] via-[#7E1926] to-[#0F172A] p-10 text-white lg:flex">
-          <div className="absolute -left-20 -top-20 size-72 rounded-full bg-[#C86A37]/25 blur-3xl" />
-          <div className="absolute -bottom-20 -right-20 size-72 rounded-full bg-[#7E1926]/35 blur-3xl" />
-
-          <div className="relative z-10">
-            <div className="flex items-center gap-3.5">
-              <div className="flex size-12 items-center justify-center rounded-2xl bg-white p-1.5 shadow-lg shadow-black/30">
-                <BrandLogo size={128} alt="RepairSeries Logo" className="size-9 object-contain" />
+        <div className="hidden flex-col justify-between bg-[#0F172A] p-10 text-white lg:flex">
+          <div>
+            <div className="flex items-center gap-3">
+              <div className="flex size-11 items-center justify-center rounded-xl bg-white p-1.5">
+                <BrandLogo size={128} alt="RepairSeries Logo" className="size-8 object-contain" />
               </div>
               <div>
-                <span className="text-xl font-extrabold tracking-tight">
-                  Repair<span className="text-[#FB923C]">Series</span>
+                <span className="text-lg font-bold tracking-tight">
+                  Repair<span className="text-[#C86A37]">Series</span>
                 </span>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#FDBA74]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   Operations Portal
                 </p>
               </div>
             </div>
 
-            <div className="mt-16">
-              <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-[#FDBA74] backdrop-blur-md ring-1 ring-white/15">
-                Enterprise Command Center
-              </span>
-              <h2 className="mt-4 text-3xl font-extrabold leading-tight !text-white text-white">
-                Next-generation service operations and technician fleet management.
+            <div className="mt-14">
+              <h2 className="text-2xl font-bold leading-snug text-white">
+                Service operations, dispatch, and partner management.
               </h2>
               <p className="mt-3 text-sm text-slate-300 leading-relaxed">
-                Seamlessly orchestrate bookings, assign certified technicians, manage dynamic catalog pricing, and review real-time financial settlements.
+                Manage bookings, assign verified technicians, update service pricing, and track settlements from one place.
               </p>
             </div>
           </div>
 
-          <div className="relative z-10 grid grid-cols-2 gap-3 pt-8">
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur-xs">
-              <p className="text-lg font-bold text-white">100% Realtime</p>
-              <p className="mt-0.5 text-xs text-slate-400">Instant Firestore event sync</p>
+          <div className="grid grid-cols-2 gap-3 border-t border-slate-800 pt-6">
+            <div>
+              <p className="text-sm font-semibold text-white">Realtime sync</p>
+              <p className="mt-0.5 text-xs text-slate-400">Live Firestore updates</p>
             </div>
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur-xs">
-              <p className="text-lg font-bold text-white">Role-Based Access</p>
-              <p className="mt-0.5 text-xs text-slate-400">Multi-tier role security</p>
+            <div>
+              <p className="text-sm font-semibold text-white">Role-based access</p>
+              <p className="mt-0.5 text-xs text-slate-400">Scoped staff permissions</p>
             </div>
           </div>
         </div>

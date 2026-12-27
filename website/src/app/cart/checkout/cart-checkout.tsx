@@ -1429,7 +1429,7 @@ export function CartCheckoutClient() {
                     (addressMode === "choose" && address.lat == null)
                   }
                   onClick={() => void proceedFromAddressToSlot(addressMode === "add")}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] text-sm font-bold text-white shadow-sm transition hover:opacity-95 active:scale-[0.98] disabled:opacity-50"
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#C86A37] text-sm font-semibold text-white transition-colors hover:bg-[#9A4206] active:scale-[0.98] disabled:opacity-50"
                 >
                   {savingAddress ? <Loader2 className="size-4 animate-spin" /> : null}
                   <span>
@@ -1448,7 +1448,7 @@ export function CartCheckoutClient() {
                     setError(null);
                     setStep("confirm");
                   }}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] text-sm font-bold text-white shadow-sm transition hover:opacity-95 active:scale-[0.98] disabled:opacity-50"
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#C86A37] text-sm font-semibold text-white transition-colors hover:bg-[#9A4206] active:scale-[0.98] disabled:opacity-50"
                 >
                   Continue to Confirm Booking
                 </button>
@@ -1461,7 +1461,7 @@ export function CartCheckoutClient() {
                     type="button"
                     disabled={submitting}
                     onClick={() => void handleConfirmBooking("PAY_NOW")}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] text-sm font-bold text-white shadow-md transition hover:opacity-95 active:scale-[0.98] disabled:opacity-60"
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#C86A37] text-sm font-semibold text-white transition-colors hover:bg-[#9A4206] active:scale-[0.98] disabled:opacity-60"
                   >
                     {submittingMode === "PAY_NOW" ? (
                       <Loader2 className="size-4 animate-spin" />

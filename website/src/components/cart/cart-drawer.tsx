@@ -178,7 +178,7 @@ export function CartDrawer() {
                 closeCart();
                 router.push("/services");
               }}
-              className="mt-6 inline-flex h-11 items-center justify-center rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] px-6 text-xs font-bold text-white shadow-sm transition hover:opacity-95"
+              className="mt-6 inline-flex h-11 items-center justify-center rounded-lg bg-[#C86A37] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#9A4206] active:scale-[0.98]"
             >
               Browse Services
             </button>
@@ -346,7 +346,7 @@ export function CartDrawer() {
             <button
               type="button"
               onClick={handleCheckout}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C86A37] to-[#A85028] text-sm font-bold text-white shadow-md transition hover:opacity-95 active:scale-[0.98]"
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#C86A37] text-sm font-semibold text-white transition-colors hover:bg-[#9A4206] active:scale-[0.98]"
             >
               <span>Proceed to Checkout</span>
               <ArrowRight className="size-4" />
