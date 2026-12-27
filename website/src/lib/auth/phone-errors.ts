@@ -163,7 +163,7 @@ export function mapPhoneAuthError(error: unknown): string {
     blob.includes("BLOCKED ALL REQUESTS FROM THIS DEVICE") ||
     blob.includes("UNUSUAL ACTIVITY")
   ) {
-    return "Too many OTP attempts from this device. Please wait a while before retrying, or use a different mobile number.";
+    return "Too many OTP requests from this device. Please wait a while before retrying, or use a different mobile number.";
   }
   if (
     code === "auth/invalid-app-credential" ||
