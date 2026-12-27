@@ -159,9 +159,11 @@ export function mapPhoneAuthError(error: unknown): string {
   if (
     code === "auth/quota-exceeded" ||
     code === "auth/too-many-requests" ||
-    blob.includes("TOO_MANY_ATTEMPTS_TRY_LATER")
+    blob.includes("TOO_MANY_ATTEMPTS_TRY_LATER") ||
+    blob.includes("BLOCKED ALL REQUESTS FROM THIS DEVICE") ||
+    blob.includes("UNUSUAL ACTIVITY")
   ) {
-    return "Too many OTP requests. Please wait and try again.";
+    return "Too many OTP attempts from this device. Please wait a while before retrying, or use a different mobile number.";
   }
   if (
     code === "auth/invalid-app-credential" ||

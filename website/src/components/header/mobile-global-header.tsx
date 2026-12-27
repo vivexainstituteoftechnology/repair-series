@@ -66,7 +66,6 @@ export function MobileGlobalHeader() {
             : "bg-gradient-to-b from-black/55 via-black/25 to-transparent border-b border-transparent shadow-none"
         }`}
         style={{
-          paddingTop: "env(safe-area-inset-top, 0px)",
           transform: isScrollingDown
             ? "translate3d(0, -48px, 0)"
             : "translate3d(0, 0, 0)",

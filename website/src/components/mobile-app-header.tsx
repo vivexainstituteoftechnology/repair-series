@@ -82,7 +82,7 @@ export function MobileAppHeader() {
   return (
     <>
       <header
-        className="fixed top-0 left-0 right-0 z-[1000] flex h-[calc(3.5rem+env(safe-area-inset-top,0px))] items-center justify-between border-b border-[#E8E4E0] bg-white/95 px-2 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md md:hidden [transform:translateZ(0)] will-change-transform"
+        className="fixed top-0 left-0 right-0 z-[1000] flex h-14 items-center justify-between border-b border-[#E8E4E0] bg-white/95 px-2 backdrop-blur-md md:hidden [transform:translateZ(0)] will-change-transform"
         aria-label="Mobile application header"
       >
       <div className="flex items-center gap-1 min-w-0">
@@ -125,7 +125,7 @@ export function MobileAppHeader() {
       </div>
       </header>
       <div
-        className="h-[calc(3.5rem+env(safe-area-inset-top,0px))] shrink-0 md:hidden"
+        className="h-14 shrink-0 md:hidden"
         aria-hidden="true"
       />
     </>

@@ -211,7 +211,7 @@ export function NotificationLiveToast() {
 
   return (
     <div
-      className="fixed inset-x-3 top-[max(4.5rem,env(safe-area-inset-top))] md:inset-x-auto md:right-5 md:top-20 z-[70] md:w-[360px] animate-in fade-in slide-in-from-top-3 duration-200"
+      className="fixed inset-x-3 top-[4.5rem] md:inset-x-auto md:right-5 md:top-20 z-[10000] md:w-[360px] animate-in fade-in slide-in-from-top-3 duration-200"
       role="status"
     >
       <div className="flex items-start gap-3 rounded-2xl border border-orange-200 bg-white p-3.5 shadow-xl">

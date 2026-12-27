@@ -13,9 +13,11 @@ node_modules/
 # testing
 /coverage
 
-# next.js
+# next.js (keep Live-URL shell offline fallback tracked)
 /.next/
-/out/
+/out/*
+!/out/offline.html
+!/out/index.html
 
 # production
 /build

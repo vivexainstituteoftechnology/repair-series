@@ -113,7 +113,6 @@ export function CapacitorProvider({ children }: { children: React.ReactNode }) {
       {foregroundToast ? (
         <div
           className="fixed inset-x-3 top-3 z-[10000] mx-auto max-w-md rounded-2xl border border-orange-200 bg-white/95 p-3.5 shadow-xl backdrop-blur-md"
-          style={{ marginTop: "env(safe-area-inset-top, 0px)" }}
         >
           <div className="flex items-start gap-3">
             <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C86A37]">

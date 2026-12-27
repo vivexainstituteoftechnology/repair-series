@@ -140,7 +140,7 @@ export function CartDrawer() {
       {/* Slide-over Drawer */}
       <div className="relative z-[9995] flex h-full w-full max-w-md flex-col bg-white shadow-2xl transition-transform duration-300 animate-in slide-in-from-right duration-300">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 px-4 sm:px-5 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-3.5">
+        <div className="flex items-center justify-between border-b border-slate-100 px-4 sm:px-5 pt-4 pb-3.5">
           <div className="flex items-center gap-2.5">
             <div className="flex size-9 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C86A37]">
               <ShoppingBag className="size-5" />

@@ -94,6 +94,7 @@ export function SignInForm() {
     : "http://127.0.0.1:3000/auth";
 
   const verificationInFlightRef = useRef(false);
+  const sendInFlightRef = useRef(false);
   const phoneInputRef = useRef<HTMLInputElement>(null);
 
   const returnUrl =
@@ -231,6 +232,7 @@ export function SignInForm() {
 
   const onSendOtp = async (e?: React.FormEvent) => {
     e?.preventDefault();
+    if (sendInFlightRef.current || loading || verifying) return;
     setError(null);
 
     const parsed = parseIndiaMobile(phone);
@@ -239,6 +241,7 @@ export function SignInForm() {
       return;
     }
 
+    sendInFlightRef.current = true;
     setLoading(true);
     try {
       const res = await sendCustomerOtp(parsed.national);
@@ -258,12 +261,13 @@ export function SignInForm() {
       );
       setCaptchaMountKey((k) => k + 1);
     } finally {
+      sendInFlightRef.current = false;
       setLoading(false);
     }
   };
 
   const onResendOtp = async () => {
-    if (cooldown > 0 || loading || verifying) return;
+    if (sendInFlightRef.current || cooldown > 0 || loading || verifying) return;
     setError(null);
     const parsed = parseIndiaMobile(phone);
     if (!parsed.ok) {
@@ -271,6 +275,7 @@ export function SignInForm() {
       return;
     }
 
+    sendInFlightRef.current = true;
     setLoading(true);
     try {
       await sendCustomerOtp(parsed.national);
@@ -284,6 +289,7 @@ export function SignInForm() {
           : "Unable to resend OTP. Please wait a moment and try again.",
       );
     } finally {
+      sendInFlightRef.current = false;
       setLoading(false);
     }
   };
@@ -313,7 +319,6 @@ export function SignInForm() {
         <div>
           <header
             className="flex h-14 items-center border-b border-slate-200/80 bg-white px-2"
-            style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
           >
             <button
               type="button"
