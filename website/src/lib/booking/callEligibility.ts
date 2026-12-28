@@ -109,8 +109,9 @@ export function evaluateCallEligibility(
 
   const scheduledStartMs = extractScheduledStartMs(booking);
   if (scheduledStartMs == null) {
+    // Fail closed when scheduled time is missing/malformed
     return {
-      eligible: true,
+      eligible: false,
       reason: "missing_time",
       scheduledStartMs: null,
       unlockAtMs: null,

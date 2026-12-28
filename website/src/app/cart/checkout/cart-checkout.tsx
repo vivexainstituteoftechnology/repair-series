@@ -3,8 +3,6 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { deleteDoc, doc } from "firebase/firestore";
-import { releaseBusySlotForBooking } from "@/lib/booking/allocation";
 import {
   ArrowLeft,
   BookmarkCheck,

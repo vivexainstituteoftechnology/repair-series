@@ -19,6 +19,7 @@ export async function handleResendEmailPost(req: NextRequest) {
   const body = (await req.json().catch(() => ({}))) as {
     bookingId?: string;
     invoiceId?: string;
+    force?: boolean;
   };
 
   const bookingId = String(body.bookingId || "").trim();
@@ -41,7 +42,7 @@ export async function handleResendEmailPost(req: NextRequest) {
     String(invoice.emailStatus || invoice.invoiceEmailStatus || "")
       .trim()
       .toLowerCase() === "sent";
-  if (alreadySent) {
+  if (alreadySent && body.force !== true) {
     return jsonWithCors(req, {
       ok: true,
       email: { skipped: true, reason: "already_sent" },

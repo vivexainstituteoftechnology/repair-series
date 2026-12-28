@@ -15,8 +15,7 @@ export type InvoiceAccess = {
 export function invoiceCallerToken(req: NextRequest): string {
   const header = req.headers.get("authorization") || req.headers.get("Authorization") || "";
   const match = /^Bearer\s+(.+)$/i.exec(header.trim());
-  if (match?.[1]) return match[1].trim();
-  return String(req.nextUrl.searchParams.get("access_token") || "").trim();
+  return match?.[1]?.trim() || "";
 }
 
 export async function requireInvoiceCaller(req: NextRequest): Promise<InvoiceAccess> {

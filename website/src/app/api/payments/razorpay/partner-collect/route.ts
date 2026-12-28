@@ -75,7 +75,6 @@ export async function POST(req: NextRequest) {
     const genSnap = await db.doc("settings/general").get().catch(() => null);
     const genData = (genSnap?.data() || {}) as Record<string, unknown>;
     const merchantName = String(genData.companyName || "Repair Series").trim();
-    const merchantVpa = String(genData.globalUpiId || "").trim();
 
     const { keyId, keySecret } = razorpayCredentials();
     if (!keyId || !keySecret) {
@@ -152,10 +151,6 @@ export async function POST(req: NextRequest) {
       paymentUrl = link.shortUrl;
     }
 
-    const upiUri = merchantVpa
-      ? `upi://pay?pa=${encodeURIComponent(merchantVpa)}&pn=${encodeURIComponent(merchantName)}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Booking ${bookingCode}`)}&tr=${encodeURIComponent(order.orderId)}`
-      : "";
-
     await bookingRef.update({
       payment: {
         ...existingPay,
@@ -180,10 +175,9 @@ export async function POST(req: NextRequest) {
       paymentUrl: paymentUrl || undefined,
       qrId: qrId || undefined,
       qrImageUrl: qrImageUrl || undefined,
-      qrPayload: qrPayload || paymentUrl || upiUri || undefined,
-      upiUri: upiUri || paymentUrl || undefined,
+      qrPayload: qrPayload || paymentUrl || undefined,
+      upiUri: paymentUrl || undefined,
       merchantName,
-      merchantVpa: merchantVpa || undefined,
       status: "PENDING",
     });
   } catch (err: unknown) {

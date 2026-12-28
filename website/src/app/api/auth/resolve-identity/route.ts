@@ -72,18 +72,14 @@ export async function POST(req: NextRequest) {
       });
       return jsonWithCors(req, { ok: true, ...result });
     } catch (err) {
-      if (!adminCredentialFailure(err) && Number((err as { status?: number })?.status) !== 503) {
-        throw err;
+      if (adminCredentialFailure(err) || Number((err as { status?: number })?.status) === 503) {
+        return jsonWithCors(
+          req,
+          { error: "Identity verification service temporarily unavailable. Please retry.", code: "SERVICE_UNAVAILABLE" },
+          { status: 503 },
+        );
       }
-      // Token is verified. Profile merge/migration needs a working Admin SDK.
-      // Clients create/update their own customer or partner profile.
-      return jsonWithCors(req, {
-        ok: true,
-        uid,
-        created: false,
-        role,
-        ...(role === "partner" ? { noPartnerRecord: true } : {}),
-      });
+      throw err;
     }
   } catch (err) {
     const status = Number((err as { status?: number })?.status) || 500;

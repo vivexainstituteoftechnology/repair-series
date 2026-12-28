@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const ALLOW_HEADERS =
-  "Authorization, Content-Type, Accept, Origin, X-Requested-With";
+  "Authorization, Content-Type, Accept, Origin, X-Requested-With, X-Request-Id, Idempotency-Key";
 const ALLOW_METHODS = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
 
 const STATIC_ALLOWED_ORIGINS = [
@@ -49,14 +49,11 @@ export function isAllowedOrigin(origin: string): boolean {
 
 export function apiCorsHeaders(req: NextRequest): Record<string, string> {
   const origin = req.headers.get("origin") || "";
-  const requested = String(req.headers.get("access-control-request-headers") || "").trim();
   const headers: Record<string, string> = {
-    "Access-Control-Allow-Headers": requested
-      ? `${ALLOW_HEADERS}, ${requested}`
-      : ALLOW_HEADERS,
+    "Access-Control-Allow-Headers": ALLOW_HEADERS,
     "Access-Control-Allow-Methods": ALLOW_METHODS,
     "Access-Control-Max-Age": "86400",
-    Vary: "Origin, Access-Control-Request-Headers",
+    Vary: "Origin",
   };
   if (isAllowedOrigin(origin)) {
     headers["Access-Control-Allow-Origin"] = origin;

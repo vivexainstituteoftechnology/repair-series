@@ -39,8 +39,8 @@ export async function POST(req: NextRequest) {
     const booking = (bookingSnap.data() || {}) as Record<string, unknown>;
     await assertBookingAccess(caller, booking);
 
-    const serviceLabel = String(body.serviceName || booking.serviceName || "Service booking").trim();
-    const code = String(body.bookingCode || booking.bookingCode || bookingId.slice(0, 8)).trim();
+    const serviceLabel = String(booking.serviceName || "Service booking").trim();
+    const code = String(booking.bookingCode || bookingId.slice(0, 8)).trim();
     const customerName = String(booking.customerName || "Customer").trim();
 
     const defaultCopy: Record<string, { title: string; body: string; link: string }> = {
@@ -66,17 +66,18 @@ export async function POST(req: NextRequest) {
       },
     };
 
+    // Always derive notification copy server-side from booking data (never trust caller title/body)
     const copy = defaultCopy[eventType] || {
-      title: String(body.title || `Booking Update (${code})`),
-      body: String(body.body || `${serviceLabel} updated (${eventType}).`),
+      title: `Booking Update (${code})`,
+      body: `${serviceLabel} updated (${eventType.slice(0, 40)}).`,
       link: "/bookings",
     };
 
     const result = await notifyAdmins({
       eventType,
       category: "booking",
-      title: String(body.title || copy.title),
-      body: String(body.body || copy.body),
+      title: copy.title,
+      body: copy.body,
       bookingId,
       customerId: booking.customerId ? String(booking.customerId) : undefined,
       technicianId: booking.technicianId ? String(booking.technicianId) : undefined,

@@ -43,9 +43,18 @@ export async function GET(req: NextRequest) {
       const bSnap = await db.doc(`bookings/${bookingId}`).get();
       const bData = bSnap.data();
       if (bSnap.exists && bData) {
+        const techId = String(bData.technicianId || "").trim();
+        const customerId = String(bData.customerId || "").trim();
+        const authorizedForBooking =
+          caller.role === "admin" ||
+          caller.role === "internal" ||
+          techId === caller.uid ||
+          customerId === caller.uid;
+        if (!authorizedForBooking) {
+          return jsonWithCors(req, { error: "Forbidden" }, { status: 403 });
+        }
         const bDur = Number(bData.durationMinutes);
         if (Number.isFinite(bDur) && bDur > 0) bookingDuration = bDur;
-        const techId = String(bData.technicianId || "").trim();
         if (techId && (techId === caller.uid || caller.role === "admin")) {
           partnerId = techId;
         }

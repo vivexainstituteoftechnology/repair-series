@@ -106,6 +106,7 @@ export function CapacitorProvider({ children }: { children: React.ReactNode }) {
       );
     }
 
+    let disposed = false;
     CapApp.addListener("backButton", ({ canGoBack }) => {
       if (closeTopOverlay()) {
         return;
@@ -118,13 +119,18 @@ export function CapacitorProvider({ children }: { children: React.ReactNode }) {
       }
     })
       .then((handle) => {
-        backHandle = handle;
+        if (disposed) {
+          void handle.remove().catch(() => {});
+        } else {
+          backHandle = handle;
+        }
       })
       .catch(() => {});
 
     Keyboard.setAccessoryBarVisible({ isVisible: true }).catch(() => {});
 
     return () => {
+      disposed = true;
       window.fetch = origFetch;
       backHandle?.remove().catch(() => {});
       unsubLauncherIcon?.();

@@ -325,7 +325,7 @@ export function DashboardPage() {
               <div className="flex items-center gap-4">
                 <div className="flex items-center gap-1.5 text-xs">
                   <span className="size-2 rounded-sm bg-primary-600" />
-                  <span className="text-slate-600 dark:text-slate-300 font-medium">Platform fee</span>
+                  <span className="text-slate-600 dark:text-slate-300 font-medium">Platform commission</span>
                 </div>
                 <div className="flex items-center gap-1.5 text-xs">
                   <span className="size-2 rounded-sm bg-emerald-600" />

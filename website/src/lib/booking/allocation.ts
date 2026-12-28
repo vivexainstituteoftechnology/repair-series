@@ -6,7 +6,6 @@ import {
   query,
   runTransaction,
   serverTimestamp,
-  updateDoc,
   where,
   type Firestore,
 } from "firebase/firestore";
@@ -30,13 +29,6 @@ import {
 import type { ServiceDoc } from "@/lib/booking/types";
 
 import { getAuthClient } from "@/lib/firebase/auth";
-import {
-  bookingPaidAmount,
-  cancellationFirestoreFields,
-  evaluateCancellation,
-  isBookingOnlinePaid,
-  slotStartMsFromBooking,
-} from "@/lib/booking/cancellationPolicy";
 
 const BOOKING_STATUS = {
   NEW: "New",

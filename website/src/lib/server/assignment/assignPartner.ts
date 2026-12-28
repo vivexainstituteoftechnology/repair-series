@@ -39,7 +39,6 @@ import { loadServerSchedulingSettings } from "@/lib/server/assignment/scheduling
 import { logAssignment, logAssignmentFailure } from "@/lib/server/assignment/assignmentLog";
 import { sendBookingNotification } from "@/lib/notifications/send";
 import { partnerAutoAcceptedLifecycleFields } from "@/lib/booking/lifecycle";
-import { syncChatBookingAssignment } from "@/lib/server/chat-sync";
 
 export type AssignMode = "nearest" | "specific" | "unassign";
 
@@ -91,24 +90,6 @@ async function notifyPartnerAssigned(bookingId: string, booking: Record<string, 
       serviceName: String(booking.serviceName || ""),
       bookingCode: String(booking.bookingCode || ""),
       audience: "both",
-    });
-    const db = await getAdminDbVerified();
-    const [freshBookingSnap, techSnap] = await Promise.all([
-      db.doc(`bookings/${bookingId}`).get().catch(() => null),
-      db.doc(`technicians/${techId}`).get().catch(() => null),
-    ]);
-    const freshBooking = (freshBookingSnap?.data() || booking) as Record<string, unknown>;
-    const techData = (techSnap?.data() || {}) as Record<string, unknown>;
-    void syncChatBookingAssignment({
-      bookingId,
-      customerId: String(freshBooking.customerId || booking.customerId || ""),
-      customerName: String(freshBooking.customerName || booking.customerName || "Customer"),
-      customerPhone: String(freshBooking.customerPhone || booking.customerPhone || ""),
-      partnerId: techId,
-      partnerName: String(techData.name || freshBooking.technicianName || "Partner"),
-      partnerPhone: technicianPhone(techData) || String(freshBooking.technicianPhone || ""),
-      serviceName: String(freshBooking.serviceName || booking.serviceName || ""),
-      bookingStatus: String(freshBooking.status || "Assigned"),
     });
   } catch (err) {
     logAssignmentFailure({
@@ -204,7 +185,12 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
   const prevDateKey = String(
     booking.scheduledSlotDate || booking.scheduleDateKey || booking.date || "",
   ).trim();
-  const prevSlotIdx = Number(booking.scheduledSlotIndex ?? booking.scheduleSlotIndex ?? 0);
+  const prevSlotIdx =
+    booking.scheduledSlotIndex != null && Number.isFinite(Number(booking.scheduledSlotIndex))
+      ? Number(booking.scheduledSlotIndex)
+      : booking.scheduleSlotIndex != null && Number.isFinite(Number(booking.scheduleSlotIndex))
+        ? Math.max(1, Number(booking.scheduleSlotIndex) + 1)
+        : 0;
   const prevIndices = slotIds(
     prevDateKey,
     prevSlotIdx,
@@ -215,7 +201,7 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
 
   const dateKey = String(input.dateStr || prevDateKey || "").trim();
   const slotIndex = Number(
-    input.slotIndex ?? booking.scheduledSlotIndex ?? booking.scheduleSlotIndex ?? 0,
+    input.slotIndex ?? (prevSlotIdx || 0),
   );
   const slotLabel =
     String(input.slotLabel || booking.scheduledSlotLabel || "").trim() ||
@@ -271,15 +257,6 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
       status: "New",
       reservedSlotIndices: [],
       updatedAt: FieldValue.serverTimestamp(),
-    });
-    void syncChatBookingAssignment({
-      bookingId,
-      customerId: String(booking.customerId || ""),
-      customerName: String(booking.customerName || "Customer"),
-      customerPhone: String(booking.customerPhone || ""),
-      partnerId: null,
-      serviceName: String(booking.serviceName || ""),
-      bookingStatus: "New",
     });
     return {
       success: true,
