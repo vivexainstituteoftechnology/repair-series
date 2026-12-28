@@ -45,6 +45,17 @@ public class MainActivity extends BridgeActivity {
             webView.getSettings().setJavaScriptCanOpenWindowsAutomatically(true);
             webView.getSettings().setDomStorageEnabled(true);
             webView.getSettings().setSupportMultipleWindows(false);
+            // Razorpay checkout.js hides the entire UPI/UPI-Intent block when it sees "; wv)"
+            // in Android WebView's User-Agent. Strip only the WebView marker so installed UPI
+            // apps (GPay, PhonePe, Paytm, BHIM, CRED) appear and launch via handleExternalPaymentUri.
+            String ua = webView.getSettings().getUserAgentString();
+            if (ua != null && ua.contains("; wv")) {
+                String cleanUa = ua
+                    .replace("; wv)", ")")
+                    .replace("; wv;", ";")
+                    .replaceAll("Version/\\d+\\.\\d+\\s+", "");
+                webView.getSettings().setUserAgentString(cleanUa);
+            }
         }
         getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
             @Override
