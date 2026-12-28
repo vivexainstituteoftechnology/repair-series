@@ -582,6 +582,7 @@ export const PartnerApi = {
       unlockAtLabel: string | null;
       serverNowMs: number;
       msUntilUnlock: number;
+      phone?: string;
     }>(`/api/bookings/call-eligibility?bookingId=${encodeURIComponent(bookingId)}`, {
       method: "GET",
       requireAuth: true,

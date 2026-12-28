@@ -18,15 +18,22 @@ import {
 import {
   ImagePlus,
   Loader2,
+  Lock,
   MessageCircle,
+  Phone,
   RefreshCw,
   Send,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
+import {
+  formatCustomerCallLockedMessage,
+  useServerCallGate,
+} from "@/hooks/use-server-call-gate";
 import { useRegisterOverlay } from "@/lib/navigation/overlay-stack";
 import { getDb } from "@/lib/firebase/firestore";
+import type { BookingDoc } from "@/lib/booking/types";
 
 type ChatMessage = {
   id: string;
@@ -40,6 +47,7 @@ type ChatMessage = {
 
 type ChatLauncherProps = {
   bookingId?: string;
+  booking?: BookingDoc | null;
   mode?: "booking" | "customer_support";
   label?: string;
   counterpartyName?: string;
@@ -54,6 +62,7 @@ function isPermissionDenied(err: unknown): boolean {
 
 export function BookingChatLauncher({
   bookingId,
+  booking,
   mode = "booking",
   label,
   counterpartyName,
@@ -64,6 +73,7 @@ export function BookingChatLauncher({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [callNotice, setCallNotice] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -71,6 +81,8 @@ export function BookingChatLauncher({
   const [retryTick, setRetryTick] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+
+  const callGate = useServerCallGate(mode === "booking" ? booking : null);
 
   useRegisterOverlay(open, () => setOpen(false));
 
@@ -365,15 +377,54 @@ export function BookingChatLauncher({
                     : "Help & Support"}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="rounded-full p-1.5 text-slate-500 hover:bg-slate-200/70 transition active:scale-95"
-                aria-label="Close chat"
-              >
-                <X className="size-4.5" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                {mode === "booking" && bookingId && !disabled ? (
+                  <button
+                    type="button"
+                    disabled={callGate.checkingCall}
+                    onClick={() => {
+                      setCallNotice(null);
+                      if (!callGate.eligible) {
+                        setCallNotice(
+                          formatCustomerCallLockedMessage(callGate.unlockAtLabel, callGate.reason),
+                        );
+                        return;
+                      }
+                      void callGate.placeVerifiedCall(bookingId, (msg) => setCallNotice(msg));
+                    }}
+                    className={`inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold transition active:scale-95 ${
+                      callGate.eligible
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                        : "border-slate-200 bg-slate-100 text-slate-500"
+                    }`}
+                    aria-label={callGate.eligible ? "Call partner" : "Call locked"}
+                  >
+                    {callGate.checkingCall ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : callGate.eligible ? (
+                      <Phone className="size-3.5" />
+                    ) : (
+                      <Lock className="size-3" />
+                    )}
+                    <span>{callGate.eligible ? "Call" : callGate.unlockAtLabel ? `@ ${callGate.unlockAtLabel}` : "Locked"}</span>
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className="rounded-full p-1.5 text-slate-500 hover:bg-slate-200/70 transition active:scale-95"
+                  aria-label="Close chat"
+                >
+                  <X className="size-4.5" />
+                </button>
+              </div>
             </div>
+
+            {callNotice ? (
+              <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs font-medium text-amber-900">
+                {callNotice}
+              </div>
+            ) : null}
 
             <div className="flex-1 overflow-y-auto bg-slate-50/70 p-4 space-y-2.5">
               {!user ? (

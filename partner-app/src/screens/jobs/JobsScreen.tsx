@@ -23,7 +23,7 @@ import { formatDateKey } from "../../services/calendarService";
 import { openMapsNavigation } from "../../services/locationService";
 import {
   evaluateCustomerCallEligibility,
-  showCallLockedAlert,
+  verifyAndDialCustomer,
   useServerNow,
 } from "../../hooks/useServerCallGate";
 import {
@@ -170,17 +170,9 @@ export const JobsScreen = ({ navigation, route }: any) => {
   const handleCallCustomer = useCallback(
     (item: BookingDoc) => {
       const eligibility = evaluateCustomerCallEligibility(item, serverNowMs);
-      if (!eligibility.eligible) {
-        showCallLockedAlert(eligibility);
-        return;
-      }
-      if (!item.customerPhone) {
-        Alert.alert(t("common.unavailable"), t("jobDetail.phoneUnavailable"));
-        return;
-      }
-      void Linking.openURL(`tel:${String(item.customerPhone).replace(/\s+/g, "")}`);
+      void verifyAndDialCustomer(item.id, eligibility);
     },
-    [t, serverNowMs],
+    [serverNowMs],
   );
 
   const handleNavigateCustomer = useCallback((item: BookingDoc) => {

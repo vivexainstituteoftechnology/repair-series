@@ -19,6 +19,7 @@ import {
   FileDown,
   HelpCircle,
   Loader2,
+  Lock,
   MapPin,
   Phone,
   ShieldCheck,
@@ -31,6 +32,10 @@ import { ReviewModal } from "@/components/reviews/review-modal";
 import { StarRatingDisplay } from "@/components/reviews/star-rating";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
+import {
+  formatCustomerCallLockedMessage,
+  useServerCallGate,
+} from "@/hooks/use-server-call-gate";
 import { useRegisterOverlay } from "@/lib/navigation/overlay-stack";
 import { formatAddressForDisplay } from "@/lib/booking/address";
 import { getCustomerTotal } from "@/lib/booking/finance";
@@ -183,6 +188,8 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
 
   const currentKey = user && resolvedBookingId ? `${user.uid}:${resolvedBookingId}` : "";
   const booking = bookingSnap?.key === currentKey ? bookingSnap.booking : null;
+  const callGate = useServerCallGate(booking);
+  const [callLockedNotice, setCallLockedNotice] = useState<string | null>(null);
   const error =
     !authLoading && !db
       ? "Firebase is not configured."
@@ -456,7 +463,6 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
 
   const partnerAssigned = Boolean(booking.technicianId || technician);
   const partnerName = String(technician?.name || bookingRecord.technicianName || "Service Partner");
-  const partnerPhone = String(technician?.phone || bookingRecord.technicianPhone || "").trim();
   const partnerPhoto = String(technician?.profilePhotoUrl || "").trim();
   const partnerRating =
     typeof technician?.rating === "number" && technician.rating > 0
@@ -973,32 +979,59 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
             </div>
 
             {!isTerminal ? (
-              <div className="flex flex-wrap items-center gap-2">
-                {partnerPhone ? (
-                  <a
-                    href={`tel:${partnerPhone}`}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 text-xs font-bold text-slate-800 shadow-2xs transition active:scale-95 hover:bg-slate-50"
-                  >
-                    <Phone className="size-3.5 text-[#C86A37]" />
-                    Call
-                  </a>
-                ) : (
+              <div className="flex flex-col items-start gap-2 sm:items-end">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    disabled
-                    className="inline-flex h-10 items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-4 text-xs font-bold text-slate-400 cursor-not-allowed"
+                    disabled={callGate.checkingCall}
+                    onClick={() => {
+                      setCallLockedNotice(null);
+                      if (!callGate.eligible) {
+                        setCallLockedNotice(
+                          formatCustomerCallLockedMessage(callGate.unlockAtLabel, callGate.reason),
+                        );
+                        return;
+                      }
+                      void callGate.placeVerifiedCall(booking.id, (msg) =>
+                        setCallLockedNotice(msg),
+                      );
+                    }}
+                    className={[
+                      "inline-flex h-10 items-center gap-1.5 rounded-full border px-4 text-xs font-bold transition active:scale-95",
+                      callGate.eligible
+                        ? "border-slate-200 bg-white text-slate-800 hover:bg-slate-50"
+                        : "border-slate-200 bg-slate-50 text-slate-500",
+                    ].join(" ")}
                   >
-                    <Phone className="size-3.5" />
-                    Call
+                    {callGate.checkingCall ? (
+                      <Loader2 className="size-3.5 animate-spin text-[#C86A37]" />
+                    ) : callGate.eligible ? (
+                      <Phone className="size-3.5 text-[#C86A37]" />
+                    ) : (
+                      <Lock className="size-3.5 text-slate-400" />
+                    )}
+                    <span>
+                      {callGate.eligible
+                        ? "Call"
+                        : callGate.unlockAtLabel
+                          ? `Call @ ${callGate.unlockAtLabel}`
+                          : "Call Locked"}
+                    </span>
                   </button>
-                )}
-                {user ? (
-                  <BookingChatLauncher
-                    bookingId={booking.id}
-                    mode="booking"
-                    label="Chat"
-                    counterpartyName={partnerName}
-                  />
+                  {user ? (
+                    <BookingChatLauncher
+                      bookingId={booking.id}
+                      booking={booking}
+                      mode="booking"
+                      label="Chat"
+                      counterpartyName={partnerName}
+                    />
+                  ) : null}
+                </div>
+                {callLockedNotice ? (
+                  <p className="max-w-xs rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-medium text-amber-900">
+                    {callLockedNotice}
+                  </p>
                 ) : null}
               </div>
             ) : (

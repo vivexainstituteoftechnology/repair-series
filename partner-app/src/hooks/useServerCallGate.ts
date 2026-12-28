@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, AppState } from "react-native";
+import { Alert, AppState, Linking } from "react-native";
 import { PartnerApi } from "../services/apiClient";
 import { BookingDoc } from "../types/booking";
 
@@ -150,8 +150,9 @@ export function evaluateCustomerCallEligibility(
 
   const startMs = extractBookingStartMs(booking);
   if (startMs == null) {
+    // Fail closed when scheduled start time is missing or malformed
     return {
-      eligible: true,
+      eligible: false,
       reason: "missing_time",
       scheduledStartMs: null,
       unlockAtMs: null,
@@ -193,13 +194,49 @@ export function showCallLockedAlert(eligibility: CallEligibilityResult) {
     return;
   }
   const timeSuffix = eligibility.unlockAtLabel
-    ? `\n\nCalling available hogi: ${eligibility.unlockAtLabel} IST se.`
+    ? `\n\nCalling unlocks at ${eligibility.unlockAtLabel} IST.`
     : "";
   Alert.alert(
-    "Calling Abhi Available Nahi Hai",
-    `Customer calling abhi available nahi hai. Aap customer ko booking start hone se 20 minutes pehle call kar sakte hain.${timeSuffix}`,
+    "Calling Locked",
+    `Customer calling abhi available nahi hai. Aap customer ko booking start hone se 20 minutes pehle call kar sakte hain. You can chat with the customer anytime.${timeSuffix}`,
     [{ text: "OK" }],
   );
+}
+
+/**
+ * Authoritative server-verified call trigger for Partner App.
+ * Queries GET /api/bookings/call-eligibility and dials ONLY the server-returned phone number.
+ */
+export async function verifyAndDialCustomer(
+  bookingId: string,
+  localEligibility: CallEligibilityResult,
+): Promise<void> {
+  if (!localEligibility.eligible) {
+    showCallLockedAlert(localEligibility);
+    return;
+  }
+  try {
+    const res = await PartnerApi.getCallEligibility(bookingId);
+    if (!res.eligible) {
+      showCallLockedAlert({
+        eligible: false,
+        reason: (res.reason as CallEligibilityResult["reason"]) || "too_early",
+        scheduledStartMs: res.scheduledStartMs ?? null,
+        unlockAtMs: res.unlockAtMs ?? null,
+        unlockAtLabel: res.unlockAtLabel ?? null,
+        msUntilUnlock: res.msUntilUnlock ?? 0,
+      });
+      return;
+    }
+    const cleanPhone = String(res.phone || "").replace(/\s+/g, "");
+    if (!cleanPhone) {
+      Alert.alert("Unavailable", "Customer phone number is unavailable right now. Please use Chat.");
+      return;
+    }
+    await Linking.openURL(`tel:${cleanPhone}`);
+  } catch {
+    showCallLockedAlert(localEligibility);
+  }
 }
 
 /**

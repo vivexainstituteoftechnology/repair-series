@@ -35,7 +35,7 @@ import { StartJobPhotoModal } from "../../components/booking/StartJobPhotoModal"
 import { CancelBookingModal } from "../../components/booking/CancelBookingModal";
 import {
   evaluateCustomerCallEligibility,
-  showCallLockedAlert,
+  verifyAndDialCustomer,
   useServerNow,
 } from "../../hooks/useServerCallGate";
 import { PartnerApi } from "../../services/apiClient";
@@ -267,15 +267,7 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
   };
 
   const handleCallCustomer = () => {
-    if (!callEligibility.eligible) {
-      showCallLockedAlert(callEligibility);
-      return;
-    }
-    if (booking.customerPhone) {
-      void Linking.openURL(`tel:${booking.customerPhone.replace(/\s+/g, "")}`);
-    } else {
-      Alert.alert(t("common.unavailable"), t("jobDetail.phoneUnavailable"));
-    }
+    void verifyAndDialCustomer(booking.id, callEligibility);
   };
 
   const handleConfirmPartnerCancel = async (payload: { reason: string; details?: string }) => {
@@ -303,11 +295,10 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
   };
 
   const handleOpenChat = () => {
-    if (isCompleted) return;
+    if (isCompleted || isCancelled) return;
     navigation.navigate("PartnerChat", {
       bookingId: booking.id,
       customerName: booking.customerName,
-      customerPhone: booking.customerPhone,
       mode: "booking",
     });
   };
@@ -723,8 +714,16 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
               <Text style={styles.customerName}>
                 {booking.customerName || t("common.customer")}
               </Text>
-              {!isCompleted && booking.customerPhone ? (
-                <Text style={styles.customerPhone}>{booking.customerPhone}</Text>
+              {!isCompleted && !isCancelled ? (
+                callEligibility.eligible && booking.customerPhone ? (
+                  <Text style={styles.customerPhone}>{booking.customerPhone}</Text>
+                ) : (
+                  <Text style={styles.customerPhoneMasked}>
+                    {callEligibility.unlockAtLabel
+                      ? `Phone unlocks at ${callEligibility.unlockAtLabel} IST`
+                      : "Phone unlocks 20 mins before slot"}
+                  </Text>
+                )
               ) : null}
             </View>
 
@@ -1497,6 +1496,12 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.bodyBold,
     fontSize: 13,
     color: COLORS.textSecondary,
+    marginTop: 2,
+  },
+  customerPhoneMasked: {
+    ...TYPOGRAPHY.caption,
+    fontSize: 12,
+    color: COLORS.textMuted,
     marginTop: 2,
   },
   actionPillGroup: { flexDirection: "row", gap: 8 },

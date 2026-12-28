@@ -10,6 +10,13 @@ export function OPTIONS(req: NextRequest) {
   return apiOptions(req);
 }
 
+/**
+ * Unified server-authoritative call eligibility endpoint for BOTH customer and partner.
+ * - Fails closed when booking is completed, visit-only, cancelled, missing start time,
+ *   or earlier than 20 minutes before scheduled start time (IST server time).
+ * - NEVER returns counterparty raw phone number when eligible === false.
+ * - Returns { phone } ONLY when eligible === true.
+ */
 export async function GET(req: NextRequest) {
   try {
     const caller = await requireApiCaller(req);
@@ -26,16 +33,65 @@ export async function GET(req: NextRequest) {
     }
 
     const booking = (snap.data() || {}) as Record<string, unknown>;
-    if (caller.role !== "admin" && caller.role !== "internal") {
+    const bookingCustomerId = String(booking.customerId || "").trim();
+    const isCustomerCaller = Boolean(bookingCustomerId && bookingCustomerId === caller.uid);
+    const isAdminOrInternal = caller.role === "admin" || caller.role === "internal";
+
+    if (!isAdminOrInternal && !isCustomerCaller) {
       requirePartnerBookingAccess(caller, booking);
     }
 
     const eligibility = evaluateCallEligibility(booking, Date.now());
-    return jsonWithCors(req, {
+
+    // Strictly withhold counterparty phone number whenever calling is locked
+    if (!eligibility.eligible) {
+      const lockedRes = jsonWithCors(req, {
+        ok: true,
+        bookingId,
+        eligible: false,
+        reason: eligibility.reason,
+        scheduledStartMs: eligibility.scheduledStartMs,
+        unlockAtMs: eligibility.unlockAtMs,
+        unlockAtLabel: eligibility.unlockAtLabel,
+        serverNowMs: eligibility.serverNowMs,
+        msUntilUnlock: eligibility.msUntilUnlock,
+      });
+      lockedRes.headers.set("Cache-Control", "no-store");
+      return lockedRes;
+    }
+
+    let phone = "";
+    if (isCustomerCaller) {
+      const techId = String(
+        booking.technicianId || booking.assignedTechnicianId || booking.techId || "",
+      ).trim();
+      if (techId) {
+        const techSnap = await db.doc(`technicians/${techId}`).get().catch(() => null);
+        const techData = (techSnap?.data() || {}) as Record<string, unknown>;
+        phone = String(
+          techData.phone || techData.mobile || techData.contactNumber || "",
+        ).trim();
+      }
+      if (!phone) {
+        phone = String(booking.technicianPhone || booking.primaryTechnicianPhone || "").trim();
+      }
+    } else {
+      phone = String(booking.customerPhone || booking.phone || "").trim();
+      if (!phone && bookingCustomerId) {
+        const custSnap = await db.doc(`customers/${bookingCustomerId}`).get().catch(() => null);
+        const custData = (custSnap?.data() || {}) as Record<string, unknown>;
+        phone = String(custData.phone || custData.mobile || "").trim();
+      }
+    }
+
+    const res = jsonWithCors(req, {
       ok: true,
       bookingId,
       ...eligibility,
+      ...(phone ? { phone } : {}),
     });
+    res.headers.set("Cache-Control", "no-store");
+    return res;
   } catch (err: unknown) {
     const status = Number((err as { status?: number })?.status) || 500;
     return jsonWithCors(

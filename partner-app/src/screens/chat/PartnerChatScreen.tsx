@@ -40,13 +40,13 @@ import {
 import {
   evaluateCustomerCallEligibility,
   showCallLockedAlert,
+  verifyAndDialCustomer,
   useServerNow,
 } from "../../hooks/useServerCallGate";
 
 export const PartnerChatScreen = ({ route, navigation }: any) => {
   const bookingId: string | undefined = route?.params?.bookingId;
   const customerName: string | undefined = route?.params?.customerName;
-  const customerPhone: string | undefined = route?.params?.customerPhone;
   const initialMode: "booking" | "partner_support" =
     route?.params?.mode === "partner_support" || !bookingId
       ? "partner_support"
@@ -58,6 +58,18 @@ export const PartnerChatScreen = ({ route, navigation }: any) => {
   const provisionalNow = useServerNow();
   const callEligibility = evaluateCustomerCallEligibility(chatBooking, provisionalNow);
   useServerNow(callEligibility.reason === "too_early" ? callEligibility.unlockAtMs : null);
+  const bookingStatusNorm = String(chatBooking?.status || "").toLowerCase().replace(/\s+/g, "");
+  const bookingLifecycleNorm = String(chatBooking?.lifecycleStatus || "").toUpperCase();
+  const isChatClosed =
+    initialMode === "booking" &&
+    Boolean(chatBooking) &&
+    (bookingStatusNorm === "completed" ||
+      bookingStatusNorm === "visitonly" ||
+      bookingStatusNorm === "cancelled" ||
+      bookingStatusNorm === "canceled" ||
+      bookingLifecycleNorm === "COMPLETED" ||
+      bookingLifecycleNorm === "VISIT_ONLY" ||
+      bookingLifecycleNorm === "CANCELLED");
 
   const [messages, setMessages] = useState<SupportChatMessage[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("job_issue");
@@ -183,15 +195,13 @@ export const PartnerChatScreen = ({ route, navigation }: any) => {
   };
 
   const handleCall = () => {
-    if (chatBooking && !callEligibility.eligible) {
+    if (!bookingId) return;
+    // Never skip gate while chatBooking is still loading — callEligibility fails closed until verified
+    if (!chatBooking || !callEligibility.eligible) {
       showCallLockedAlert(callEligibility);
       return;
     }
-    if (customerPhone) {
-      Linking.openURL(`tel:${customerPhone}`);
-    } else {
-      Alert.alert("Unavailable", "Customer phone number is unavailable.");
-    }
+    void verifyAndDialCustomer(bookingId, callEligibility);
   };
 
   return (
@@ -210,7 +220,7 @@ export const PartnerChatScreen = ({ route, navigation }: any) => {
         showBack
         onBack={() => navigation.goBack()}
         rightAction={
-          initialMode === "booking" && customerPhone ? (
+          initialMode === "booking" && bookingId && !isChatClosed ? (
             <TouchableOpacity
               onPress={handleCall}
               style={[styles.callChip, !callEligibility.eligible && styles.callChipLocked]}
@@ -303,14 +313,15 @@ export const PartnerChatScreen = ({ route, navigation }: any) => {
           value={draft}
           onChangeText={setDraft}
           maxLength={4000}
-          placeholder="Type your message…"
+          editable={!isChatClosed}
+          placeholder={isChatClosed ? "Chat closed for this booking" : "Type your message…"}
           placeholderTextColor={COLORS.textMuted}
           multiline
         />
         <TouchableOpacity
           onPress={handleSend}
-          disabled={sending || !draft.trim()}
-          style={[styles.sendBtn, (sending || !draft.trim()) && { opacity: 0.45 }]}
+          disabled={isChatClosed || sending || !draft.trim()}
+          style={[styles.sendBtn, (isChatClosed || sending || !draft.trim()) && { opacity: 0.45 }]}
         >
           {sending ? (
             <ActivityIndicator size="small" color="#FFFFFF" />
