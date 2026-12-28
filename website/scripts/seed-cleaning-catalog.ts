@@ -1472,8 +1472,7 @@ async function main() {
 
   console.log("4) Writing Home Cleaning add-ons (additionalServices)...");
   const addons = [
-    // Kitchen Cleaning add-ons
-    { id: "addon-kc-cockroach", categoryId: CAT_KITCHEN_ID, title: "Preventive cockroach treatment", price: 149, duration: 15, imageKey: "kitchen_deep" as const },
+    // Kitchen Cleaning add-ons (strictly excluding pest control)
     { id: "addon-kc-sink", categoryId: CAT_KITCHEN_ID, title: "Sink & under-sink cleaning", price: 129, duration: 15, imageKey: "kitchen_deep" as const },
     { id: "addon-kc-ceiling-fan", categoryId: CAT_KITCHEN_ID, title: "Ceiling fan cleaning", price: 99, duration: 15, imageKey: "kitchen_fan_window" as const },
     { id: "addon-kc-exhaust-fan", categoryId: CAT_KITCHEN_ID, title: "Exhaust fan cleaning", price: 99, duration: 15, imageKey: "kitchen_fan_window" as const },
@@ -1487,7 +1486,6 @@ async function main() {
     { id: "addon-bc-drain", categoryId: CAT_BATHROOM_ID, title: "Drain cleaning", price: 59, duration: 15, imageKey: "bathroom_grout" as const },
     { id: "addon-bc-disinfection", categoryId: CAT_BATHROOM_ID, title: "Bathroom disinfection", price: 129, duration: 15, imageKey: "bathroom_clean" as const },
     { id: "addon-bc-grout", categoryId: CAT_BATHROOM_ID, title: "Bathroom anti-seepage grout treatment", price: 399, duration: 45, imageKey: "bathroom_grout" as const },
-    { id: "addon-bc-cockroach", categoryId: CAT_BATHROOM_ID, title: "Bathroom cockroach prevention", price: 149, duration: 15, imageKey: "bathroom_clean" as const },
     { id: "addon-bc-ceiling-fan", categoryId: CAT_BATHROOM_ID, title: "Ceiling fan cleaning", price: 99, duration: 15, imageKey: "kitchen_fan_window" as const },
     { id: "addon-bc-mirror", categoryId: CAT_BATHROOM_ID, title: "Mirror cleaning (additional)", price: 59, duration: 15, imageKey: "bathroom_clean" as const },
     { id: "addon-bc-cobweb", categoryId: CAT_BATHROOM_ID, title: "Ceiling & fan cobweb dusting", price: 199, duration: 30, imageKey: "kitchen_fan_window" as const },
