@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
-import { requireApiCaller } from "@/lib/server/auth";
+import { hasAdminRole, requireApiCaller } from "@/lib/server/auth";
 import { validateReviewInput } from "@/lib/reviews/calculation";
 import { recalculateServiceRating, recalculateTechnicianRating } from "@/lib/server/reviews/service-rating";
 
@@ -50,9 +50,8 @@ export async function POST(req: NextRequest) {
 
       const booking = (snap.data() || {}) as Record<string, unknown>;
       const ownerId = String(booking.customerId ?? booking.userId ?? "");
-      const ownerPhone = String(booking.customerPhone ?? "");
 
-      if (caller.role === "customer" && ownerId !== caller.uid) {
+      if (ownerId !== caller.uid && !hasAdminRole(caller, ["superAdmin"])) {
         throw Object.assign(new Error("Not allowed"), { status: 403 });
       }
 
@@ -70,19 +69,15 @@ export async function POST(req: NextRequest) {
       const customerName = String(
         booking.customerName || existingReview?.customerName || "Customer",
       ).trim();
-      const customerPhone = String(
-        booking.customerPhone || existingReview?.customerPhone || "",
-      ).trim();
 
-      // Upsert review document
+      // Upsert review document (never store customerPhone on public review doc)
       txn.set(
         reviewRef,
         {
           reviewId: bookingId,
           bookingId,
-          customerId: caller.uid,
+          customerId: ownerId || caller.uid,
           customerName,
-          customerPhone,
           serviceId: serviceIdToRecalc,
           serviceName: String(booking.serviceName || existingReview?.serviceName || "Service"),
           serviceTypeId: String(booking.serviceTypeId || existingReview?.serviceTypeId || ""),

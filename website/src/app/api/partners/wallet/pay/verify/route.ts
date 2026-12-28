@@ -3,7 +3,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { requireApiCaller } from "@/lib/server/auth";
 import { applyPartnerWalletPayment } from "@/lib/payments/applyPartnerWalletPayment";
-import { verifyRazorpayPaymentSignature } from "@/lib/payments/razorpay";
+import { fetchRazorpayPaymentById, verifyRazorpayPaymentSignature } from "@/lib/payments/razorpay";
 
 export const runtime = "nodejs";
 
@@ -41,7 +41,8 @@ export async function POST(req: NextRequest) {
       return jsonWithCors(req, { ok: true, alreadyPaid: true });
     }
 
-    const orderId = String(body.razorpayOrderId || intent.razorpayOrderId || "").trim();
+    const storedOrderId = String(intent.razorpayOrderId || "").trim();
+    const bodyOrderId = String(body.razorpayOrderId || "").trim();
     const paymentId = String(body.razorpayPaymentId || "").trim();
     const signature = String(body.razorpaySignature || "").trim();
 
@@ -53,26 +54,53 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    if (!orderId || !signature) {
+    if (!storedOrderId) {
       return jsonWithCors(
         req,
-        { error: "Payment verification requires razorpayOrderId and razorpaySignature" },
+        { error: "No server-created Razorpay order found for this settlement", code: "ORDER_NOT_FOUND" },
         { status: 400 }
       );
     }
 
-    const valid = verifyRazorpayPaymentSignature({ orderId, paymentId, signature });
+    if (bodyOrderId && bodyOrderId !== storedOrderId) {
+      return jsonWithCors(
+        req,
+        { error: "Razorpay order ID mismatch", code: "ORDER_MISMATCH" },
+        { status: 400 }
+      );
+    }
+
+    if (!signature) {
+      return jsonWithCors(
+        req,
+        { error: "Payment verification requires razorpaySignature" },
+        { status: 400 }
+      );
+    }
+
+    const valid = verifyRazorpayPaymentSignature({ orderId: storedOrderId, paymentId, signature });
     if (!valid) {
       return jsonWithCors(req, { error: "Invalid payment signature" }, { status: 400 });
     }
 
     const amountPaise = Math.round(Number(intent.amountPaise) || 0);
+    const rzpPayment = await fetchRazorpayPaymentById(paymentId);
+    if (rzpPayment.orderId !== storedOrderId) {
+      return jsonWithCors(req, { error: "Payment does not belong to this order" }, { status: 400 });
+    }
+    if (rzpPayment.status !== "captured") {
+      return jsonWithCors(req, { error: "Payment is not captured yet" }, { status: 409 });
+    }
+    if (amountPaise > 0 && Math.abs(rzpPayment.amountPaise - amountPaise) > 1) {
+      return jsonWithCors(req, { error: "Payment amount mismatch", code: "AMOUNT_MISMATCH" }, { status: 409 });
+    }
+
     const result = await applyPartnerWalletPayment(db, {
       partnerId,
-      amountPaise,
+      amountPaise: rzpPayment.amountPaise || amountPaise,
       paymentIntentId,
-      idempotencyKey: `partner_wallet_pay:${paymentId}`,
-      razorpayOrderId: orderId,
+      idempotencyKey: `rzp:${paymentId}`,
+      razorpayOrderId: storedOrderId,
       razorpayPaymentId: paymentId,
       sourceType: "RAZORPAY",
     });

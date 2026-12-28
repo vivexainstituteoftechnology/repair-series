@@ -30,8 +30,14 @@ export async function applyPartnerWalletPayment(
   let applied = false;
   await db.runTransaction(async (tx) => {
     const eventRef = db.doc(`paymentEvents/${idempotencyKey}`);
-    const eventSnap = await tx.get(eventRef);
-    if (eventSnap.exists) return;
+    const legacyEventRef = input.razorpayPaymentId
+      ? db.doc(`paymentEvents/partner_wallet_pay:${input.razorpayPaymentId}`)
+      : null;
+    const [eventSnap, legacyEventSnap] = await Promise.all([
+      tx.get(eventRef),
+      legacyEventRef ? tx.get(legacyEventRef) : Promise.resolve(null),
+    ]);
+    if (eventSnap.exists || legacyEventSnap?.exists) return;
 
     const walletRef = db.doc(`partnerWallets/${partnerId}`);
     const walletSnap = await tx.get(walletRef);

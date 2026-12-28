@@ -4,7 +4,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { requireApiCaller } from "@/lib/server/auth";
 import { assertAssignedWallPanelEmployee } from "@/lib/wall-panel/access";
-import { generateWallPanelOtp, otpExpiryDate } from "@/lib/wall-panel/otp";
+import { generateWallPanelOtp, hashWallPanelOtp, otpExpiryDate } from "@/lib/wall-panel/otp";
 
 export const runtime = "nodejs";
 
@@ -21,7 +21,9 @@ export async function POST(req: NextRequest) {
 
     const db = getAdminDb();
     const bookingRef = db.doc(`wallPanelBookings/${bookingId}`);
+    const privateOtpRef = db.doc(`wallPanelBookings/${bookingId}/private/deliveryOtp`);
     const otp = generateWallPanelOtp();
+    const { salt, hash } = hashWallPanelOtp(otp);
     const expires = otpExpiryDate(30);
     let customerId = "";
     let bookingCode = bookingId.slice(0, 8);
@@ -37,10 +39,24 @@ export async function POST(req: NextRequest) {
       if (status !== "QUOTATION_ACCEPTED" && status !== "DELIVERY_IN_PROGRESS" && status !== "DELIVERY_OTP_PENDING") {
         throw Object.assign(new Error("Booking is not ready for delivery confirmation"), { status: 409 });
       }
+      if (status === "DELIVERY_OTP_PENDING") {
+        const lastSentMs = Number(data.deliveryOtpLastSentAt?.toDate?.()?.getTime?.() || 0);
+        if (lastSentMs && Date.now() - lastSentMs < 30_000) return;
+      }
+      tx.set(privateOtpRef, {
+        otp,
+        expiresAt: Timestamp.fromDate(expires),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
       tx.update(bookingRef, {
         status: "DELIVERY_OTP_PENDING",
-        deliveryOtp: otp,
+        deliveryOtp: FieldValue.delete(),
+        deliveryOtpHash: hash,
+        deliveryOtpSalt: salt,
         deliveryOtpExpiresAt: Timestamp.fromDate(expires),
+        deliveryOtpLastSentAt: FieldValue.serverTimestamp(),
+        deliveryOtpAttempts: 0,
+        deliveryOtpLockedUntil: FieldValue.delete(),
         deliveryMarkedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       });

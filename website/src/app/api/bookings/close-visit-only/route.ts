@@ -6,6 +6,7 @@ import { requireApiCaller, requirePartnerBookingAccess } from "@/lib/server/auth
 import { assertActivePartnerAccount } from "@/lib/server/partner-auth";
 import { LIFECYCLE } from "@/lib/booking/lifecycle";
 import { sendBookingNotification } from "@/lib/notifications/send";
+import { releaseBookingBusySlotsTransactional } from "@/lib/server/assignment/busySlots";
 
 export const runtime = "nodejs";
 
@@ -63,6 +64,10 @@ export async function POST(req: NextRequest) {
     let serviceName = "";
     let bookingCode = "";
     let alreadyClosed = false;
+    let releaseDateStr = "";
+    let releaseSlotIndices: number[] = [];
+    let resolvedPaymentStatus = "PAYMENT_PENDING";
+    let paymentRequiredOut = false;
 
     await db.runTransaction(async (tx) => {
       const [eventSnap, snap] = await Promise.all([tx.get(eventRef), tx.get(bookingRef)]);
@@ -76,11 +81,19 @@ export async function POST(req: NextRequest) {
       technicianId = String(booking.technicianId || caller.uid || "").trim();
       serviceName = String(booking.serviceName || "Service");
       bookingCode = String(booking.bookingCode || bookingId.slice(0, 8));
+      releaseDateStr = String(booking.scheduledSlotDate || booking.scheduleDateKey || booking.date || "").trim();
+      releaseSlotIndices = Array.isArray(booking.reservedSlotIndices)
+        ? (booking.reservedSlotIndices as unknown[]).map(Number).filter((n) => Number.isFinite(n) && n >= 1)
+        : booking.scheduledSlotIndex != null && Number.isFinite(Number(booking.scheduledSlotIndex))
+          ? [Number(booking.scheduledSlotIndex)]
+          : [];
 
       const curStatus = String(booking.status || "").toLowerCase();
       const curLifecycle = String(booking.lifecycleStatus || "").toUpperCase();
       if (eventSnap.exists || curLifecycle === LIFECYCLE.VISIT_ONLY || curStatus === "visit only") {
         alreadyClosed = true;
+        resolvedPaymentStatus = String((booking.payment as { status?: string } | undefined)?.status || "PAYMENT_PENDING");
+        paymentRequiredOut = Boolean(booking.paymentRequired);
         return;
       }
 
@@ -102,7 +115,20 @@ export async function POST(req: NextRequest) {
       const nowIso = new Date().toISOString();
       const receiptNumber = `VO-${bookingId.slice(0, 8).toUpperCase()}`;
       const existingPayment = (booking.payment as Record<string, unknown> | undefined) || {};
-      const nextPaymentStatus = paymentMethod === "ONLINE" ? "PAID" : "CASH_COLLECTED";
+      const existingPayStatus = String(existingPayment.status ?? booking.paymentStatus ?? "").toUpperCase();
+      const wasPrepaid = existingPayStatus === "PAID";
+      const prepaidAmount = wasPrepaid ? Number(existingPayment.amount ?? booking.paidAmount ?? booking.totalAmount ?? 0) : 0;
+
+      // Never mark unverified ONLINE visit-only as PAID or credit partner wallet prematurely!
+      // Wallet credit for ONLINE happens strictly inside applyVerifiedPayment after Razorpay confirmation.
+      const isCashCollected = paymentMethod === "CASH";
+      const nextPaymentStatus = wasPrepaid
+        ? "PAID"
+        : isCashCollected
+          ? "CASH_COLLECTED"
+          : "PAYMENT_PENDING";
+      resolvedPaymentStatus = nextPaymentStatus;
+      paymentRequiredOut = !wasPrepaid && !isCashCollected;
 
       let currentWalletBalancePaise = 0;
       const walletRef = technicianId ? db.doc(`partnerWallets/${technicianId}`) : null;
@@ -114,8 +140,7 @@ export async function POST(req: NextRequest) {
       }
 
       const visitPaise = Math.round(visitCharge * 100);
-      const nextWalletBalancePaise =
-        paymentMethod === "ONLINE" ? currentWalletBalancePaise + visitPaise : currentWalletBalancePaise;
+      const refundDueAmount = wasPrepaid ? Math.max(0, Math.round((prepaidAmount - visitCharge) * 100) / 100) : 0;
 
       tx.update(bookingRef, {
         status: "Visit Only",
@@ -126,10 +151,19 @@ export async function POST(req: NextRequest) {
           visitCharge,
           partnerEarning: visitCharge,
           companyCommission: 0,
-          paymentMethod,
+          paymentMethod: wasPrepaid ? "PREPAID" : paymentMethod,
           paymentStatus: nextPaymentStatus,
           rejectionRequestId: ear.id || null,
           notes: String(body.notes || "").trim(),
+          ...(wasPrepaid
+            ? {
+                prepaidAmount,
+                prepaidOrderId: existingPayment.razorpayOrderId || null,
+                prepaidPaymentId: existingPayment.razorpayPaymentId || null,
+                refundReviewRequired: refundDueAmount > 0,
+                refundDueAmount,
+              }
+            : {}),
         },
         servicePrice: 0,
         amount: visitCharge,
@@ -147,24 +181,43 @@ export async function POST(req: NextRequest) {
         companyEarnings: 0,
         partnerEarning: visitCharge,
         technicianEarning: visitCharge,
-        payment: {
-          ...existingPayment,
-          status: nextPaymentStatus,
-          method: paymentMethod,
-          amount: visitCharge,
-          paidAt: FieldValue.serverTimestamp(),
-          verifiedAt: FieldValue.serverTimestamp(),
-        },
-        paymentStatus: paymentMethod === "ONLINE" ? "paid" : "cash_collected",
-        paymentMethod: paymentMethod === "ONLINE" ? "online" : "cash",
-        paymentRequired: false,
+        payment: wasPrepaid
+          ? {
+              ...existingPayment,
+              status: "PAID",
+              refundReviewRequired: refundDueAmount > 0,
+              refundDueAmount,
+              visitChargeApplied: visitCharge,
+            }
+          : isCashCollected
+            ? {
+                ...existingPayment,
+                status: "CASH_COLLECTED",
+                method: "CASH",
+                amount: visitCharge,
+                paidAt: FieldValue.serverTimestamp(),
+                verifiedAt: FieldValue.serverTimestamp(),
+              }
+            : {
+                ...existingPayment,
+                status: "PAYMENT_PENDING",
+                method: "ONLINE",
+                amount: visitCharge,
+                razorpayOrderId: null,
+                razorpayPaymentId: null,
+              },
+        paymentStatus: wasPrepaid ? "paid" : isCashCollected ? "cash_collected" : "pending",
+        paymentMethod: wasPrepaid ? "online" : isCashCollected ? "cash" : "online",
+        paymentRequired: paymentRequiredOut,
+        ...(wasPrepaid ? { refundReviewRequired: refundDueAmount > 0, refundDueAmount } : {}),
         paymentReceipt: {
           receiptNumber,
           type: "VISIT_ONLY",
           amount: visitCharge,
           companyCommission: 0,
           partnerEarning: visitCharge,
-          paymentMethod,
+          paymentMethod: wasPrepaid ? "PREPAID" : paymentMethod,
+          paymentStatus: nextPaymentStatus,
           issuedAt: nowIso,
         },
         economicsSnapshotAt: FieldValue.serverTimestamp(),
@@ -179,64 +232,95 @@ export async function POST(req: NextRequest) {
         amount: visitCharge,
         companyCommission: 0,
         partnerEarning: visitCharge,
-        paymentMethod,
+        paymentMethod: wasPrepaid ? "PREPAID" : paymentMethod,
+        paymentStatus: nextPaymentStatus,
         processedAt: FieldValue.serverTimestamp(),
       });
 
-      tx.set(db.doc(`walletLedger/${idempotencyKey}`), {
-        transactionId: idempotencyKey,
-        partnerId: technicianId,
-        bookingId,
-        bookingCode,
-        serviceName,
-        type: "VISIT_ONLY_EARNING",
-        direction: "CREDIT",
-        amountPaise: visitPaise,
-        amountRupees: visitCharge,
-        companyCommissionPaise: 0,
-        companyCommissionRupees: 0,
-        paymentMethod,
-        description: `Visit-only charge (0% commission) · ${serviceName}`,
-        openingBalancePaise: currentWalletBalancePaise,
-        closingBalancePaise: nextWalletBalancePaise,
-        createdAt: FieldValue.serverTimestamp(),
-      });
+      // Only record cash retained ledger entry (0 balance delta) or prepaid credit right now.
+      // Unverified ONLINE visit-only is credited strictly inside applyVerifiedPayment upon Razorpay capture!
+      if (isCashCollected && !wasPrepaid) {
+        tx.set(db.doc(`walletLedger/${idempotencyKey}`), {
+          transactionId: idempotencyKey,
+          partnerId: technicianId,
+          bookingId,
+          bookingCode,
+          serviceName,
+          type: "VISIT_ONLY_CASH_RETAINED",
+          direction: "NEUTRAL",
+          balanceImpact: 0,
+          amountPaise: visitPaise,
+          amountRupees: visitCharge,
+          companyCommissionPaise: 0,
+          companyCommissionRupees: 0,
+          paymentMethod: "CASH",
+          description: `Visit-only charge collected in cash (0% commission, retained by partner) · ${serviceName}`,
+          openingBalancePaise: currentWalletBalancePaise,
+          closingBalancePaise: currentWalletBalancePaise,
+          createdAt: FieldValue.serverTimestamp(),
+        });
 
-      if (technicianId) {
-        tx.set(
-          db.doc(`technicians/${technicianId}/transactions/visit_only_${bookingId}`),
-          {
-            id: `visit_only_${bookingId}`,
-            type: "visit_only_earning",
-            bookingId,
-            bookingCode,
-            serviceName,
-            amount: visitCharge,
-            partnerEarning: visitCharge,
-            companyCommission: 0,
-            paymentMethod,
-            status: "completed",
-            createdAt: FieldValue.serverTimestamp(),
-          },
-          { merge: true },
-        );
-
-        if (walletRef && paymentMethod === "ONLINE") {
+        if (technicianId) {
           tx.set(
-            walletRef,
+            db.doc(`technicians/${technicianId}/transactions/visit_only_${bookingId}`),
             {
-              partnerId: technicianId,
-              balancePaise: nextWalletBalancePaise,
-              totalEarnedPaise: FieldValue.increment(visitPaise),
-              updatedAt: FieldValue.serverTimestamp(),
+              id: `visit_only_${bookingId}`,
+              type: "visit_only_earning",
+              bookingId,
+              bookingCode,
+              serviceName,
+              amount: visitCharge,
+              partnerEarning: visitCharge,
+              companyCommission: 0,
+              paymentMethod: "CASH",
+              status: "completed",
+              createdAt: FieldValue.serverTimestamp(),
             },
             { merge: true },
           );
         }
+      } else if (wasPrepaid && technicianId && walletRef) {
+        tx.set(db.doc(`walletLedger/${idempotencyKey}`), {
+          transactionId: idempotencyKey,
+          partnerId: technicianId,
+          bookingId,
+          bookingCode,
+          serviceName,
+          type: "VISIT_ONLY_EARNING",
+          direction: "CREDIT",
+          balanceImpact: visitPaise,
+          amountPaise: visitPaise,
+          amountRupees: visitCharge,
+          companyCommissionPaise: 0,
+          companyCommissionRupees: 0,
+          paymentMethod: "PREPAID",
+          description: `Visit-only charge from prepaid booking (0% commission) · ${serviceName}`,
+          openingBalancePaise: currentWalletBalancePaise,
+          closingBalancePaise: currentWalletBalancePaise + visitPaise,
+          createdAt: FieldValue.serverTimestamp(),
+        });
+        tx.set(
+          walletRef,
+          {
+            partnerId: technicianId,
+            balancePaise: currentWalletBalancePaise + visitPaise,
+            totalEarnedPaise: FieldValue.increment(visitPaise),
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true },
+        );
       }
     });
 
     if (!alreadyClosed) {
+      if (technicianId) {
+        await releaseBookingBusySlotsTransactional(db, {
+          technicianId,
+          bookingId,
+          dateStr: releaseDateStr,
+          slotIndices: releaseSlotIndices,
+        }).catch(() => undefined);
+      }
       await sendBookingNotification({
         eventType: "completed",
         bookingId,
@@ -257,6 +341,8 @@ export async function POST(req: NextRequest) {
       visitCharge,
       partnerEarning: visitCharge,
       companyCommission: 0,
+      paymentStatus: resolvedPaymentStatus,
+      paymentRequired: paymentRequiredOut,
     });
   } catch (err: unknown) {
     const status = Number((err as { status?: number })?.status) || 500;

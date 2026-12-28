@@ -2,7 +2,8 @@ import { NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
-import { requireApiCaller } from "@/lib/server/auth";
+import { syncTechnicianPublicProfile } from "@/lib/server/technician-public-profile";
+import { hasAdminRole, requireApiCaller } from "@/lib/server/auth";
 import { sendBookingNotification } from "@/lib/notifications/send";
 import { notifyAdmins } from "@/lib/notifications/admin-notify";
 import {
@@ -25,10 +26,11 @@ export async function POST(req: NextRequest) {
     };
 
     const requestedId = String(body.partnerId || "").trim();
-    if (requestedId && requestedId !== caller.uid && caller.role !== "admin") {
+    const isAdminOrSuper = hasAdminRole(caller, ["superAdmin", "technicianManager"]);
+    if (requestedId && requestedId !== caller.uid && !isAdminOrSuper) {
       return jsonWithCors(req, { error: "Not allowed to modify another partner profile." }, { status: 403 });
     }
-    const partnerId = caller.role === "admin" && requestedId ? requestedId : caller.uid;
+    const partnerId = isAdminOrSuper && requestedId ? requestedId : caller.uid;
     if (!partnerId) {
       return jsonWithCors(req, { error: "Partner ID is required." }, { status: 401 });
     }
@@ -195,18 +197,21 @@ export async function POST(req: NextRequest) {
     }
 
     await partnerRef.set(rootUpdates, { merge: true });
+    await syncTechnicianPublicProfile(db, partnerId, {
+      ...existingData,
+      ...rootUpdates,
+    }).catch(() => undefined);
 
-    // Best-effort sync of display name & email on Firebase Auth record
-    try {
-      const adminAuth = await getAdminAuth();
-      const authPatch: { displayName?: string; email?: string } = {};
-      if (kycPayload.personal.legalName) authPatch.displayName = kycPayload.personal.legalName;
-      if (kycPayload.personal.email) authPatch.email = kycPayload.personal.email.toLowerCase();
-      if (Object.keys(authPatch).length) {
-        await adminAuth.updateUser(partnerId, authPatch).catch(() => undefined);
+    // Only sync displayName on Auth record during final submit (never change Auth email unverified during draft)
+    if (action === "submit") {
+      try {
+        const adminAuth = await getAdminAuth();
+        if (kycPayload.personal.legalName) {
+          await adminAuth.updateUser(partnerId, { displayName: kycPayload.personal.legalName }).catch(() => undefined);
+        }
+      } catch {
+        /* non-fatal */
       }
-    } catch {
-      /* non-fatal */
     }
 
     if (action === "submit") {
@@ -273,7 +278,8 @@ export async function POST(req: NextRequest) {
           : "KYC draft progress saved.",
     });
   } catch (err: unknown) {
-    console.error("KYC submit error:", err);
-    return jsonWithCors(req, { error: publicErrorMessage(err, "Failed to submit KYC application") }, { status: 500 });
+    const status = Number((err as { status?: number })?.status) || 500;
+    if (status >= 500) console.error("KYC submit error:", err);
+    return jsonWithCors(req, { error: publicErrorMessage(err, "Failed to submit KYC application") }, { status });
   }
 }

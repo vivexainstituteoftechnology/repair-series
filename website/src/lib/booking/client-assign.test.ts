@@ -41,16 +41,21 @@ describe("busy slot document ids", () => {
   });
 });
 
-describe("customer booking uses server assign (same as Expo app)", () => {
-  it("Website create/reschedule call assign API helpers", () => {
+describe("customer booking uses server assign (Admin SDK APIs)", () => {
+  it("Website create/reschedule delegate to server API routes without client booking writes", () => {
     const create = readFileSync(join(here, "create-booking.ts"), "utf8");
     const reschedule = readFileSync(join(here, "reschedule.ts"), "utf8");
-    assert.equal(create.includes("enqueuePartnerAssignment") || create.includes("assignNearestPartnerForBooking"), true);
+    const createApi = readFileSync(join(here, "../../app/api/bookings/create/route.ts"), "utf8");
+    const rescheduleApi = readFileSync(join(here, "../../app/api/bookings/reschedule/route.ts"), "utf8");
+    assert.equal(create.includes("/api/bookings/create"), true);
     assert.equal(create.includes("firebase-admin"), false);
+    assert.equal(create.includes("addDoc("), false);
     assert.equal(create.includes("assignNearestTechnicianAndLockBusySlot"), false);
-    assert.equal(reschedule.includes("assignNearestPartnerForBooking"), true);
+    assert.equal(createApi.includes("assignPartner("), true);
+    assert.equal(reschedule.includes("/api/bookings/reschedule"), true);
     assert.equal(reschedule.includes("firebase-admin"), false);
-    assert.equal(reschedule.includes("assignSpecificPartnerForBooking"), true);
+    assert.equal(reschedule.includes("updateDoc("), false);
+    assert.equal(rescheduleApi.includes("assignPartner("), true);
   });
 
   it("User App bookingService uses server assign API after create", (t) => {
@@ -63,10 +68,10 @@ describe("customer booking uses server assign (same as Expo app)", () => {
     assert.equal(src.includes("assignCreatedBooking"), true);
   });
 
-  it("reschedule releases the old slot after server assign", () => {
-    const website = readFileSync(join(here, "reschedule.ts"), "utf8");
-    const assignAt = website.indexOf("await assignNearestPartnerForBooking");
-    const releaseAt = website.indexOf("await releaseBusySlotForBooking");
-    assert.ok(assignAt > -1 && releaseAt > assignAt);
+  it("server assignPartner releases previous busy slots only after commit", () => {
+    const assignSrc = readFileSync(join(here, "../server/assignment/assignPartner.ts"), "utf8");
+    const commitAt = assignSrc.indexOf("return {\n        success: true,");
+    const releaseAt = assignSrc.indexOf("await releasePreviousBookingSlotsAfterCommit(");
+    assert.ok(releaseAt > -1 && (commitAt === -1 || releaseAt > commitAt));
   });
 });

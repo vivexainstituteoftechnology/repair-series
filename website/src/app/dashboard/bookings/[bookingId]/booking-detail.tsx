@@ -240,13 +240,19 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
       return;
     }
     const techId = booking.technicianId;
-    const unsub = onSnapshot(doc(db, "technicians", techId), (snap) => {
-      if (snap.exists()) {
-        setTechRecord({ techId, data: { id: snap.id, ...(snap.data() as object) } });
-      } else {
+    const unsub = onSnapshot(
+      doc(db, "technicianPublicProfiles", techId),
+      (snap) => {
+        if (snap.exists()) {
+          setTechRecord({ techId, data: { id: snap.id, ...(snap.data() as object) } });
+        } else {
+          setTechRecord({ techId, data: null });
+        }
+      },
+      () => {
         setTechRecord({ techId, data: null });
-      }
-    });
+      },
+    );
     return () => unsub();
   }, [db, booking?.technicianId]);
 

@@ -4,6 +4,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { requireApiCaller } from "@/lib/server/auth";
 import { assertAdminPanelCaller } from "@/lib/server/adminAccess";
+import { syncTechnicianPublicProfile } from "@/lib/server/technician-public-profile";
 import { sendBookingNotification } from "@/lib/notifications/send";
 
 export const runtime = "nodejs";
@@ -15,7 +16,7 @@ export function OPTIONS(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const caller = await requireApiCaller(req);
-    await assertAdminPanelCaller(caller);
+    await assertAdminPanelCaller(caller, ["superAdmin", "technicianManager"]);
 
     const body = (await req.json().catch(() => ({}))) as {
       partnerId?: string;
@@ -172,6 +173,10 @@ export async function POST(req: NextRequest) {
     updates.auditLog = FieldValue.arrayUnion(auditEntry);
 
     await partnerRef.update(updates);
+    await syncTechnicianPublicProfile(db, partnerId, {
+      ...partnerData,
+      ...updates,
+    }).catch(() => undefined);
 
     const notifyEvent =
       decision === "approve"
@@ -212,7 +217,8 @@ export async function POST(req: NextRequest) {
       message: `Partner KYC ${decision} action applied successfully.`,
     });
   } catch (err: unknown) {
-    console.error("Admin verify KYC error:", err);
-    return jsonWithCors(req, { error: publicErrorMessage(err, "Failed to apply KYC decision") }, { status: 500 });
+    const status = Number((err as { status?: number })?.status) || 500;
+    if (status >= 500) console.error("Admin verify KYC error:", err);
+    return jsonWithCors(req, { error: publicErrorMessage(err, "Failed to apply KYC decision") }, { status });
   }
 }

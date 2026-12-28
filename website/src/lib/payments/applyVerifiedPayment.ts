@@ -62,6 +62,24 @@ export async function applyVerifiedPayment(
       return;
     }
 
+    const bookingStatusLower = String(data.status ?? "").toLowerCase();
+    const isVisitOnly =
+      bookingStatusLower === "visit only" ||
+      bookingStatusLower === "visit_only" ||
+      String(data.lifecycleStatus ?? "").toUpperCase() === "VISIT_ONLY";
+    if (bookingStatusLower === "cancelled" || bookingStatusLower === "canceled") {
+      throw Object.assign(new Error("Cannot record payment for a cancelled booking"), {
+        status: 409,
+        code: "BOOKING_CANCELLED",
+      });
+    }
+    if (isVisitOnly && data.paymentRequired === false) {
+      throw Object.assign(new Error("Visit-only booking is already settled"), {
+        status: 409,
+        code: "ALREADY_SETTLED",
+      });
+    }
+
     const expected = bookingPayableAmount(data);
     const paid = money(input.amount);
     if (expected > 0 && Math.abs(expected - paid) > 0.01) {
@@ -87,20 +105,40 @@ export async function applyVerifiedPayment(
     };
 
     const partnerId = resolvePartnerIdFromBooking(data);
-    const walletPlan = partnerId
-      ? await readPartnerWalletPlan(db, tx, {
-          partnerId,
-          bookingId: input.bookingId,
-          method: input.method,
-          paymentEventKey: input.idempotencyKey,
-          booking: mergedBooking,
-          settingsGeneral,
-          settingsInvoice,
-        })
-      : null;
+    let visitWalletBalanceBefore = 0;
+    const visitWalletRef = isVisitOnly && partnerId ? db.doc(`partnerWallets/${partnerId}`) : null;
+    if (visitWalletRef) {
+      const vwSnap = await tx.get(visitWalletRef);
+      visitWalletBalanceBefore = Math.round(Number(vwSnap.data()?.balancePaise) || 0);
+    }
+
+    const walletPlan =
+      !isVisitOnly && partnerId
+        ? await readPartnerWalletPlan(db, tx, {
+            partnerId,
+            bookingId: input.bookingId,
+            method: input.method,
+            paymentEventKey: input.idempotencyKey,
+            booking: mergedBooking,
+            settingsGeneral,
+            settingsInvoice,
+          })
+        : null;
+
+    const visitClosurePatch = isVisitOnly
+      ? {
+          visitOnlyClosure: {
+            ...((data.visitOnlyClosure as Record<string, unknown> | undefined) || {}),
+            paymentStatus: status,
+            paymentMethod: input.method,
+            paidAt: new Date().toISOString(),
+          },
+        }
+      : {};
 
     tx.update(bookingRef, {
       payment: paymentPatch,
+      ...visitClosurePatch,
       paymentStatus: input.method === "CASH" ? "cash_collected" : "paid",
       paymentRequired: false,
       paymentMethod: input.method === "CASH" ? "cash" : "online",
@@ -117,7 +155,42 @@ export async function applyVerifiedPayment(
     });
     applied = true;
 
-    if (walletPlan) {
+    if (isVisitOnly && partnerId && visitWalletRef && input.method === "ONLINE") {
+      // 100% of verified ONLINE visit-only fee credited to partner (0% commission)
+      const visitPaise = Math.round((paid || expected) * 100);
+      if (visitPaise > 0) {
+        tx.set(db.doc(`walletLedger/visit_only:${input.bookingId}`), {
+          transactionId: `visit_only:${input.bookingId}`,
+          partnerId,
+          bookingId: input.bookingId,
+          bookingCode: String(data.bookingCode || input.bookingId.slice(0, 8)),
+          serviceName: String(data.serviceName || "Service"),
+          type: "VISIT_ONLY_EARNING",
+          direction: "CREDIT",
+          balanceImpact: visitPaise,
+          amountPaise: visitPaise,
+          amountRupees: visitPaise / 100,
+          companyCommissionPaise: 0,
+          companyCommissionRupees: 0,
+          paymentMethod: "ONLINE",
+          razorpayPaymentId: input.razorpayPaymentId ?? null,
+          description: `Visit-only charge (0% commission, verified online) · ${String(data.serviceName || "Service")}`,
+          openingBalancePaise: visitWalletBalanceBefore,
+          closingBalancePaise: visitWalletBalanceBefore + visitPaise,
+          createdAt: FieldValue.serverTimestamp(),
+        });
+        tx.set(
+          visitWalletRef,
+          {
+            partnerId,
+            balancePaise: visitWalletBalanceBefore + visitPaise,
+            totalEarnedPaise: FieldValue.increment(visitPaise),
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true },
+        );
+      }
+    } else if (walletPlan) {
       commitPartnerWalletPlan(db, tx, walletPlan);
     }
   });

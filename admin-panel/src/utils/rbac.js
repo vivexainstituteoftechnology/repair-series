@@ -56,7 +56,6 @@ export function canAccessPath(role, pathname) {
       '/peak-hours',
       '/paused-jobs',
       '/scheduling-settings',
-      '/partner-wallets',
       '/support-chat',
     ].includes(normalized)
   }

@@ -505,6 +505,13 @@ export function CartCheckoutClient() {
             quantity: line.quantity,
             preferredTechnicianId: groupTech || undefined,
             paymentPreference: preference,
+            cartContextLines: items.map((item) => ({
+              lineId: item.lineId,
+              serviceId: item.serviceId,
+              variationId: item.variationId,
+              quantity: item.quantity,
+            })),
+            targetLineId: line.lineId,
           });
 
           createdResults.push(result);
@@ -611,23 +618,24 @@ export function CartCheckoutClient() {
       setSubmittingMode(null);
     } catch (e) {
       if (createdResults.length > 0 && confirmedSlot) {
-        await Promise.all(
-          createdResults.map(async (created) => {
-            if (created.technicianId) {
-              await releaseBusySlotForBooking(db, {
-                id: created.bookingId,
-                technicianId: created.technicianId,
-                scheduledSlotDate: created.scheduledDate || effectiveDate,
-                scheduledSlotIndex: confirmedSlot.slotIndex,
-                reservedSlotIndices: confirmedSlot.touchedSlotIndices,
+        const token = await getAuthClient()?.currentUser?.getIdToken().catch(() => null);
+        if (token) {
+          await Promise.all(
+            createdResults.map(async (created) => {
+              await fetch("/api/bookings/cancel", {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  bookingId: created.bookingId,
+                  rollback: true,
+                }),
               }).catch(() => undefined);
-            }
-            await Promise.all([
-              deleteDoc(doc(db, "bookings", created.bookingId)).catch(() => undefined),
-              deleteDoc(doc(db, "partnerAssignmentQueue", created.bookingId)).catch(() => undefined),
-            ]);
-          }),
-        );
+            }),
+          );
+        }
       }
       const msg = e instanceof Error ? e.message : "Checkout failed.";
       if (/no longer available|already passed/i.test(msg)) {

@@ -402,65 +402,26 @@ export async function releaseBusySlotForBooking(
 }
 
 export async function cancelBookingByUser(
-  db: Firestore,
+  _db: Firestore,
   bookingId: string,
-  customerId: string,
+  _customerId: string,
   reason?: string,
 ): Promise<void> {
-  const ref = doc(db, "bookings", bookingId);
-  const snap = await getDoc(ref);
-  if (!snap.exists()) throw new Error("Booking not found.");
-  const data = snap.data() as Record<string, unknown>;
-  if (String(data.customerId ?? "") !== customerId) {
-    throw new Error("Not allowed.");
+  const token = await getAuthClient()?.currentUser?.getIdToken().catch(() => null);
+  if (!token) {
+    throw new Error("Sign in required.");
   }
-  const status = String(data.status ?? "").trim();
-  const cancellable = ["New", "Assigned", "pending"].includes(status);
-  if (!cancellable) {
-    throw new Error("This booking can no longer be cancelled.");
-  }
-  const evalResult = evaluateCancellation({
-    slotStartMs: slotStartMsFromBooking(data),
-    paidAmount: bookingPaidAmount(data),
-    alreadyPaid: isBookingOnlinePaid(data),
+  const res = await fetch("/api/bookings/cancel", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ bookingId, reason }),
   });
-  if (!evalResult.allowed) {
-    throw new Error("Cancellation is not available at the booking time.");
-  }
-
-  const trimmedReason = String(reason || "").trim().slice(0, 240);
-
-  await updateDoc(ref, {
-    status: BOOKING_STATUS.CANCELLED,
-    cancelledBy: "user",
-    ...(trimmedReason ? { cancellationReason: trimmedReason } : {}),
-    cancelledAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-    ...cancellationFirestoreFields(evalResult),
-  });
-
-  await releaseBusySlotForBooking(db, { id: snap.id, ...data });
-
-  // Notify customer & assigned technician asynchronously (best-effort)
-  try {
-    const token = await getAuthClient()?.currentUser?.getIdToken().catch(() => null);
-    if (token) {
-      void fetch("/api/notifications/send", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          eventType: "cancelled",
-          bookingId,
-          audience: "both",
-          force: true,
-        }),
-      }).catch(() => undefined);
-    }
-  } catch {
-    /* notification dispatch is best-effort */
+  const json = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) {
+    throw new Error(json.error || "Could not cancel booking.");
   }
 }
 

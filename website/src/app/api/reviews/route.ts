@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
-import { requireApiCaller } from "@/lib/server/auth";
+import { hasAdminRole, requireApiCaller } from "@/lib/server/auth";
 import { validateReviewInput } from "@/lib/reviews/calculation";
 import { recalculateServiceRating, recalculateTechnicianRating } from "@/lib/server/reviews/service-rating";
 import type { ReviewDoc } from "@/lib/reviews/types";
@@ -39,7 +39,17 @@ export async function GET(req: NextRequest) {
         ok: true,
         review: {
           id: snap.id,
-          ...data,
+          reviewId: String(data.reviewId || snap.id),
+          bookingId: String(data.bookingId || snap.id),
+          customerName: String(data.customerName || "Customer"),
+          serviceId: String(data.serviceId || ""),
+          serviceName: data.serviceName ? String(data.serviceName) : undefined,
+          serviceTypeId: data.serviceTypeId ? String(data.serviceTypeId) : undefined,
+          serviceTypeName: data.serviceTypeName ? String(data.serviceTypeName) : undefined,
+          rating: Number(data.rating || 5),
+          comment: String(data.comment || ""),
+          isVerified: Boolean(data.isVerified ?? true),
+          status: String(data.status || "published"),
           createdAt: data.createdAt ? (data.createdAt as { toDate?: () => Date }).toDate?.()?.toISOString() || data.createdAt : null,
           updatedAt: data.updatedAt ? (data.updatedAt as { toDate?: () => Date }).toDate?.()?.toISOString() || data.updatedAt : null,
         },
@@ -51,6 +61,7 @@ export async function GET(req: NextRequest) {
         .collection("reviews")
         .where("serviceId", "==", serviceId)
         .where("status", "==", "published")
+        .limit(50)
         .get();
 
       const reviews: ReviewDoc[] = snap.docs.map((d) => {
@@ -59,9 +70,8 @@ export async function GET(req: NextRequest) {
           id: d.id,
           reviewId: String(data.reviewId || d.id),
           bookingId: String(data.bookingId || d.id),
-          customerId: String(data.customerId || ""),
+          customerId: "",
           customerName: String(data.customerName || "Customer"),
-          customerPhone: data.customerPhone ? String(data.customerPhone) : undefined,
           serviceId: String(data.serviceId || serviceId),
           serviceName: data.serviceName ? String(data.serviceName) : undefined,
           serviceTypeId: data.serviceTypeId ? String(data.serviceTypeId) : undefined,
@@ -82,11 +92,13 @@ export async function GET(req: NextRequest) {
         return timeB - timeA;
       });
 
-      return jsonWithCors(req, {
+      const res = jsonWithCors(req, {
         ok: true,
         reviews,
         total: reviews.length,
       });
+      res.headers.set("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+      return res;
     }
 
     return jsonWithCors(req, { error: "Missing serviceId or bookingId query parameter" }, { status: 400 });
@@ -134,10 +146,9 @@ export async function POST(req: NextRequest) {
 
       const booking = (bSnap.data() || {}) as Record<string, unknown>;
       const ownerId = String(booking.customerId ?? booking.userId ?? "");
-      const ownerPhone = String(booking.customerPhone ?? "");
 
-      // Ensure caller is authorized
-      if (caller.role === "customer" && ownerId !== caller.uid) {
+      // Ensure only the owning customer (or superAdmin/internal) may submit a review
+      if (ownerId !== caller.uid && !hasAdminRole(caller, ["superAdmin"])) {
         throw Object.assign(new Error("You can only review your own bookings"), { status: 403 });
       }
 
@@ -163,14 +174,11 @@ export async function POST(req: NextRequest) {
       const customerName =
         String(booking.customerName || existingReview?.customerName || "Customer").trim();
 
-      const customerPhone = String(booking.customerPhone || existingReview?.customerPhone || "").trim();
-
       finalReview = {
         reviewId: bookingId,
         bookingId,
-        customerId: caller.uid,
+        customerId: ownerId || caller.uid,
         customerName,
-        customerPhone,
         serviceId,
         serviceName: String(booking.serviceName || existingReview?.serviceName || "Service"),
         serviceTypeId: String(booking.serviceTypeId || existingReview?.serviceTypeId || ""),

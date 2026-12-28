@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
-import { requireApiCaller } from "@/lib/server/auth";
+import { hasAdminRole, requireApiCaller } from "@/lib/server/auth";
 import { recalculateServiceRating } from "@/lib/server/reviews/service-rating";
 
 export const runtime = "nodejs";
@@ -14,8 +14,8 @@ export function OPTIONS(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const caller = await requireApiCaller(req);
-    const allowedRoles = ["superAdmin", "serviceManager", "bookingManager", "admin"];
-    if (!allowedRoles.includes(caller.role)) {
+    const allowedRoles = ["superAdmin", "serviceManager", "bookingManager"];
+    if (!hasAdminRole(caller, allowedRoles)) {
       return jsonWithCors(req, { error: "Admin access required" }, { status: 403 });
     }
 

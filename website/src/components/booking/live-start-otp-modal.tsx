@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
 import { Check, Copy, KeyRound, ShieldCheck, X } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useRegisterOverlay } from "@/lib/navigation/overlay-stack";
@@ -70,6 +70,14 @@ export function LiveStartOtpModal() {
   const [activeOtp, setActiveOtp] = useState<ActiveOtpBooking | null>(null);
   const [dismissedKeys, setDismissedKeys] = useState<Set<string>>(() => loadDismissed());
   const [copied, setCopied] = useState(false);
+  const [privateOtpTarget, setPrivateOtpTarget] = useState<{
+    id: string;
+    bookingCode: string;
+    serviceName: string;
+    partnerName: string;
+    expiresAtMs: number | null;
+    generatedAtMs: number | null;
+  } | null>(null);
 
   const handleDismiss = useCallback(() => {
     if (!activeOtp) return;
@@ -115,32 +123,47 @@ export function LiveStartOtpModal() {
           }
 
           const otpRaw = String(b.otp ?? b.startOtp ?? "").replace(/\D/g, "");
-          if (otpRaw.length !== 4) continue;
-
           const expiresAtMs = toMs(b.otpExpiresAt);
           const generatedAtMs = toMs(b.otpGeneratedAt ?? b.otpSentAt);
 
           if (expiresAtMs && expiresAtMs <= now) continue;
           if (!expiresAtMs && generatedAtMs && now - generatedAtMs > 15 * 60_000) continue;
 
-          const otpKey = `${docSnap.id}:${otpRaw}:${generatedAtMs ?? expiresAtMs ?? "active"}`;
-          if (dismissedKeys.has(otpKey)) continue;
+          if (otpRaw.length === 4) {
+            const otpKey = `${docSnap.id}:${otpRaw}:${generatedAtMs ?? expiresAtMs ?? "active"}`;
+            if (dismissedKeys.has(otpKey)) continue;
 
-          const effectiveExpiresAtMs = expiresAtMs ?? (generatedAtMs ? generatedAtMs + 15 * 60_000 : null);
-          candidate = {
-            id: docSnap.id,
-            bookingCode: String(b.bookingCode || docSnap.id.slice(-8).toUpperCase()),
-            otp: otpRaw,
-            otpKey,
-            serviceName: String(b.serviceName || b.serviceTitle || "Your Service"),
-            partnerName: String(b.technicianName || b.partnerName || "Service Partner"),
-            minsLeft: effectiveExpiresAtMs
-              ? Math.max(1, Math.ceil((effectiveExpiresAtMs - now) / 60_000))
-              : 15,
-          };
-          break;
+            const effectiveExpiresAtMs = expiresAtMs ?? (generatedAtMs ? generatedAtMs + 15 * 60_000 : null);
+            candidate = {
+              id: docSnap.id,
+              bookingCode: String(b.bookingCode || docSnap.id.slice(-8).toUpperCase()),
+              otp: otpRaw,
+              otpKey,
+              serviceName: String(b.serviceName || b.serviceTitle || "Your Service"),
+              partnerName: String(b.technicianName || b.partnerName || "Service Partner"),
+              minsLeft: effectiveExpiresAtMs
+                ? Math.max(1, Math.ceil((effectiveExpiresAtMs - now) / 60_000))
+                : 15,
+            };
+            break;
+          }
+
+          // New hashed OTP model: plaintext OTP lives strictly in customer-only private/startOtp
+          if (b.otpActive === true || Boolean(b.otpHash)) {
+            setPrivateOtpTarget({
+              id: docSnap.id,
+              bookingCode: String(b.bookingCode || docSnap.id.slice(-8).toUpperCase()),
+              serviceName: String(b.serviceName || b.serviceTitle || "Your Service"),
+              partnerName: String(b.technicianName || b.partnerName || "Service Partner"),
+              expiresAtMs,
+              generatedAtMs,
+            });
+            setActiveOtp(null);
+            return;
+          }
         }
 
+        setPrivateOtpTarget(null);
         setActiveOtp(candidate);
       },
       () => {},
@@ -148,6 +171,52 @@ export function LiveStartOtpModal() {
 
     return () => unsub();
   }, [authLoading, db, user, dismissedKeys]);
+
+  // Listen to customer-only private start OTP doc when booking has otpActive/otpHash
+  useEffect(() => {
+    if (authLoading || !db || !user || !privateOtpTarget) return;
+    const unsub = onSnapshot(
+      doc(db, "bookings", privateOtpTarget.id, "private", "startOtp"),
+      (snap) => {
+        if (!snap.exists()) {
+          setActiveOtp(null);
+          return;
+        }
+        const now = Date.now();
+        const data = (snap.data() || {}) as Record<string, unknown>;
+        const otpRaw = String(data.otp ?? "").replace(/\D/g, "");
+        if (otpRaw.length !== 4) {
+          setActiveOtp(null);
+          return;
+        }
+        const expiresAtMs = toMs(data.otpExpiresAt) ?? privateOtpTarget.expiresAtMs;
+        const generatedAtMs = toMs(data.otpGeneratedAt) ?? privateOtpTarget.generatedAtMs;
+        if (expiresAtMs && expiresAtMs <= now) {
+          setActiveOtp(null);
+          return;
+        }
+        const otpKey = `${privateOtpTarget.id}:${otpRaw}:${generatedAtMs ?? expiresAtMs ?? "active"}`;
+        if (dismissedKeys.has(otpKey)) {
+          setActiveOtp(null);
+          return;
+        }
+        const effectiveExpiresAtMs = expiresAtMs ?? (generatedAtMs ? generatedAtMs + 15 * 60_000 : null);
+        setActiveOtp({
+          id: privateOtpTarget.id,
+          bookingCode: privateOtpTarget.bookingCode,
+          otp: otpRaw,
+          otpKey,
+          serviceName: privateOtpTarget.serviceName,
+          partnerName: privateOtpTarget.partnerName,
+          minsLeft: effectiveExpiresAtMs
+            ? Math.max(1, Math.ceil((effectiveExpiresAtMs - now) / 60_000))
+            : 15,
+        });
+      },
+      () => {},
+    );
+    return () => unsub();
+  }, [authLoading, db, user, privateOtpTarget, dismissedKeys]);
 
   // Lock scroll when popup is visible
   useEffect(() => {

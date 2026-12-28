@@ -10,103 +10,173 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    function adminDocPath() {
+      return /databases/$(database)/documents/adminUsers/$(request.auth.uid);
+    }
+
     function isActiveAdmin() {
       return isSignedIn() &&
-        exists(/databases/$(database)/documents/adminUsers/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/adminUsers/$(request.auth.uid)).data.status == 'active';
+        exists(adminDocPath()) &&
+        get(adminDocPath()).data.status == 'active';
     }
 
-    function partnerStatusUnescalated() {
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-        'suspended',
-        'walletBalance',
-        'balancePaise',
-        'kycApproved',
-      ]) &&
-      !(request.resource.data.get('verificationStatus', '') in ['approved', 'active', 'verified'] &&
-        request.resource.data.get('verificationStatus', '') != resource.data.get('verificationStatus', '')) &&
-      !(request.resource.data.get('accountStatus', '') in ['approved', 'active', 'verified'] &&
-        request.resource.data.get('accountStatus', '') != resource.data.get('accountStatus', '')) &&
-      !(request.resource.data.get('status', '') in ['approved', 'active', 'verified'] &&
-        request.resource.data.get('status', '') != resource.data.get('status', ''));
+    function adminRole() {
+      return get(adminDocPath()).data.role;
     }
 
-    // Admin roster
+    function isSuperAdmin() {
+      return isActiveAdmin() && adminRole() == 'superAdmin';
+    }
+
+    function hasAdminRole(roles) {
+      return isActiveAdmin() && (adminRole() == 'superAdmin' || adminRole() in roles);
+    }
+
+    function partnerSelfAllowedUpdateKeys() {
+      return [
+        'name',
+        'phone',
+        'email',
+        'profileImage',
+        'avatar',
+        'city',
+        'areaAddress',
+        'preferredLanguage',
+        'skills',
+        'bio',
+        'serviceRadius',
+        'latitude',
+        'longitude',
+        'lastLocationUpdatedAt',
+        'shiftStatus',
+        'status',
+        'isOnline',
+        'fcmToken',
+        'fcmTokens',
+        'expoPushToken',
+        'expoTokens',
+        'devicePushToken',
+        'devicePushType',
+        'notificationsEnabled',
+        'notificationPermission',
+        'pushPlatform',
+        'pushRegisteredAt',
+        'lastTokenUpdatedAt',
+        'updatedAt',
+      ];
+    }
+
+    function partnerSelfUpdateSafe() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(partnerSelfAllowedUpdateKeys()) &&
+        (!('status' in request.resource.data.diff(resource.data).affectedKeys()) ||
+          request.resource.data.status in ['Available', 'Busy', 'Offline', 'pending', 'incomplete']) &&
+        (!('shiftStatus' in request.resource.data.diff(resource.data).affectedKeys()) ||
+          request.resource.data.shiftStatus in ['Available', 'Busy', 'Offline']);
+    }
+
+    // Admin roster (only superAdmin can modify adminUsers)
     match /adminUsers/{uid} {
       allow read: if isOwner(uid) || isActiveAdmin();
-      allow write: if isActiveAdmin();
+      allow write: if isSuperAdmin();
+
+      match /notifications/{notifId} {
+        allow read: if isOwner(uid) || isActiveAdmin();
+        allow update: if ((isOwner(uid) && isActiveAdmin()) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt'])) || isSuperAdmin();
+        allow create, delete: if isSuperAdmin();
+      }
     }
 
     // Public CMS & Catalog collections
-    match /categories/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
-    match /serviceCategories/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
-    match /services/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
-    match /additionalServices/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
-    match /serviceTypes/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
-    match /variations/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
-    match /banners/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
-    match /homeSections/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
-    match /homeConfigurations/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
-    match /offers/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
-    match /coupons/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
-    match /faqs/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
-    match /settings/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+    match /categories/{docId} { allow read: if true; allow write: if hasAdminRole(['superAdmin', 'serviceManager']); }
+    match /serviceCategories/{docId} { allow read: if true; allow write: if hasAdminRole(['superAdmin', 'serviceManager']); }
+    match /services/{docId} { allow read: if true; allow write: if hasAdminRole(['superAdmin', 'serviceManager']); }
+    match /additionalServices/{docId} { allow read: if true; allow write: if hasAdminRole(['superAdmin', 'serviceManager']); }
+    match /serviceTypes/{docId} { allow read: if true; allow write: if hasAdminRole(['superAdmin', 'serviceManager']); }
+    match /variations/{docId} { allow read: if true; allow write: if hasAdminRole(['superAdmin', 'serviceManager']); }
+    match /banners/{docId} { allow read: if true; allow write: if hasAdminRole(['superAdmin', 'serviceManager']); }
+    match /homeSections/{docId} { allow read: if true; allow write: if hasAdminRole(['superAdmin', 'serviceManager']); }
+    match /homeConfigurations/{docId} { allow read: if true; allow write: if hasAdminRole(['superAdmin', 'serviceManager']); }
+    match /offers/{docId} { allow read: if true; allow write: if hasAdminRole(['superAdmin', 'serviceManager']); }
+    match /coupons/{docId} { allow read: if true; allow write: if hasAdminRole(['superAdmin', 'serviceManager']); }
+    match /faqs/{docId} { allow read: if true; allow write: if hasAdminRole(['superAdmin', 'serviceManager']); }
+
+    // Settings: restrict sensitive bank/UPI/private docs to superAdmin; keep public app/general/scheduling/invoice display readable
+    match /settings/{docId} {
+      allow read: if isActiveAdmin() || (docId in ['app', 'general', 'scheduling', 'invoice', 'serviceAreas', 'legal', 'peakHours', 'support']);
+      allow write: if hasAdminRole(['superAdmin', 'technicianManager']) && docId in ['scheduling', 'peakHours'] || isSuperAdmin();
+    }
 
     // Wall panel catalog & CMS
-    match /wallPanelBanners/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
-    match /wallPanelCategories/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
-    match /wallPanelProducts/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
-    match /wallPanelSections/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
-    match /wallPanelDesigns/{docId} { allow read: if true; allow write: if isActiveAdmin(); }
+    match /wallPanelBanners/{docId} { allow read: if true; allow write: if hasAdminRole(['superAdmin', 'serviceManager', 'wallPanelManager']); }
+    match /wallPanelCategories/{docId} { allow read: if true; allow write: if hasAdminRole(['superAdmin', 'serviceManager', 'wallPanelManager']); }
+    match /wallPanelProducts/{docId} { allow read: if true; allow write: if hasAdminRole(['superAdmin', 'serviceManager', 'wallPanelManager']); }
+    match /wallPanelSections/{docId} { allow read: if true; allow write: if hasAdminRole(['superAdmin', 'serviceManager', 'wallPanelManager']); }
+    match /wallPanelDesigns/{docId} { allow read: if true; allow write: if hasAdminRole(['superAdmin', 'serviceManager', 'wallPanelManager', 'bookingManager']); }
 
     // Customer profiles
     match /customers/{uid} {
-      allow read, write: if isOwner(uid) || isActiveAdmin();
+      allow read, write: if isOwner(uid) || hasAdminRole(['superAdmin', 'bookingManager', 'supportManager']);
+
+      match /notifications/{notifId} {
+        allow read: if isOwner(uid) || isActiveAdmin();
+        allow update: if (isOwner(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt'])) || isActiveAdmin();
+        allow create, delete: if isActiveAdmin();
+      }
     }
 
-    // Service partners & slot locks
-    match /technicians/{techId} {
+    // Public non-sensitive partner display profile (no phone, Aadhaar, PAN, bank, IFSC, UPI, GPS, or auditLog)
+    match /technicianPublicProfiles/{techId} {
       allow read: if true;
-      allow create: if isActiveAdmin() || (
+      allow write: if hasAdminRole(['superAdmin', 'technicianManager']);
+    }
+
+    // Private service partner profile (PII/KYC/bank/GPS) — owner or authorized admin only
+    match /technicians/{techId} {
+      allow read: if isOwner(techId) || hasAdminRole(['superAdmin', 'technicianManager', 'bookingManager', 'supportManager']);
+      allow create: if hasAdminRole(['superAdmin', 'technicianManager']) || (
         isOwner(techId) &&
         request.resource.data.get('verificationStatus', 'pending') == 'pending' &&
-        request.resource.data.get('status', 'pending') == 'pending'
+        request.resource.data.get('status', 'pending') in ['pending', 'incomplete'] &&
+        request.resource.data.get('accountStatus', 'pending') in ['pending', 'incomplete'] &&
+        request.resource.data.get('suspended', false) == false &&
+        request.resource.data.get('kycApproved', false) == false &&
+        request.resource.data.get('walletBalance', 0) == 0 &&
+        request.resource.data.get('balancePaise', 0) == 0 &&
+        request.resource.data.get('completedBookings', 0) == 0 &&
+        request.resource.data.get('pendingBookings', 0) == 0
       );
-      allow update: if isActiveAdmin() || (isOwner(techId) && partnerStatusUnescalated());
-      allow delete: if isActiveAdmin();
+      allow update: if hasAdminRole(['superAdmin', 'technicianManager']) || (isOwner(techId) && partnerSelfUpdateSafe());
+      allow delete: if isSuperAdmin();
 
+      // Slot locks: written exclusively via Admin SDK API routes (/api/bookings/*, /api/partners/calendar/slots)
       match /busySlots/{slotId} {
-        allow read: if true;
-        // Partner self-unavailability/breaks must go through /api/partners/calendar/slots (which locks past slots in IST).
-        // Customer booking lock mutations carry bookingId.
-        allow create, update: if isActiveAdmin() || (
-          isSignedIn() &&
-          request.resource.data.bookingId is string &&
-          request.resource.data.bookingId.size() > 0
-        );
-        allow delete: if isActiveAdmin() || (
-          isSignedIn() &&
-          resource.data.bookingId is string &&
-          resource.data.bookingId.size() > 0
-        );
+        allow read: if isOwner(techId) || hasAdminRole(['superAdmin', 'technicianManager', 'bookingManager']);
+        allow write: if isActiveAdmin() && hasAdminRole(['superAdmin', 'technicianManager', 'bookingManager']);
       }
 
       match /transactions/{txId} {
-        allow read: if isOwner(techId) || isActiveAdmin();
-        allow write: if isActiveAdmin();
+        allow read: if isOwner(techId) || hasAdminRole(['superAdmin', 'technicianManager']);
+        allow write: if isSuperAdmin();
       }
 
       match /payoutRequests/{reqId} {
-        allow read: if isOwner(techId) || isActiveAdmin();
-        allow write: if isActiveAdmin();
+        allow read: if isOwner(techId) || hasAdminRole(['superAdmin', 'technicianManager']);
+        allow write: if isSuperAdmin();
       }
 
       match /kyc/{docId} {
-        allow read, write: if isOwner(techId) || isActiveAdmin();
+        allow read: if isOwner(techId) || hasAdminRole(['superAdmin', 'technicianManager']);
+        allow write: if isOwner(techId) || hasAdminRole(['superAdmin', 'technicianManager']);
+      }
+
+      match /notifications/{notifId} {
+        allow read: if isOwner(techId) || isActiveAdmin();
+        allow update: if (isOwner(techId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt'])) || isActiveAdmin();
+        allow create, delete: if isActiveAdmin();
       }
     }
 
-    // Scoped live partner travel telemetry per booking (readable only by customer & assigned partner)
+    // Scoped live partner travel telemetry per booking
     match /bookingTracking/{bookingId} {
       allow read: if isActiveAdmin() || (
         isSignedIn() && (
@@ -114,33 +184,50 @@ service cloud.firestore {
           resource.data.technicianId == request.auth.uid
         )
       );
-      allow write: if isActiveAdmin();
+      allow write: if hasAdminRole(['superAdmin', 'bookingManager']);
     }
 
-    // Bookings (partner lifecycle & operational transitions go via Admin SDK API routes)
+    // Bookings: all customer/partner mutations MUST go through verified Admin SDK API routes
     match /bookings/{bookingId} {
-      allow read: if isActiveAdmin() || (
+      allow read: if hasAdminRole(['superAdmin', 'bookingManager', 'technicianManager', 'supportManager']) || (
         isSignedIn() && (
           resource.data.customerId == request.auth.uid ||
           resource.data.technicianId == request.auth.uid ||
           (resource.data.cancelledPartnerIds is list && request.auth.uid in resource.data.cancelledPartnerIds)
         )
       );
-      allow create: if isSignedIn() && request.resource.data.customerId == request.auth.uid;
-      allow update: if isActiveAdmin() || (
-        isSignedIn() && resource.data.customerId == request.auth.uid
-      );
-      allow delete: if isActiveAdmin();
+      allow create, update: if hasAdminRole(['superAdmin', 'bookingManager', 'technicianManager', 'supportManager']);
+      allow delete: if isSuperAdmin();
+
+      // Customer-only private subcollection (plaintext start-job OTP never readable by partners)
+      match /private/{docId} {
+        allow read: if isSuperAdmin() || (
+          isSignedIn() &&
+          get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == request.auth.uid
+        );
+        allow write: if false;
+      }
 
       match /startFallbackLogs/{logId} {
-        allow read: if isActiveAdmin();
+        allow read: if hasAdminRole(['superAdmin', 'bookingManager']);
         allow write: if false;
       }
     }
 
-    // Partner & booking cancellation audit log (read by involved partner/admin; written exclusively by Admin SDK)
+    // Invoices: owner or authorized admin read only; Admin SDK writes only
+    match /invoices/{invoiceId} {
+      allow read: if hasAdminRole(['superAdmin', 'bookingManager']) || (
+        isSignedIn() && (
+          resource.data.customerId == request.auth.uid ||
+          resource.data.technicianId == request.auth.uid
+        )
+      );
+      allow write: if false;
+    }
+
+    // Partner & booking cancellation audit log
     match /bookingCancellations/{docId} {
-      allow read: if isActiveAdmin() || (
+      allow read: if hasAdminRole(['superAdmin', 'bookingManager', 'technicianManager']) || (
         isSignedIn() && (
           resource.data.partnerId == request.auth.uid ||
           resource.data.customerId == request.auth.uid
@@ -149,69 +236,53 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Partner assignment queue (created alongside customer bookings, processed server-side)
+    // Partner assignment queue (server-managed only)
     match /partnerAssignmentQueue/{bookingId} {
-      allow read: if isSignedIn() || isActiveAdmin();
-      allow create, update: if isActiveAdmin() || (
-        isSignedIn() && (
-          !exists(/databases/$(database)/documents/bookings/$(bookingId)) ||
-          get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == request.auth.uid
-        )
-      );
-      allow delete: if isActiveAdmin();
+      allow read: if hasAdminRole(['superAdmin', 'bookingManager', 'technicianManager']);
+      allow write: if hasAdminRole(['superAdmin', 'bookingManager']);
     }
 
-    // Partner wallets & financial ledger (read by owner/admin; written exclusively by Admin SDK)
+    // Partner wallets & financial ledger
     match /partnerWallets/{techId} {
-      allow read: if isOwner(techId) || isActiveAdmin();
-      allow write: if isActiveAdmin();
+      allow read: if isOwner(techId) || isSuperAdmin();
+      allow write: if isSuperAdmin();
 
       match /{sub=**} {
-        allow read: if isOwner(techId) || isActiveAdmin();
-        allow write: if isActiveAdmin();
+        allow read: if isOwner(techId) || isSuperAdmin();
+        allow write: if isSuperAdmin();
       }
     }
 
-    // Reviews
+    // Reviews: server-verified creation only (via /api/reviews or /api/bookings/rate)
     match /reviews/{reviewId} {
       allow read: if true;
-      allow create: if isSignedIn() && request.resource.data.customerId == request.auth.uid;
-      allow update, delete: if isActiveAdmin();
+      allow create: if false;
+      allow update, delete: if hasAdminRole(['superAdmin', 'serviceManager', 'bookingManager']);
     }
 
-    // Wall Panel bookings & employees
+    // Wall Panel bookings & employees (uses assignedEmployeeId with legacy employeeId fallback)
     match /wallPanelBookings/{bookingId} {
-      allow read: if isActiveAdmin() || (
+      allow read: if hasAdminRole(['superAdmin', 'bookingManager', 'wallPanelManager']) || (
         isSignedIn() && (
           resource.data.customerId == request.auth.uid ||
+          resource.data.assignedEmployeeId == request.auth.uid ||
           resource.data.employeeId == request.auth.uid
         )
       );
-      allow write: if isActiveAdmin();
+      allow write: if hasAdminRole(['superAdmin', 'bookingManager', 'wallPanelManager']);
+
+      match /private/{docId} {
+        allow read: if isSuperAdmin() || (
+          isSignedIn() &&
+          get(/databases/$(database)/documents/wallPanelBookings/$(bookingId)).data.customerId == request.auth.uid
+        );
+        allow write: if false;
+      }
     }
 
     match /wallPanelEmployees/{empId} {
-      allow read: if isOwner(empId) || isActiveAdmin();
-      allow write: if isActiveAdmin();
-    }
-
-    // Notification inboxes, broadcasts, delivery diagnostics & outbox
-    match /customers/{uid}/notifications/{notifId} {
-      allow read: if isOwner(uid) || isActiveAdmin();
-      allow update: if (isOwner(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt'])) || isActiveAdmin();
-      allow create, delete: if isActiveAdmin();
-    }
-
-    match /technicians/{techId}/notifications/{notifId} {
-      allow read: if isOwner(techId) || isActiveAdmin();
-      allow update: if (isOwner(techId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt'])) || isActiveAdmin();
-      allow create, delete: if isActiveAdmin();
-    }
-
-    match /adminUsers/{uid}/notifications/{notifId} {
-      allow read: if isOwner(uid) || isActiveAdmin();
-      allow update: if ((isOwner(uid) && isActiveAdmin()) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt'])) || isActiveAdmin();
-      allow create, delete: if isActiveAdmin();
+      allow read: if isOwner(empId) || hasAdminRole(['superAdmin', 'bookingManager', 'wallPanelManager']);
+      allow write: if hasAdminRole(['superAdmin', 'wallPanelManager']);
     }
 
     match /adminNotifications/{docId} {
@@ -219,53 +290,52 @@ service cloud.firestore {
     }
 
     match /broadcastNotifications/{docId} {
-      allow read: if request.auth != null;
-      allow write: if isActiveAdmin();
+      allow read: if isSignedIn();
+      allow write: if hasAdminRole(['superAdmin', 'bookingManager']);
     }
 
     match /notificationDeliveries/{docId} {
-      allow read: if isActiveAdmin();
+      allow read: if hasAdminRole(['superAdmin', 'bookingManager']);
       allow write: if false;
     }
 
-    // Server-only notification outbox
     match /bookingNotificationOutbox/{docId} {
-      allow read, write: if isActiveAdmin();
+      allow read, write: if isSuperAdmin();
     }
 
-    // In-project Help & Support + Booking Chat (replaces external chat-platform)
+    // In-project Help & Support + Booking Chat: locked down to prevent hijacking/impersonation
     match /supportConversations/{convId} {
-      allow read: if isActiveAdmin() || (
-        isSignedIn() && (
-          resource == null ||
-          request.auth.uid in resource.data.participantIds
-        )
-      );
-      allow create: if isActiveAdmin() || (
+      allow read: if hasAdminRole(['superAdmin', 'bookingManager', 'technicianManager', 'supportManager']) || (
         isSignedIn() &&
-        request.resource.data.participantIds is list &&
-        request.auth.uid in request.resource.data.participantIds
+        resource != null &&
+        request.auth.uid in resource.data.participantIds
       );
-      allow update: if isActiveAdmin() || (
-        isSignedIn() && request.auth.uid in resource.data.participantIds
+      // Creation & participant/status changes must go via verified API (/api/support-chat/messages)
+      allow create: if hasAdminRole(['superAdmin', 'bookingManager', 'technicianManager', 'supportManager']);
+      allow update: if hasAdminRole(['superAdmin', 'bookingManager', 'technicianManager', 'supportManager']) || (
+        isSignedIn() &&
+        request.auth.uid in resource.data.participantIds &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['unreadByUser', 'unreadByPartner', 'updatedAt'])
       );
-      allow delete: if isActiveAdmin();
+      allow delete: if isSuperAdmin();
 
       match /messages/{msgId} {
-        allow read: if isActiveAdmin() || (
-          isSignedIn() && (
-            !exists(/databases/$(database)/documents/supportConversations/$(convId)) ||
+        allow read: if hasAdminRole(['superAdmin', 'bookingManager', 'technicianManager', 'supportManager']) || (
+          isSignedIn() &&
+          exists(/databases/$(database)/documents/supportConversations/$(convId)) &&
+          request.auth.uid in get(/databases/$(database)/documents/supportConversations/$(convId)).data.participantIds
+        );
+        allow create: if (
+          hasAdminRole(['superAdmin', 'bookingManager', 'technicianManager', 'supportManager']) || (
+            isSignedIn() &&
+            exists(/databases/$(database)/documents/supportConversations/$(convId)) &&
             request.auth.uid in get(/databases/$(database)/documents/supportConversations/$(convId)).data.participantIds
           )
-        );
-        allow create: if (isActiveAdmin() || (
-          isSignedIn() &&
-          request.auth.uid in get(/databases/$(database)/documents/supportConversations/$(convId)).data.participantIds
-        )) &&
+        ) &&
           request.resource.data.senderId == request.auth.uid &&
           request.resource.data.type in ['text', 'image'] &&
           (!('text' in request.resource.data) || (request.resource.data.text is string && request.resource.data.text.size() <= 4000));
-        allow update, delete: if isActiveAdmin();
+        allow update, delete: if isSuperAdmin();
       }
     }
 

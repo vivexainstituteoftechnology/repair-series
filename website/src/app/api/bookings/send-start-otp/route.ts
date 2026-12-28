@@ -9,12 +9,15 @@ import {
 } from "@/lib/server/auth";
 import { assertActivePartnerAccount } from "@/lib/server/partner-auth";
 import { validatePartnerStartProximity } from "@/lib/booking/locationCheck";
+import { createSaltedOtpHash } from "@/lib/booking/start-otp";
 import { sendBookingNotification } from "@/lib/notifications/send";
 
 export const runtime = "nodejs";
 
 const OTP_COOLDOWN_MS = 30_000;
 const OTP_TTL_MS = 15 * 60 * 1000;
+const OTP_LOCK_DURATION_MS = 10 * 60 * 1000;
+const MAX_OTP_RESENDS_PER_WINDOW = 5;
 
 export function OPTIONS(req: NextRequest) {
   return apiOptions(req);
@@ -37,79 +40,114 @@ export async function POST(req: NextRequest) {
     await assertActivePartnerAccount(db, caller);
 
     const bookingRef = db.doc(`bookings/${bookingId}`);
-    const snap = await bookingRef.get();
-    if (!snap.exists) {
-      return jsonWithCors(req, { error: "Booking not found" }, { status: 404 });
-    }
+    const privateOtpRef = db.doc(`bookings/${bookingId}/private/startOtp`);
+    const freshOtp = String(crypto.randomInt(1000, 10000));
+    const { salt: otpSalt, hash: otpHash } = createSaltedOtpHash(freshOtp);
 
-    const booking = (snap.data() || {}) as Record<string, unknown>;
-    requirePartnerBookingAccess(caller, booking);
+    let bookingMeta: Record<string, unknown> = {};
 
-    const status = String(booking.status || "").toLowerCase();
-    if (status === "completed" || status === "cancelled") {
-      return jsonWithCors(
-        req,
-        { error: `Cannot send start OTP for a ${status} booking.` },
-        { status: 400 },
-      );
-    }
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(bookingRef);
+      if (!snap.exists) {
+        throw Object.assign(new Error("Booking not found"), { status: 404 });
+      }
 
-    const proximity = validatePartnerStartProximity({
-      caller,
-      booking,
-      partnerLat: body.partnerLat,
-      partnerLng: body.partnerLng,
-    });
-    if (!proximity.ok) {
-      return jsonWithCors(
-        req,
-        {
-          error: proximity.error,
+      const booking = (snap.data() || {}) as Record<string, unknown>;
+      requirePartnerBookingAccess(caller, booking);
+      bookingMeta = booking;
+
+      const status = String(booking.status || "").toLowerCase();
+      if (status === "completed" || status === "cancelled" || status === "visit only" || status === "visit_only") {
+        throw Object.assign(
+          new Error(`Cannot send start OTP for a ${status} booking.`),
+          { status: 400 },
+        );
+      }
+
+      const proximity = validatePartnerStartProximity({
+        caller,
+        booking,
+        partnerLat: body.partnerLat,
+        partnerLng: body.partnerLng,
+      });
+      if (!proximity.ok) {
+        throw Object.assign(new Error(proximity.error), {
+          status: proximity.status,
           code: proximity.code,
           ...(proximity.distanceMeters != null
             ? { distanceMeters: proximity.distanceMeters, maxRadiusMeters: 500 }
             : {}),
-        },
-        { status: proximity.status },
-      );
-    }
+        });
+      }
 
-    const lastSentIso = String(booking.otpLastSentAt || "");
-    if (lastSentIso) {
-      const elapsed = Date.now() - Date.parse(lastSentIso);
-      if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < OTP_COOLDOWN_MS) {
-        const waitSec = Math.ceil((OTP_COOLDOWN_MS - elapsed) / 1000);
-        return jsonWithCors(
-          req,
-          { error: `Please wait ${waitSec}s before resending OTP.` },
-          { status: 429 },
+      const now = Date.now();
+      const lockedUntilMs = Date.parse(String(booking.otpLockedUntil || ""));
+      if (Number.isFinite(lockedUntilMs) && lockedUntilMs > now) {
+        const waitMin = Math.max(1, Math.ceil((lockedUntilMs - now) / 60_000));
+        throw Object.assign(
+          new Error(`Too many wrong OTP attempts. Try again in ${waitMin} min or ask Admin for a fallback code.`),
+          { status: 429, code: "OTP_LOCKED" },
         );
       }
-    }
 
-    // Reuse valid unexpired OTP if already issued (unless cooldown expired -> fresh OTP)
-    const freshOtp = String(crypto.randomInt(1000, 10000));
-    const now = Date.now();
-    const nowIso = new Date(now).toISOString();
-    const expiresAtIso = new Date(now + OTP_TTL_MS).toISOString();
+      const lastSentIso = String(booking.otpLastSentAt || "");
+      if (lastSentIso) {
+        const elapsed = now - Date.parse(lastSentIso);
+        if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < OTP_COOLDOWN_MS) {
+          const waitSec = Math.ceil((OTP_COOLDOWN_MS - elapsed) / 1000);
+          throw Object.assign(
+            new Error(`Please wait ${waitSec}s before resending OTP.`),
+            { status: 429, code: "OTP_COOLDOWN" },
+          );
+        }
+      }
 
-    await bookingRef.update({
-      otp: freshOtp,
-      otpGeneratedAt: nowIso,
-      otpLastSentAt: nowIso,
-      otpExpiresAt: expiresAtIso,
-      otpAttemptCount: 0,
-      otpLockedUntil: FieldValue.delete(),
-      updatedAt: FieldValue.serverTimestamp(),
+      const prevWindowStartMs = Date.parse(String(booking.otpResendWindowStartAt || ""));
+      const windowExpired = !Number.isFinite(prevWindowStartMs) || now - prevWindowStartMs > OTP_LOCK_DURATION_MS;
+      const resendCount = windowExpired ? 1 : Number(booking.otpResendCount || 0) + 1;
+      if (resendCount > MAX_OTP_RESENDS_PER_WINDOW) {
+        throw Object.assign(
+          new Error("Maximum OTP resend limit reached. Please wait 10 minutes or request Admin fallback."),
+          { status: 429, code: "OTP_RESEND_LIMIT" },
+        );
+      }
+
+      const nowIso = new Date(now).toISOString();
+      const expiresAtIso = new Date(now + OTP_TTL_MS).toISOString();
+
+      // Store raw OTP strictly in customer-only subcollection (never readable by partners)
+      tx.set(privateOtpRef, {
+        otp: freshOtp,
+        otpGeneratedAt: nowIso,
+        otpExpiresAt: expiresAtIso,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      // Keep only salted SHA-256 hash on the partner-readable booking document
+      tx.update(bookingRef, {
+        otp: FieldValue.delete(),
+        startOtp: FieldValue.delete(),
+        otpHash,
+        otpSalt,
+        otpActive: true,
+        otpGeneratedAt: nowIso,
+        otpLastSentAt: nowIso,
+        otpExpiresAt: expiresAtIso,
+        otpResendCount: resendCount,
+        otpResendWindowStartAt: windowExpired ? nowIso : booking.otpResendWindowStartAt,
+        // Reset attempts only when previous OTP was not locked
+        otpAttemptCount: windowExpired ? 0 : Number(booking.otpAttemptCount || 0),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
     });
 
     await sendBookingNotification({
       eventType: "otp_ready",
       bookingId,
-      customerId: String(booking.customerId || ""),
-      technicianId: String(booking.technicianId || ""),
-      serviceName: String(booking.serviceName || ""),
-      bookingCode: String(booking.bookingCode || ""),
+      customerId: String(bookingMeta.customerId || ""),
+      technicianId: String(bookingMeta.technicianId || ""),
+      serviceName: String(bookingMeta.serviceName || ""),
+      bookingCode: String(bookingMeta.bookingCode || ""),
       audience: "customer",
       force: true,
     }).catch(() => undefined);
@@ -122,9 +160,16 @@ export async function POST(req: NextRequest) {
     });
   } catch (err: unknown) {
     const status = Number((err as { status?: number })?.status) || 500;
+    const code = (err as { code?: string })?.code;
+    const distanceMeters = (err as { distanceMeters?: number })?.distanceMeters;
+    const maxRadiusMeters = (err as { maxRadiusMeters?: number })?.maxRadiusMeters;
     return jsonWithCors(
       req,
-      { error: publicErrorMessage(err, "Could not send customer start OTP") },
+      {
+        error: publicErrorMessage(err, "Could not send customer start OTP"),
+        ...(code ? { code } : {}),
+        ...(distanceMeters != null ? { distanceMeters, maxRadiusMeters } : {}),
+      },
       { status },
     );
   }

@@ -5,7 +5,7 @@ import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http"
 import { requireApiCaller } from "@/lib/server/auth";
 import { assertAssignedWallPanelEmployee } from "@/lib/wall-panel/access";
 import { assertWallPanelTransition } from "@/lib/wall-panel/status";
-import { generateWallPanelOtp, otpExpiryDate } from "@/lib/wall-panel/otp";
+import { generateWallPanelOtp, hashWallPanelOtp, otpExpiryDate } from "@/lib/wall-panel/otp";
 
 export const runtime = "nodejs";
 
@@ -22,7 +22,9 @@ export async function POST(req: NextRequest) {
 
     const db = getAdminDb();
     const bookingRef = db.doc(`wallPanelBookings/${bookingId}`);
+    const privateOtpRef = db.doc(`wallPanelBookings/${bookingId}/private/consultationOtp`);
     const otp = generateWallPanelOtp();
+    const { salt, hash } = hashWallPanelOtp(otp);
     const expires = otpExpiryDate(30);
     let customerId = "";
     let bookingCode = bookingId.slice(0, 8);
@@ -35,12 +37,26 @@ export async function POST(req: NextRequest) {
       bookingCode = String(data.bookingCode || bookingCode);
       await assertAssignedWallPanelEmployee(caller, String(data.assignedEmployeeId || ""));
       const status = String(data.status || "");
-      if (status === "ARRIVAL_OTP_PENDING" && data.consultationOtp) return;
-      assertWallPanelTransition(status, "ARRIVAL_OTP_PENDING");
+      if (status === "ARRIVAL_OTP_PENDING" && (data.consultationOtpHash || data.consultationOtp)) {
+        const lastSentMs = Number(data.consultationOtpLastSentAt?.toDate?.()?.getTime?.() || 0);
+        if (lastSentMs && Date.now() - lastSentMs < 30_000) return;
+      } else {
+        assertWallPanelTransition(status, "ARRIVAL_OTP_PENDING");
+      }
+      tx.set(privateOtpRef, {
+        otp,
+        expiresAt: Timestamp.fromDate(expires),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
       tx.update(bookingRef, {
         status: "ARRIVAL_OTP_PENDING",
-        consultationOtp: otp,
+        consultationOtp: FieldValue.delete(),
+        consultationOtpHash: hash,
+        consultationOtpSalt: salt,
         consultationOtpExpiresAt: Timestamp.fromDate(expires),
+        consultationOtpLastSentAt: FieldValue.serverTimestamp(),
+        consultationOtpAttempts: 0,
+        consultationOtpLockedUntil: FieldValue.delete(),
         arrivalMarkedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       });

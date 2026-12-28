@@ -1,6 +1,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 import type { Firestore } from "firebase-admin/firestore";
 import { calculateServiceRatingStats } from "@/lib/reviews/calculation";
+import { syncTechnicianPublicProfile } from "@/lib/server/technician-public-profile";
 import type { ServiceRatingStats } from "@/lib/reviews/types";
 
 /**
@@ -91,6 +92,12 @@ export async function recalculateTechnicianRating(
     totalReviews: count,
     updatedAt: FieldValue.serverTimestamp(),
   });
+  await syncTechnicianPublicProfile(db, cleanTechId, {
+    ...(techSnap.data() || {}),
+    rating: avg,
+    averageRating: avg,
+    ratingCount: count,
+  }).catch(() => undefined);
 
   return { rating: avg, count };
 }

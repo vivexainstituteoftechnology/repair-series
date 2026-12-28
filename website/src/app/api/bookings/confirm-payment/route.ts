@@ -4,7 +4,8 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { requireApiCaller } from "@/lib/server/auth";
 import { freezeBookingEconomics } from "@/lib/booking/freeze-economics";
-import { verifyRazorpayPaymentSignature } from "@/lib/payments/razorpay";
+import { fetchRazorpayPaymentById, verifyRazorpayPaymentSignature } from "@/lib/payments/razorpay";
+import { bookingPayableAmount } from "@/lib/payments/bookingAmount";
 import { sendBookingNotification } from "@/lib/notifications/send";
 import {
   generateAndStoreInvoice,
@@ -41,6 +42,63 @@ export async function POST(req: NextRequest) {
     const db = getAdminDb();
     const bookingRef = db.doc(`bookings/${bookingId}`);
     const uid = caller.uid;
+
+    const paymentId = String(body.razorpayPaymentId || "").trim();
+    const bodyOrderId = String(body.razorpayOrderId || "").trim();
+    const signature = String(body.razorpaySignature || "").trim();
+    let verifiedRzpPayment: { id: string; orderId: string; status: string; amountPaise: number } | null = null;
+    let verifiedOrderId = "";
+
+    // Pre-verify Razorpay gateway details outside transaction (avoid external HTTP inside txn retries)
+    if (caller.role === "customer") {
+      const preSnap = await bookingRef.get();
+      if (!preSnap.exists) {
+        return jsonWithCors(req, { error: "Booking not found" }, { status: 404 });
+      }
+      const preData = (preSnap.data() || {}) as Record<string, unknown>;
+      if (String(preData.customerId ?? "") !== String(uid)) {
+        return jsonWithCors(req, { error: "Not allowed" }, { status: 403 });
+      }
+      const prePr = (preData.paymentRequest as Record<string, unknown> | undefined) || {};
+      const prePay = (preData.payment as Record<string, unknown> | undefined) || {};
+      const storedOrderId = String(prePay.razorpayOrderId ?? prePr.razorpayOrderId ?? "").trim();
+      if (!paymentId || !signature) {
+        return jsonWithCors(
+          req,
+          { error: "Online payment confirmation requires verified gateway details" },
+          { status: 400 },
+        );
+      }
+      if (!storedOrderId) {
+        return jsonWithCors(
+          req,
+          { error: "No server-created Razorpay order found for this booking", code: "ORDER_NOT_FOUND" },
+          { status: 400 },
+        );
+      }
+      if (bodyOrderId && bodyOrderId !== storedOrderId) {
+        return jsonWithCors(
+          req,
+          { error: "Razorpay order ID mismatch", code: "ORDER_MISMATCH" },
+          { status: 400 },
+        );
+      }
+      if (!verifyRazorpayPaymentSignature({ orderId: storedOrderId, paymentId, signature })) {
+        return jsonWithCors(req, { error: "Invalid payment signature" }, { status: 400 });
+      }
+      verifiedRzpPayment = await fetchRazorpayPaymentById(paymentId);
+      if (verifiedRzpPayment.orderId !== storedOrderId) {
+        return jsonWithCors(
+          req,
+          { error: "Razorpay payment does not belong to this order" },
+          { status: 400 },
+        );
+      }
+      if (verifiedRzpPayment.status !== "captured") {
+        return jsonWithCors(req, { error: "Payment has not been captured yet" }, { status: 409 });
+      }
+      verifiedOrderId = storedOrderId;
+    }
 
     await db.runTransaction(async (txn) => {
       const snap = await txn.get(bookingRef);
@@ -93,22 +151,32 @@ export async function POST(req: NextRequest) {
         throw Object.assign(new Error("Payment already confirmed"), { status: 400 });
       }
 
-      const orderId = String(body.razorpayOrderId || "").trim();
-      const paymentId = String(body.razorpayPaymentId || "").trim();
-      const signature = String(body.razorpaySignature || "").trim();
+      const existingPayment = (data.payment as Record<string, unknown> | undefined) || {};
+      const storedOrderId = String(existingPayment.razorpayOrderId ?? pr.razorpayOrderId ?? "").trim();
 
-      // Customers must provide valid gateway verification to self-confirm online payment
       if (caller.role === "customer") {
-        if (!paymentId || !orderId || !signature) {
-          throw Object.assign(
-            new Error("Online payment confirmation requires verified gateway details"),
-            { status: 400 }
-          );
+        if (!verifiedRzpPayment || !verifiedOrderId || storedOrderId !== verifiedOrderId) {
+          throw Object.assign(new Error("Razorpay order ID mismatch"), { status: 400, code: "ORDER_MISMATCH" });
         }
-        const valid = verifyRazorpayPaymentSignature({ orderId, paymentId, signature });
-        if (!valid) {
-          throw Object.assign(new Error("Invalid payment signature"), { status: 400 });
+        const eventRef = db.doc(`paymentEvents/rzp:${paymentId}`);
+        const eventSnap = await txn.get(eventRef);
+        if (eventSnap.exists) {
+          throw Object.assign(new Error("Payment ID already applied"), { status: 409, code: "REPLAY_DETECTED" });
         }
+        const expectedAmount = Number(pr.amount ?? bookingPayableAmount(data));
+        const expectedPaise = Math.round(expectedAmount * 100);
+        if (expectedPaise > 0 && Math.abs(verifiedRzpPayment.amountPaise - expectedPaise) > 1) {
+          throw Object.assign(new Error("Payment amount mismatch"), { status: 409, code: "AMOUNT_MISMATCH" });
+        }
+        txn.set(eventRef, {
+          bookingId,
+          method: "ONLINE",
+          amount: expectedAmount,
+          razorpayOrderId: verifiedOrderId,
+          razorpayPaymentId: paymentId,
+          source: "confirm-payment",
+          processedAt: FieldValue.serverTimestamp(),
+        });
       }
 
       txn.update(bookingRef, {
@@ -118,6 +186,19 @@ export async function POST(req: NextRequest) {
         paymentConfirmedAt: FieldValue.serverTimestamp(),
         status: BOOKING_STATUS_COMPLETED,
         completedAt: FieldValue.serverTimestamp(),
+        ...(paymentId
+          ? {
+              payment: {
+                ...existingPayment,
+                status: "PAID",
+                method: "ONLINE",
+                razorpayOrderId: verifiedOrderId || storedOrderId || existingPayment.razorpayOrderId || null,
+                razorpayPaymentId: paymentId,
+                paidAt: FieldValue.serverTimestamp(),
+                verifiedAt: FieldValue.serverTimestamp(),
+              },
+            }
+          : {}),
         paymentRequest: {
           ...pr,
           status: "paid",

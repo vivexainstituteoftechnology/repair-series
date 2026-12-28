@@ -291,3 +291,47 @@ export async function fetchRazorpayCapturedPayment(params: {
 
   return { paid: false };
 }
+
+export async function fetchRazorpayPaymentById(paymentId: string): Promise<{
+  id: string;
+  orderId: string;
+  status: string;
+  amountPaise: number;
+  currency: string;
+}> {
+  const { auth } = razorpayAuthHeader();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12_000);
+  try {
+    const res = await fetch(
+      `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`,
+      {
+        headers: { Authorization: `Basic ${auth}` },
+        signal: ctrl.signal,
+      },
+    );
+    const json = (await res.json().catch(() => ({}))) as {
+      id?: string;
+      order_id?: string;
+      status?: string;
+      amount?: number;
+      currency?: string;
+      error?: { description?: string };
+    };
+    if (!res.ok || !json.id) {
+      throw Object.assign(
+        new Error(json.error?.description || "Could not verify Razorpay payment"),
+        { status: 502, code: "RAZORPAY_PAYMENT_LOOKUP_FAILED" },
+      );
+    }
+    return {
+      id: String(json.id),
+      orderId: String(json.order_id || ""),
+      status: String(json.status || "").toLowerCase(),
+      amountPaise: Math.round(Number(json.amount || 0)),
+      currency: String(json.currency || "INR").toUpperCase(),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}

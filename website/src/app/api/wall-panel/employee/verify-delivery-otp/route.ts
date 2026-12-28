@@ -4,7 +4,11 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { requireApiCaller } from "@/lib/server/auth";
 import { assertAssignedWallPanelEmployee } from "@/lib/wall-panel/access";
-import { assertOtpValid } from "@/lib/wall-panel/otp";
+import {
+  WALL_PANEL_MAX_OTP_ATTEMPTS,
+  WALL_PANEL_OTP_LOCK_MS,
+  verifyWallPanelOtpMatch,
+} from "@/lib/wall-panel/otp";
 
 export const runtime = "nodejs";
 
@@ -21,30 +25,84 @@ export async function POST(req: NextRequest) {
 
     const db = getAdminDb();
     const bookingRef = db.doc(`wallPanelBookings/${bookingId}`);
+    const privateOtpRef = db.doc(`wallPanelBookings/${bookingId}/private/deliveryOtp`);
     let customerId = "";
     let bookingCode = bookingId.slice(0, 8);
 
-    await db.runTransaction(async (tx) => {
+    const outcome = await db.runTransaction(async (tx) => {
       const snap = await tx.get(bookingRef);
-      if (!snap.exists) throw Object.assign(new Error("Booking not found"), { status: 404 });
+      if (!snap.exists) return { status: 404, error: "Booking not found" };
       const data = snap.data() || {};
       customerId = String(data.customerId || "");
       bookingCode = String(data.bookingCode || bookingCode);
       await assertAssignedWallPanelEmployee(caller, String(data.assignedEmployeeId || ""));
-      if (String(data.status) === "COMPLETED") return;
+      if (String(data.status) === "COMPLETED") return { ok: true, alreadyDone: true };
       if (String(data.status) !== "DELIVERY_OTP_PENDING") {
-        throw Object.assign(new Error("Delivery OTP not pending"), { status: 409 });
+        return { status: 409, error: "Delivery OTP not pending" };
+      }
+
+      const now = Date.now();
+      const lockedMs = Number(data.deliveryOtpLockedUntil?.toDate?.()?.getTime?.() || 0);
+      if (lockedMs > now) {
+        return { status: 429, error: "Too many wrong OTP attempts. Try again later." };
+      }
+      const attempts = Number(data.deliveryOtpAttempts || 0);
+      if (attempts >= WALL_PANEL_MAX_OTP_ATTEMPTS) {
+        tx.update(bookingRef, {
+          deliveryOtpLockedUntil: new Date(now + WALL_PANEL_OTP_LOCK_MS),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        return { status: 429, error: "Too many wrong OTP attempts. Locked for 10 minutes." };
       }
       const exp = data.deliveryOtpExpiresAt?.toDate?.() as Date | undefined;
-      assertOtpValid(String(data.deliveryOtp || ""), body.otp || "", exp);
+      if (exp && exp.getTime() < now) {
+        return { status: 410, error: "OTP expired" };
+      }
+      if (!data.deliveryOtpHash && !data.deliveryOtp) {
+        return { status: 409, error: "OTP not issued yet" };
+      }
+      const valid = verifyWallPanelOtpMatch({
+        hash: data.deliveryOtpHash,
+        salt: data.deliveryOtpSalt,
+        legacyPlain: data.deliveryOtp,
+        entered: body.otp || "",
+      });
+      if (!valid) {
+        const nextAttempts = attempts + 1;
+        tx.update(bookingRef, {
+          deliveryOtpAttempts: nextAttempts,
+          ...(nextAttempts >= WALL_PANEL_MAX_OTP_ATTEMPTS
+            ? { deliveryOtpLockedUntil: new Date(now + WALL_PANEL_OTP_LOCK_MS) }
+            : {}),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        return {
+          status: 403,
+          error:
+            nextAttempts >= WALL_PANEL_MAX_OTP_ATTEMPTS
+              ? "Too many invalid OTP attempts. Locked for 10 minutes."
+              : `Invalid OTP. ${WALL_PANEL_MAX_OTP_ATTEMPTS - nextAttempts} attempts remaining.`,
+        };
+      }
+
       tx.update(bookingRef, {
         status: "COMPLETED",
         deliveryOtpVerifiedAt: FieldValue.serverTimestamp(),
         deliveryOtp: FieldValue.delete(),
+        deliveryOtpHash: FieldValue.delete(),
+        deliveryOtpSalt: FieldValue.delete(),
+        deliveryOtpAttempts: FieldValue.delete(),
+        deliveryOtpLockedUntil: FieldValue.delete(),
         completedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       });
+      tx.delete(privateOtpRef);
+      return { ok: true, alreadyDone: false };
     });
+
+    if (!outcome.ok) {
+      return jsonWithCors(req, { error: outcome.error }, { status: outcome.status || 403 });
+    }
 
     const { notifyAdmins, notifyUser } = await import("@/lib/notifications/admin-notify");
     await Promise.all([

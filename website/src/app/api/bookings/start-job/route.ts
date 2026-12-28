@@ -1,4 +1,3 @@
-import crypto from "crypto";
 import { NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -9,6 +8,7 @@ import {
 } from "@/lib/server/auth";
 import { assertActivePartnerAccount } from "@/lib/server/partner-auth";
 import { validatePartnerStartProximity } from "@/lib/booking/locationCheck";
+import { safePlainOtpEqual, verifySaltedOtpHash } from "@/lib/booking/start-otp";
 import { LIFECYCLE } from "@/lib/booking/lifecycle";
 import { sendBookingNotification } from "@/lib/notifications/send";
 import {
@@ -19,15 +19,16 @@ import {
 export const runtime = "nodejs";
 
 const MAX_OTP_ATTEMPTS = 5;
+const OTP_LOCK_DURATION_MS = 10 * 60 * 1000;
 
 export function OPTIONS(req: NextRequest) {
   return apiOptions(req);
 }
 
-function safeOtpEqual(expected: string, provided: string): boolean {
-  if (!expected || expected.length !== provided.length) return false;
+function isValidCloudinaryOrHttpsPhoto(url: string): boolean {
   try {
-    return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(provided));
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && parsed.hostname === "res.cloudinary.com";
   } catch {
     return false;
   }
@@ -55,6 +56,7 @@ export async function POST(req: NextRequest) {
     await assertActivePartnerAccount(db, caller);
 
     const ref = db.doc(`bookings/${bookingId}`);
+    const privateOtpRef = db.doc(`bookings/${bookingId}/private/startOtp`);
     const snap = await ref.get();
     if (!snap.exists) {
       return jsonWithCors(req, { error: "Booking not found" }, { status: 404 });
@@ -64,8 +66,7 @@ export async function POST(req: NextRequest) {
     requirePartnerBookingAccess(caller, b);
 
     const curStatus = String(b.status || "").toLowerCase();
-    const curLifecycle = String(b.lifecycleStatus || "").toUpperCase();
-    if (curStatus === "cancelled" || curStatus === "completed") {
+    if (curStatus === "cancelled" || curStatus === "completed" || curStatus === "visit only" || curStatus === "visit_only") {
       return jsonWithCors(
         req,
         { error: `Cannot start a ${curStatus} booking.` },
@@ -91,9 +92,9 @@ export async function POST(req: NextRequest) {
     const existingStartPhotoUrl = String(
       (b.startPhoto as { url?: string } | undefined)?.url || "",
     ).trim();
-    const resolvedStartPhotoUrl = /^https?:\/\//i.test(bodyPhotoUrl)
+    const resolvedStartPhotoUrl = isValidCloudinaryOrHttpsPhoto(bodyPhotoUrl)
       ? bodyPhotoUrl
-      : /^https?:\/\//i.test(existingStartPhotoUrl)
+      : isValidCloudinaryOrHttpsPhoto(existingStartPhotoUrl)
         ? existingStartPhotoUrl
         : "";
     if (!resolvedStartPhotoUrl) {
@@ -127,87 +128,114 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Duplicate-submission protection if already started and OTP consumed
-    if (curStatus === "inprogress" && !b.otp && curLifecycle !== "PARTNER_ARRIVED") {
-      return jsonWithCors(req, {
-        ok: true,
-        alreadyStarted: true,
-      });
-    }
-
-    const attempts = Number(b.otpAttemptCount || 0);
-    if (attempts >= MAX_OTP_ATTEMPTS) {
-      return jsonWithCors(
-        req,
-        {
-          error: "Too many wrong OTP attempts. Ask customer or tap Resend OTP for a new code.",
-          code: "OTP_ATTEMPTS_EXCEEDED",
-        },
-        { status: 429 },
-      );
-    }
-
-    const expiresIso = String(b.otpExpiresAt || "");
-    if (expiresIso) {
-      const expiresMs = Date.parse(expiresIso);
-      if (Number.isFinite(expiresMs) && Date.now() > expiresMs) {
-        return jsonWithCors(
-          req,
-          { error: "This OTP has expired. Tap Resend OTP to generate a fresh code.", code: "OTP_EXPIRED" },
-          { status: 400 },
-        );
+    // Atomic OTP verification, attempt increment, lockout, and start transition
+    const txOutcome = await db.runTransaction(async (tx) => {
+      const txSnap = await tx.get(ref);
+      if (!txSnap.exists) {
+        return { kind: "error" as const, status: 404, error: "Booking not found" };
       }
-    }
+      const txData = (txSnap.data() || {}) as Record<string, unknown>;
+      const txStatus = String(txData.status || "").toLowerCase();
+      const txLifecycle = String(txData.lifecycleStatus || "").toUpperCase();
 
-    const expected = String(b.otp ?? "").trim();
-    if (!expected) {
-      return jsonWithCors(
-        req,
-        { error: "No active OTP found. Tap Send / Resend OTP first." },
-        { status: 400 },
-      );
-    }
+      if (txStatus === "cancelled" || txStatus === "completed" || txStatus === "visit only" || txStatus === "visit_only") {
+        return { kind: "error" as const, status: 400, error: `Cannot start a ${txStatus} booking.` };
+      }
 
-    if (!safeOtpEqual(expected, otp)) {
-      const nextAttempts = attempts + 1;
-      await ref.update({
-        otpAttemptCount: nextAttempts,
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-      const remaining = Math.max(0, MAX_OTP_ATTEMPTS - nextAttempts);
-      return jsonWithCors(
-        req,
-        {
+      if (
+        txStatus === "inprogress" &&
+        !txData.otp &&
+        !txData.otpHash &&
+        txLifecycle !== "PARTNER_ARRIVED"
+      ) {
+        return { kind: "already_started" as const };
+      }
+
+      const now = Date.now();
+      const lockedUntilMs = Date.parse(String(txData.otpLockedUntil || ""));
+      if (Number.isFinite(lockedUntilMs) && lockedUntilMs > now) {
+        return {
+          kind: "error" as const,
+          status: 429,
+          code: "OTP_LOCKED",
+          error: "Too many wrong OTP attempts. Ask Admin for a fallback code or try later.",
+        };
+      }
+
+      const attempts = Number(txData.otpAttemptCount || 0);
+      if (attempts >= MAX_OTP_ATTEMPTS) {
+        tx.update(ref, {
+          otpLockedUntil: new Date(now + OTP_LOCK_DURATION_MS).toISOString(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        return {
+          kind: "error" as const,
+          status: 429,
+          code: "OTP_ATTEMPTS_EXCEEDED",
+          error: "Too many wrong OTP attempts. Try again in 10 minutes or request Admin fallback.",
+        };
+      }
+
+      const expiresIso = String(txData.otpExpiresAt || "");
+      if (expiresIso) {
+        const expiresMs = Date.parse(expiresIso);
+        if (Number.isFinite(expiresMs) && now > expiresMs) {
+          return {
+            kind: "error" as const,
+            status: 400,
+            code: "OTP_EXPIRED",
+            error: "This OTP has expired. Tap Resend OTP to generate a fresh code.",
+          };
+        }
+      }
+
+      const hasHash = Boolean(txData.otpHash && txData.otpSalt);
+      const legacyPlain = String(txData.otp ?? "").trim();
+      if (!hasHash && !legacyPlain) {
+        return {
+          kind: "error" as const,
+          status: 400,
+          error: "No active OTP found. Tap Send / Resend OTP first.",
+        };
+      }
+
+      const matches = hasHash
+        ? verifySaltedOtpHash(otp, txData.otpSalt, txData.otpHash)
+        : safePlainOtpEqual(legacyPlain, otp);
+
+      if (!matches) {
+        const nextAttempts = attempts + 1;
+        const patch: Record<string, unknown> = {
+          otpAttemptCount: nextAttempts,
+          updatedAt: FieldValue.serverTimestamp(),
+        };
+        if (nextAttempts >= MAX_OTP_ATTEMPTS) {
+          patch.otpLockedUntil = new Date(now + OTP_LOCK_DURATION_MS).toISOString();
+        }
+        tx.update(ref, patch);
+        const remaining = Math.max(0, MAX_OTP_ATTEMPTS - nextAttempts);
+        return {
+          kind: "error" as const,
+          status: 400,
+          code: "INVALID_OTP",
           error:
             remaining > 0
               ? `Invalid OTP. ${remaining} attempt${remaining === 1 ? "" : "s"} remaining.`
-              : "Too many invalid OTP attempts. Tap Resend OTP for a new code.",
-          code: "INVALID_OTP",
-        },
-        { status: 400 },
-      );
-    }
-
-    let started = false;
-    await db.runTransaction(async (tx) => {
-      const txSnap = await tx.get(ref);
-      const txData = (txSnap.data() || {}) as Record<string, unknown>;
-      const txExpected = String(txData.otp ?? "").trim();
-      if (!txExpected && String(txData.status || "").toLowerCase() === "inprogress") {
-        started = true;
-        return;
-      }
-      if (!safeOtpEqual(txExpected, otp)) {
-        throw Object.assign(new Error("Invalid or already used OTP"), {
-          status: 400,
-          code: "INVALID_OTP",
-        });
+              : "Too many invalid OTP attempts. Locked for 10 minutes.",
+        };
       }
 
       tx.update(ref, {
         otp: FieldValue.delete(),
+        startOtp: FieldValue.delete(),
+        otpHash: FieldValue.delete(),
+        otpSalt: FieldValue.delete(),
+        otpActive: FieldValue.delete(),
         otpExpiresAt: FieldValue.delete(),
         otpAttemptCount: FieldValue.delete(),
+        otpLockedUntil: FieldValue.delete(),
+        otpResendCount: FieldValue.delete(),
+        otpResendWindowStartAt: FieldValue.delete(),
         status: "InProgress",
         lifecycleStatus: LIFECYCLE.JOB_STARTED,
         startPhoto: {
@@ -218,8 +246,21 @@ export async function POST(req: NextRequest) {
         jobStartedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       });
-      started = true;
+      tx.delete(privateOtpRef);
+      return { kind: "started" as const };
     });
+
+    if (txOutcome.kind === "error") {
+      return jsonWithCors(
+        req,
+        { error: txOutcome.error, ...(txOutcome.code ? { code: txOutcome.code } : {}) },
+        { status: txOutcome.status },
+      );
+    }
+
+    if (txOutcome.kind === "already_started") {
+      return jsonWithCors(req, { ok: true, alreadyStarted: true });
+    }
 
     await sendBookingNotification({
       eventType: "started",
@@ -231,7 +272,7 @@ export async function POST(req: NextRequest) {
       audience: "customer",
     }).catch(() => undefined);
 
-    return jsonWithCors(req, { ok: started });
+    return jsonWithCors(req, { ok: true });
   } catch (err: unknown) {
     const status = Number((err as { status?: number })?.status) || 500;
     return jsonWithCors(

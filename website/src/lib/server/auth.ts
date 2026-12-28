@@ -10,7 +10,28 @@ export type CallerRole = "customer" | "technician" | "admin" | "internal";
 export type ApiCaller = {
   uid: string;
   role: CallerRole;
+  /** Exact `adminUsers/{uid}.role` when `role === "admin"`. */
+  adminRole?: string;
 };
+
+export function normalizeAdminRole(raw: unknown): string {
+  return String(raw || "").trim().toLowerCase();
+}
+
+export function isSuperAdminCaller(caller: ApiCaller): boolean {
+  if (caller.role === "internal") return true;
+  if (caller.role !== "admin") return false;
+  return normalizeAdminRole(caller.adminRole) === "superadmin";
+}
+
+export function hasAdminRole(caller: ApiCaller, allowedRoles: string[]): boolean {
+  if (caller.role === "internal") return true;
+  if (caller.role !== "admin") return false;
+  const role = normalizeAdminRole(caller.adminRole);
+  if (!role) return false;
+  if (role === "superadmin") return true;
+  return allowedRoles.some((r) => normalizeAdminRole(r) === role);
+}
 
 function bearerToken(req: NextRequest): string {
   const header = req.headers.get("authorization") || req.headers.get("Authorization") || "";
@@ -106,7 +127,8 @@ export async function requireApiCaller(req: NextRequest): Promise<ApiCaller> {
     const db = getAdminDb();
     const adminSnap = await db.doc(`adminUsers/${uid}`).get();
     if (adminSnap.exists && String(adminSnap.data()?.status ?? "") === "active") {
-      return { uid, role: "admin" };
+      const adminRole = String(adminSnap.data()?.role ?? "").trim();
+      return { uid, role: "admin", adminRole };
     }
     const techSnap = await db.doc(`technicians/${uid}`).get();
     const customerSnap = await db.doc(`customers/${uid}`).get();
@@ -125,7 +147,8 @@ export async function requireApiCaller(req: NextRequest): Promise<ApiCaller> {
       try {
         const adminDoc = await getDocumentWithUserToken(token, `adminUsers/${uid}`);
         if (adminDoc && String(adminDoc.status ?? "") === "active") {
-          return { uid, role: "admin" };
+          const adminRole = String(adminDoc.role ?? "").trim();
+          return { uid, role: "admin", adminRole };
         }
       } catch {
         /* customer cannot read adminUsers */

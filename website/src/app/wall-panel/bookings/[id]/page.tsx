@@ -12,14 +12,31 @@ export default function WallPanelBookingDetailPage() {
   const params = useParams();
   const id = String(params?.id || "");
   const [booking, setBooking] = useState<Record<string, unknown> | null>(null);
+  const [privateConsultOtp, setPrivateConsultOtp] = useState<string>("");
+  const [privateDeliveryOtp, setPrivateDeliveryOtp] = useState<string>("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const db = getDb();
     if (!db || !id) return undefined;
-    return onSnapshot(doc(db, "wallPanelBookings", id), (snap) => {
+    const u1 = onSnapshot(doc(db, "wallPanelBookings", id), (snap) => {
       setBooking(snap.exists() ? { id: snap.id, ...snap.data() } : null);
     });
+    const u2 = onSnapshot(
+      doc(db, "wallPanelBookings", id, "private", "consultationOtp"),
+      (snap) => setPrivateConsultOtp(snap.exists() ? String(snap.data()?.otp || "") : ""),
+      () => {},
+    );
+    const u3 = onSnapshot(
+      doc(db, "wallPanelBookings", id, "private", "deliveryOtp"),
+      (snap) => setPrivateDeliveryOtp(snap.exists() ? String(snap.data()?.otp || "") : ""),
+      () => {},
+    );
+    return () => {
+      u1();
+      u2();
+      u3();
+    };
   }, [id]);
 
   const respond = async (decision: "ACCEPT" | "REJECT") => {
@@ -55,16 +72,20 @@ export default function WallPanelBookingDetailPage() {
       </Link>
       <h1 className="mt-4 text-2xl font-bold">{String(booking.bookingCode || id)}</h1>
       <p className="text-neutral-600">Status: {String(booking.status || "")}</p>
-      {booking.consultationOtp ? (
+      {privateConsultOtp || booking.consultationOtp ? (
         <div className="mt-4 rounded-xl border border-[#C86A37]/30 bg-[#FFF7ED] p-4 text-[#C86A37]">
           <p className="text-sm font-semibold text-[#0a0f1c]">Consultation OTP</p>
-          <p className="text-3xl font-black tracking-widest text-[#C86A37]">{String(booking.consultationOtp)}</p>
+          <p className="text-3xl font-black tracking-widest text-[#C86A37]">
+            {String(privateConsultOtp || booking.consultationOtp)}
+          </p>
         </div>
       ) : null}
-      {booking.deliveryOtp ? (
+      {privateDeliveryOtp || booking.deliveryOtp ? (
         <div className="mt-4 rounded-xl border border-[#C86A37]/30 bg-[#FFF7ED] p-4 text-[#C86A37]">
           <p className="text-sm font-semibold text-[#0a0f1c]">Delivery OTP</p>
-          <p className="text-3xl font-black tracking-widest text-[#C86A37]">{String(booking.deliveryOtp)}</p>
+          <p className="text-3xl font-black tracking-widest text-[#C86A37]">
+            {String(privateDeliveryOtp || booking.deliveryOtp)}
+          </p>
         </div>
       ) : null}
       {booking.status === "QUOTATION_PENDING_CUSTOMER" && q?.totalRupees != null ? (
