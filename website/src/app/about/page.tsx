@@ -15,6 +15,7 @@ import {
 import { LocalSeoBreadcrumbs } from "@/components/seo/local-seo-breadcrumbs";
 import { PageJsonLd } from "@/components/seo/json-ld";
 import { SITE_NAME, SITE_URL } from "@/lib/seo/site";
+import { safeJsonLd } from "@/lib/seo/safe-json-ld";
 
 const PAGE_TITLE = "About Repair Series";
 const PAGE_DESCRIPTION =
@@ -102,7 +103,7 @@ export default function AboutPage() {
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(aboutSchema) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(aboutSchema) }}
       />
 
       {/* Top Brand Story Hero */}

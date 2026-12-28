@@ -79,8 +79,8 @@ export function isPhoneCaptchaVerified() {
   return true;
 }
 
-export function clearPhoneVerifier() {
-  if (sendInFlight) return;
+export function clearPhoneVerifier(force = false) {
+  if (sendInFlight && !force) return;
   if (verifier) {
     try {
       verifier.clear();
@@ -240,7 +240,7 @@ export async function sendCustomerOtp(rawPhone: string) {
     });
     console.warn("[phone-auth] sendCustomerOtp failed:", error);
     confirmation = null;
-    clearPhoneVerifier();
+    clearPhoneVerifier(true);
     throw toPhoneAuthUserError(error);
   } finally {
     sendInFlight = false;

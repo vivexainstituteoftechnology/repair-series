@@ -4,6 +4,7 @@ import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { syncTechnicianPublicProfile } from "@/lib/server/technician-public-profile";
 import { hasAdminRole, requireApiCaller } from "@/lib/server/auth";
+import { assertTrustedCloudinaryUrlOrEmpty } from "@/lib/storage/url-check";
 import { sendBookingNotification } from "@/lib/notifications/send";
 import { notifyAdmins } from "@/lib/notifications/admin-notify";
 import {
@@ -80,6 +81,21 @@ export async function POST(req: NextRequest) {
     const kycStatus = action === "submit" ? "under_review" : "incomplete";
     const statusVal = action === "submit" ? "pending" : (existingData.status || "incomplete");
 
+    const safeProfileImg = assertTrustedCloudinaryUrlOrEmpty(
+      body.personal?.profileImageUrl || (existingData.profileImage as string) || "",
+      "Profile photo URL",
+    );
+    const safeAadhaarFront = assertTrustedCloudinaryUrlOrEmpty(body.identity?.aadhaarFrontUrl, "Aadhaar front URL");
+    const safeAadhaarBack = assertTrustedCloudinaryUrlOrEmpty(body.identity?.aadhaarBackUrl, "Aadhaar back URL");
+    const safePanUrl = assertTrustedCloudinaryUrlOrEmpty(body.identity?.panCardUrl, "PAN card URL");
+    const safeBankDoc = assertTrustedCloudinaryUrlOrEmpty(body.bank?.chequeOrPassbookUrl, "Bank document URL");
+    const safeCertificates = (Array.isArray(body.professional?.certificateUrls) ? body.professional.certificateUrls : [])
+      .map((u) => assertTrustedCloudinaryUrlOrEmpty(u, "Certificate URL"))
+      .filter(Boolean);
+    const safeWorkPhotos = (Array.isArray(body.professional?.workPhotoUrls) ? body.professional.workPhotoUrls : [])
+      .map((u) => assertTrustedCloudinaryUrlOrEmpty(u, "Work photo URL"))
+      .filter(Boolean);
+
     const kycPayload = {
       personal: {
         legalName: String(body.personal?.legalName || existingData.name || "").trim(),
@@ -95,7 +111,7 @@ export async function POST(req: NextRequest) {
         )
           .trim()
           .toLowerCase(),
-        profileImageUrl: body.personal?.profileImageUrl || (existingData.profileImage as string) || "",
+        profileImageUrl: safeProfileImg,
       },
       address: {
         houseNumber: String(body.address?.houseNumber || "").trim(),
@@ -110,10 +126,10 @@ export async function POST(req: NextRequest) {
       },
       identity: {
         aadhaarNumber: String(body.identity?.aadhaarNumber || "").replace(/\D/g, ""),
-        aadhaarFrontUrl: String(body.identity?.aadhaarFrontUrl || "").trim(),
-        aadhaarBackUrl: String(body.identity?.aadhaarBackUrl || "").trim(),
+        aadhaarFrontUrl: safeAadhaarFront,
+        aadhaarBackUrl: safeAadhaarBack,
         panNumber: String(body.identity?.panNumber || "").trim().toUpperCase(),
-        panCardUrl: String(body.identity?.panCardUrl || "").trim(),
+        panCardUrl: safePanUrl,
         submittedAt: nowIso,
       },
       bank: {
@@ -121,7 +137,7 @@ export async function POST(req: NextRequest) {
         accountNumber: String(body.bank?.accountNumber || "").replace(/\s/g, ""),
         ifscCode: String(body.bank?.ifscCode || "").trim().toUpperCase(),
         bankName: String(body.bank?.bankName || "").trim(),
-        chequeOrPassbookUrl: String(body.bank?.chequeOrPassbookUrl || "").trim(),
+        chequeOrPassbookUrl: safeBankDoc,
         upiId: String(body.bank?.upiId || "").trim(),
       },
       professional: {
@@ -132,8 +148,8 @@ export async function POST(req: NextRequest) {
         experienceYears: String(body.professional?.experienceYears || "").trim(),
         experienceDetails: String(body.professional?.experienceDetails || "").trim(),
         skills: String(body.professional?.skills || existingData.skills || "").trim(),
-        certificateUrls: Array.isArray(body.professional?.certificateUrls) ? body.professional.certificateUrls : [],
-        workPhotoUrls: Array.isArray(body.professional?.workPhotoUrls) ? body.professional.workPhotoUrls : [],
+        certificateUrls: safeCertificates,
+        workPhotoUrls: safeWorkPhotos,
       },
       status: kycStatus,
       step: body.step || (action === "submit" ? 6 : 1),

@@ -13,10 +13,12 @@ export function OPTIONS(req: NextRequest) {
  */
 export async function GET(req: NextRequest) {
   const nowMs = Date.now();
-  return jsonWithCors(req, {
+  const res = jsonWithCors(req, {
     ok: true,
     nowMs,
     iso: new Date(nowMs).toISOString(),
     timezone: "Asia/Kolkata",
   });
+  res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
+  return res;
 }

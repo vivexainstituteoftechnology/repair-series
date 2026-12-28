@@ -8,6 +8,7 @@ import {
   DEFAULT_WALL_PANEL_PRODUCTS,
 } from "@/lib/wall-panel/seed-data";
 import { SERVICE_CITIES, SITE_NAME, SITE_URL } from "@/lib/seo/site";
+import { safeJsonLd } from "@/lib/seo/safe-json-ld";
 
 const PAGE_TITLE = "Designer Wall Panels, Fluted Louvers & TV Unit Paneling Studio";
 const PAGE_DESCRIPTION =
@@ -115,7 +116,7 @@ export default async function WallPanelServerPage() {
         <script
           key={idx}
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+          dangerouslySetInnerHTML={{ __html: safeJsonLd(schema) }}
         />
       ))}
       <WallPanelClient />

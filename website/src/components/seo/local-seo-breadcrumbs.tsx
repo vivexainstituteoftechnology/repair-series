@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronRight, Home } from "lucide-react";
 import { SITE_URL } from "@/lib/seo/site";
+import { safeJsonLd } from "@/lib/seo/safe-json-ld";
 
 export type BreadcrumbItem = {
   name: string;
@@ -25,7 +26,7 @@ export function LocalSeoBreadcrumbs({ items }: { items: BreadcrumbItem[] }) {
     <nav aria-label="Breadcrumbs" className="mb-6">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
       />
       <ol className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
         {allItems.map((item, idx) => {

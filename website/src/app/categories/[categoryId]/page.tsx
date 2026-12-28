@@ -9,6 +9,7 @@ import { resolveCategoryByPath } from "@/lib/catalog/resolve";
 import { getDb } from "@/lib/firebase/firestore";
 import { hasFirebaseWebConfig } from "@/lib/firebase/client";
 import { getCityPath, SERVICE_CITIES, SITE_NAME, SITE_URL } from "@/lib/seo/site";
+import { safeJsonLd } from "@/lib/seo/safe-json-ld";
 
 type PageProps = {
   params: Promise<{ categoryId: string }>;
@@ -172,11 +173,11 @@ export default async function CategoryDetailPage({ params }: PageProps) {
       <PageJsonLd title={`${displayName} | ${SITE_NAME}`} description={displayDesc} path={path} />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(categoryServiceJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(categoryServiceJsonLd) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }}
       />
       <LocalSeoBreadcrumbs
         items={[

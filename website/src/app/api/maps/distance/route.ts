@@ -5,7 +5,37 @@ import { haversineDistanceKm } from "@/lib/geo";
 
 export const runtime = "nodejs";
 
-const distanceCache = new Map<string, { distanceKm: number; durationMinutes: number; provider: string }>();
+const MAX_DISTANCE_CACHE = 500;
+const DISTANCE_TTL_MS = 10 * 60 * 1000;
+const distanceCache = new Map<
+  string,
+  { distanceKm: number; durationMinutes: number; provider: string; expiresAt: number }
+>();
+
+function setDistanceCache(
+  key: string,
+  val: { distanceKm: number; durationMinutes: number; provider: string },
+) {
+  if (distanceCache.size >= MAX_DISTANCE_CACHE) {
+    const oldestKey = distanceCache.keys().next().value;
+    if (oldestKey) distanceCache.delete(oldestKey);
+  }
+  distanceCache.set(key, { ...val, expiresAt: Date.now() + DISTANCE_TTL_MS });
+}
+
+function getDistanceCache(key: string) {
+  const hit = distanceCache.get(key);
+  if (!hit) return null;
+  if (Date.now() > hit.expiresAt) {
+    distanceCache.delete(key);
+    return null;
+  }
+  return {
+    distanceKm: hit.distanceKm,
+    durationMinutes: hit.durationMinutes,
+    provider: hit.provider,
+  };
+}
 
 function buildCacheKey(lat1: number, lng1: number, lat2: number, lng2: number): string {
   // Round to 3 decimal places (~110m accuracy) for optimal caching & cost control
@@ -45,8 +75,11 @@ export async function GET(req: NextRequest) {
     }
 
     const key = buildCacheKey(originLat, originLng, destLat, destLng);
-    if (distanceCache.has(key)) {
-      return jsonWithCors(req, distanceCache.get(key)!);
+    const cached = getDistanceCache(key);
+    if (cached) {
+      const res = jsonWithCors(req, cached);
+      res.headers.set("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
+      return res;
     }
 
     const apiKey =
@@ -72,8 +105,10 @@ export async function GET(req: NextRequest) {
               durationMinutes,
               provider: "google",
             };
-            distanceCache.set(key, result);
-            return jsonWithCors(req, result);
+            setDistanceCache(key, result);
+            const okRes = jsonWithCors(req, result);
+            okRes.headers.set("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
+            return okRes;
           }
         }
       } catch (apiErr) {
@@ -92,9 +127,11 @@ export async function GET(req: NextRequest) {
       durationMinutes: estimatedMinutes,
       provider: "haversine_estimate",
     };
-    distanceCache.set(key, fallbackResult);
+    setDistanceCache(key, fallbackResult);
 
-    return jsonWithCors(req, fallbackResult);
+    const fbRes = jsonWithCors(req, fallbackResult);
+    fbRes.headers.set("Cache-Control", "public, s-maxage=600, stale-while-revalidate=3600");
+    return fbRes;
   } catch (err: unknown) {
     console.error("Distance API error:", err);
     return jsonWithCors(req, { error: "Failed to calculate distance" }, { status: 500 });

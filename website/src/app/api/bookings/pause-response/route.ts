@@ -75,6 +75,22 @@ export async function POST(req: NextRequest) {
         });
       }
 
+      const bookingStatusLower = String(booking.status || "").toLowerCase();
+      const bookingLifecycleUpper = String(booking.lifecycleStatus || "").toUpperCase();
+      if (
+        bookingStatusLower === "cancelled" ||
+        bookingStatusLower === "canceled" ||
+        bookingStatusLower === "completed" ||
+        bookingStatusLower === "visit only" ||
+        bookingStatusLower === "visit_only" ||
+        bookingLifecycleUpper === LIFECYCLE.VISIT_ONLY
+      ) {
+        throw Object.assign(
+          new Error(`Cannot respond to pause request on a ${booking.status || "closed"} booking.`),
+          { status: 409 },
+        );
+      }
+
       const reqObj = booking.pauseRequest as Record<string, unknown> | undefined;
       if (!reqObj || typeof reqObj !== "object") {
         throw Object.assign(new Error("No pause request found on this booking."), { status: 400 });

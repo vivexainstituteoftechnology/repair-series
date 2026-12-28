@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { jsonWithCors } from "@/lib/api/cors";
-import { adminCredentialFailure, requireApiCaller } from "@/lib/server/auth";
+import { getAdminDb } from "@/lib/firebase/admin";
+import { adminCredentialFailure, hasAdminRole, requireApiCaller } from "@/lib/server/auth";
 import { publicErrorMessage } from "@/lib/server/http";
 import { processPartnerAssignmentQueue } from "@/lib/server/assignment/assignmentQueue";
 import {
@@ -12,13 +13,32 @@ import {
 export async function handleProcessQueuePost(req: NextRequest) {
   try {
     const caller = await requireApiCaller(req);
-    // Allow customer (for their own booking queue trigger), admin, or internal cron/system callers
     const body = (await req.json().catch(() => ({}))) as {
       bookingId?: string;
       limit?: number;
     };
 
     const bookingId = body.bookingId ? String(body.bookingId).trim() : undefined;
+    const isAdminOrInternal = hasAdminRole(caller, ["superAdmin", "bookingManager", "technicianManager"]);
+
+    if (!isAdminOrInternal) {
+      if (!bookingId) {
+        return jsonWithCors(
+          req,
+          { success: false, error: "Forbidden: bookingId required" },
+          { status: 403 },
+        );
+      }
+      const bSnap = await getAdminDb().doc(`bookings/${bookingId}`).get();
+      if (!bSnap.exists || String(bSnap.data()?.customerId || "") !== caller.uid) {
+        return jsonWithCors(
+          req,
+          { success: false, error: "Forbidden" },
+          { status: 403 },
+        );
+      }
+    }
+
     const limit = typeof body.limit === "number" ? Math.min(25, Math.max(1, body.limit)) : 10;
 
     const result = await processPartnerAssignmentQueue({

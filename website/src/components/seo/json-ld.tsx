@@ -6,6 +6,7 @@ import {
   SITE_NAME,
   SITE_URL,
 } from "@/lib/seo/site";
+import { safeJsonLd } from "@/lib/seo/safe-json-ld";
 
 type FaqItem = { q: string; a: string };
 
@@ -158,7 +159,7 @@ export function HomeJsonLd({ faqs = DEFAULT_FAQS }: { faqs?: FaqItem[] }) {
         <script
           key={i}
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(block) }}
+          dangerouslySetInnerHTML={{ __html: safeJsonLd(block) }}
         />
       ))}
     </>
@@ -185,7 +186,7 @@ export function PageJsonLd({
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }}
+      dangerouslySetInnerHTML={{ __html: safeJsonLd(data) }}
     />
   );
 }

@@ -28,6 +28,7 @@ export const SERVICE_CSV_ALLOWED_FIELDS = [
   'serviceCategoryName',
   'title',
   'revisitDays',
+  'revisitPolicy',
   'displayOrder',
   'image',
   'imageSource',
@@ -222,13 +223,30 @@ function normalizeAdditionalServicesLoose(raw) {
     if (!name) continue
     if (!Number.isFinite(price) || price < 0) continue
     const row = { serviceName: name, price }
+    if (item.id != null && String(item.id).trim()) row.id = String(item.id).trim()
+    if (item.additionalServiceId != null && String(item.additionalServiceId).trim()) {
+      row.additionalServiceId = String(item.additionalServiceId).trim()
+    }
     if (item.title != null && String(item.title).trim()) row.title = String(item.title).trim()
+    if (item.categoryId != null && String(item.categoryId).trim()) row.categoryId = String(item.categoryId).trim()
+    if (item.itemKind != null && String(item.itemKind).trim()) row.itemKind = String(item.itemKind).trim()
+    if (item.imageUrl != null && String(item.imageUrl).trim()) row.imageUrl = String(item.imageUrl).trim()
     if (item.approvalStatus != null) row.approvalStatus = String(item.approvalStatus)
     if (item.description != null && String(item.description).trim())
       row.description = String(item.description).trim()
     out.push(row)
   }
   return out
+}
+
+function tryParseJsonObject(raw) {
+  if (raw == null || String(raw).trim() === '') return null
+  try {
+    const v = JSON.parse(String(raw).trim())
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : null
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -314,6 +332,7 @@ export function parseServiceCsvRow(row, categories, options = {}) {
   const processSteps = normalizeProcessStepsLoose(r.processSteps)
   const keyPoints = normalizeKeyPointsLoose(r.keyPoints)
   const additionalServices = normalizeAdditionalServicesLoose(r.additionalServices)
+  const revisitPolicy = tryParseJsonObject(r.revisitPolicy)
 
   const slug = String(r.slug ?? '').trim()
   const originalPriceRaw =
@@ -343,6 +362,7 @@ export function parseServiceCsvRow(row, categories, options = {}) {
     visitingCharge,
     duration,
     revisitDays,
+    ...(revisitPolicy ? { revisitPolicy } : {}),
     displayOrder,
     categoryId,
     serviceTypeId,

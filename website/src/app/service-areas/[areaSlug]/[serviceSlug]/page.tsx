@@ -12,6 +12,7 @@ import {
 } from "@/lib/seo/gurgaon-locations";
 import { SITE_NAME, SITE_URL } from "@/lib/seo/site";
 import { LocationHomeClient } from "@/components/seo/location-home-client";
+import { safeJsonLd } from "@/lib/seo/safe-json-ld";
 
 export const dynamicParams = true;
 
@@ -203,19 +204,19 @@ export default async function ServiceLocationPage({ params }: PageProps) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(localBusinessJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(localBusinessJsonLd) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(serviceJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(serviceJsonLd) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }}
       />
       <LocationHomeClient
         location={location}

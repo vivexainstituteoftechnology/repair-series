@@ -9,6 +9,7 @@ import { resolveServiceByPath } from "@/lib/catalog/resolve";
 import { getDb } from "@/lib/firebase/firestore";
 import { hasFirebaseWebConfig } from "@/lib/firebase/client";
 import { getCityPath, SERVICE_CITIES, SITE_NAME, SITE_URL } from "@/lib/seo/site";
+import { safeJsonLd } from "@/lib/seo/safe-json-ld";
 
 type PageProps = {
   params: Promise<{ serviceId: string }>;
@@ -190,11 +191,11 @@ export default async function ServiceDetailPage({ params }: PageProps) {
       <PageJsonLd title={`${displayName} | ${SITE_NAME}`} description={displayDesc} path={path} />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(serviceJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(serviceJsonLd) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }}
       />
       <LocalSeoBreadcrumbs
         items={[

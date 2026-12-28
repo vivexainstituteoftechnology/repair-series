@@ -164,7 +164,7 @@ export async function POST(req: NextRequest) {
         : [];
       prevHistory.push(historyEntry);
 
-      // Update partnerAssignments row if present
+      // Update partnerAssignments row if present (preserve sibling partners on multi-partner bookings)
       const prevAssignments = Array.isArray(booking.partnerAssignments)
         ? (booking.partnerAssignments as Array<Record<string, unknown>>).map((row) =>
             String(row.partnerId || "").trim() === partnerId
@@ -172,6 +172,17 @@ export async function POST(req: NextRequest) {
               : row,
           )
         : [];
+      const remainingActivePartners = prevAssignments.filter(
+        (row) =>
+          String(row.partnerId || "").trim() &&
+          String(row.partnerId || "").trim() !== partnerId &&
+          String(row.status || "").toUpperCase() !== "CANCELLED_BY_PARTNER" &&
+          String(row.status || "").toUpperCase() !== "DECLINED",
+      );
+      const hasRemainingMultiPartner = remainingActivePartners.length > 0;
+      if (hasRemainingMultiPartner) {
+        shouldReassign = false;
+      }
 
       const updatePayload: Record<string, unknown> = {
         cancelledPartnerIds: FieldValue.arrayUnion(partnerId),
@@ -188,7 +199,13 @@ export async function POST(req: NextRequest) {
         updatedAt: FieldValue.serverTimestamp(),
       };
 
-      if (shouldReassign) {
+      if (hasRemainingMultiPartner) {
+        const nextPrimaryId = String(remainingActivePartners[0]?.partnerId || "").trim();
+        updatePayload.technicianId = nextPrimaryId;
+        if (remainingActivePartners[0]?.partnerName) {
+          updatePayload.technicianName = String(remainingActivePartners[0].partnerName);
+        }
+      } else if (shouldReassign) {
         updatePayload.status = "New";
         updatePayload.technicianId = null;
         updatePayload.technicianName = "";

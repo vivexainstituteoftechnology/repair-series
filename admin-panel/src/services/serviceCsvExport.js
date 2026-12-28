@@ -20,6 +20,7 @@ export const SERVICE_CSV_EXPORT_COLUMNS = [
   'visitingCharge',
   'duration',
   'revisitDays',
+  'revisitPolicy',
   'displayOrder',
   'status',
   'isActive',
@@ -132,6 +133,10 @@ export function serviceToCsvRow(service, metaOrCategory = '') {
     visitingCharge: String(service.visitingCharge ?? 0),
     duration: String(service.duration ?? 0),
     revisitDays: String(service.revisitDays ?? 30),
+    revisitPolicy:
+      service.revisitPolicy && typeof service.revisitPolicy === 'object'
+        ? JSON.stringify(service.revisitPolicy)
+        : '',
     displayOrder: String(service.displayOrder ?? 0),
     status: service.status ?? 'Active',
     isActive:

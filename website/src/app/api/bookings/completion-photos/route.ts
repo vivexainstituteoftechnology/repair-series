@@ -8,6 +8,7 @@ import {
 } from "@/lib/server/auth";
 import { assertActivePartnerAccount } from "@/lib/server/partner-auth";
 import { LIFECYCLE } from "@/lib/booking/lifecycle";
+import { isTrustedCloudinaryUrl } from "@/lib/storage/url-check";
 import { bookingPayableAmount } from "@/lib/payments/bookingAmount";
 import { applyVerifiedPayment } from "@/lib/payments/applyVerifiedPayment";
 import { finalizeCompletedBooking } from "@/lib/booking/completeBookingPipeline";
@@ -31,7 +32,7 @@ export async function POST(req: NextRequest) {
     const rawUrls = Array.isArray(body.photoUrls) ? body.photoUrls : [];
     const photoUrls = rawUrls
       .map((u) => String(u || "").trim())
-      .filter((u) => /^https?:\/\//i.test(u))
+      .filter((u) => isTrustedCloudinaryUrl(u))
       .slice(0, 8);
 
     if (!bookingId) {

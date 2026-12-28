@@ -6,6 +6,7 @@ import { hasFirebaseWebConfig } from "@/lib/firebase/client";
 import { DEFAULT_WALL_PANEL_CATEGORIES } from "@/lib/wall-panel/seed-data";
 import { SITE_NAME, SITE_URL } from "@/lib/seo/site";
 import type { WallPanelCategory } from "@/lib/wall-panel/models";
+import { safeJsonLd } from "@/lib/seo/safe-json-ld";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -95,7 +96,7 @@ export default async function WallPanelCategoryServerPage({ params }: PageProps)
         <script
           key={idx}
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+          dangerouslySetInnerHTML={{ __html: safeJsonLd(schema) }}
         />
       ))}
       <WallPanelCategoryClient />

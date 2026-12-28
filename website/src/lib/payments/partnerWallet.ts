@@ -11,6 +11,7 @@ import { bookingPayableAmount } from "@/lib/payments/bookingAmount";
 export type WalletLedgerType =
   | "PARTNER_EARNING"
   | "COMPANY_SHARE_DEBIT"
+  | "PROMO_SHORTFALL_CREDIT"
   | "SETTLEMENT_CLEARING"
   | "APPROVED_ADJUSTMENT"
   | "REVERSAL";
@@ -53,7 +54,9 @@ export function computePaymentWalletAmounts(
   });
   const partnerEarningPaise = rupeesToPaise(finance.technicianFinalEarning);
   const customerTotalPaise = rupeesToPaise(bookingPayableAmount(booking));
-  const companySharePaise = Math.max(0, customerTotalPaise - partnerEarningPaise);
+  // Positive = partner collected more than earned (owes company share).
+  // Negative = customer paid less than partner earned due to promo/discount (company credits shortfall).
+  const companySharePaise = customerTotalPaise - partnerEarningPaise;
   return {
     partnerEarningPaise,
     companySharePaise,
@@ -125,6 +128,17 @@ function planWalletEntries(
         amountPaise: companySharePaise,
         sourceType: "CASH_COLLECTION",
         suffix: "company_share",
+      },
+    ];
+  }
+  if (method === "CASH" && companySharePaise < 0) {
+    return [
+      {
+        type: "PROMO_SHORTFALL_CREDIT",
+        direction: "CREDIT",
+        amountPaise: Math.abs(companySharePaise),
+        sourceType: "CASH_PROMO_SHORTFALL",
+        suffix: "promo_shortfall",
       },
     ];
   }
@@ -301,7 +315,9 @@ export function commitPartnerWalletPlan(
     const label =
       entry.type === "PARTNER_EARNING"
         ? `Online Booking Earning · ${plan.serviceName}`
-        : `Cash Commission Deduction · ${plan.serviceName}`;
+        : entry.type === "PROMO_SHORTFALL_CREDIT"
+          ? `Promo Discount Reimbursement · ${plan.serviceName}`
+          : `Cash Commission Deduction · ${plan.serviceName}`;
     tx.set(ledgerRef(db, idempotencyKey), {
       transactionId: idempotencyKey,
       partnerId: plan.partnerId,

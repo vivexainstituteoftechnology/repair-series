@@ -9,6 +9,8 @@ import {
 import { assertActivePartnerAccount } from "@/lib/server/partner-auth";
 import { LIFECYCLE } from "@/lib/booking/lifecycle";
 import { sendBookingNotification } from "@/lib/notifications/send";
+import { releaseBookingBusySlotsTransactional } from "@/lib/server/assignment/busySlots";
+import { isTrustedCloudinaryUrl } from "@/lib/storage/url-check";
 
 export const runtime = "nodejs";
 
@@ -32,7 +34,7 @@ export async function POST(req: NextRequest) {
     if (!bookingId) {
       return jsonWithCors(req, { error: "Missing bookingId" }, { status: 400 });
     }
-    if (!resumePartImageUrl || !/^https?:\/\//i.test(resumePartImageUrl)) {
+    if (!resumePartImageUrl || !isTrustedCloudinaryUrl(resumePartImageUrl)) {
       return jsonWithCors(
         req,
         { error: "Upload a fresh photo showing repaired/replaced parts or work resumption." },
@@ -45,6 +47,8 @@ export async function POST(req: NextRequest) {
 
     const bookingRef = db.doc(`bookings/${bookingId}`);
     let bookingData: Record<string, unknown> = {};
+    let pausedReturnDate = "";
+    let pausedReturnIndices: number[] = [];
 
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(bookingRef);
@@ -56,18 +60,24 @@ export async function POST(req: NextRequest) {
       requirePartnerBookingAccess(caller, booking);
 
       const st = String(booking.status || "").toLowerCase();
-      if (st === "cancelled" || st === "completed") {
+      if (st === "cancelled" || st === "canceled" || st === "completed" || st === "visit only" || st === "visit_only") {
         throw Object.assign(new Error(`Cannot resume a ${st} booking.`), { status: 400 });
       }
       if (st !== "paused" && String(booking.lifecycleStatus || "").toUpperCase() !== "JOB_PAUSED") {
         throw Object.assign(new Error("This booking is not currently paused."), { status: 400 });
       }
 
+      const curPause = booking.currentPause as Record<string, unknown> | undefined;
+      if (curPause) {
+        pausedReturnDate = String(curPause.expectedReturnDate || "").trim();
+        const rIdx = Number(curPause.expectedReturnSlotIndex);
+        if (Number.isFinite(rIdx) && rIdx >= 1) pausedReturnIndices = [rIdx];
+      }
+
       const nowIso = new Date().toISOString();
       const history = Array.isArray(booking.pauseHistory)
         ? [...(booking.pauseHistory as Array<Record<string, unknown>>)]
         : [];
-      const curPause = booking.currentPause as Record<string, unknown> | undefined;
       let updatedLast = false;
 
       for (let i = history.length - 1; i >= 0; i -= 1) {
@@ -105,6 +115,15 @@ export async function POST(req: NextRequest) {
         updatedAt: FieldValue.serverTimestamp(),
       });
     });
+
+    if (pausedReturnDate && pausedReturnIndices.length && bookingData.technicianId) {
+      await releaseBookingBusySlotsTransactional(db, {
+        technicianId: String(bookingData.technicianId),
+        bookingId,
+        dateStr: pausedReturnDate,
+        slotIndices: pausedReturnIndices,
+      }).catch(() => undefined);
+    }
 
     await sendBookingNotification({
       eventType: "job_resumed",

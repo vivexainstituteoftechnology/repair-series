@@ -1,6 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Open+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600;1,700&display=swap');
-
-/* 2. Then Tailwind imports */
+/* 1. Tailwind imports (Open Sans is loaded via next/font/google in layout.tsx) */
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
@@ -294,9 +292,7 @@ select,
   }
 }
 
-body{
-
-}::-webkit-scrollbar{
+::-webkit-scrollbar{
   width: 8px;
 }
 

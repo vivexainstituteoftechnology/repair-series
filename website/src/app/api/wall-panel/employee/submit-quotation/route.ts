@@ -30,9 +30,10 @@ export async function POST(req: NextRequest) {
 
     let total = 0;
     const normalized = lines.map((line) => {
-      const qty = Math.max(1, Math.round(Number(line.quantity) || 1));
-      const unit = Math.round(Number(line.unitPriceRupees ?? line.lineTotalRupees) || 0);
-      const lineTotal = Math.round(Number(line.lineTotalRupees) || unit * qty);
+      const qty = Math.max(1, Math.min(1000, Math.round(Number(line.quantity) || 1)));
+      const rawUnit = Number(line.unitPriceRupees);
+      const unit = Number.isFinite(rawUnit) && rawUnit > 0 ? Math.round(rawUnit * 100) / 100 : 0;
+      const lineTotal = Math.round(unit * qty * 100) / 100;
       total += lineTotal;
       return {
         designId: String(line.designId || "").trim(),
@@ -45,9 +46,8 @@ export async function POST(req: NextRequest) {
       };
     });
 
-    if (body.totalRupees != null && Number.isFinite(Number(body.totalRupees))) {
-      total = Math.round(Number(body.totalRupees) * 100) / 100;
-    }
+    // Always derive total strictly from line sum (never trust client-supplied totalRupees)
+    total = Math.round(total * 100) / 100;
     if (total <= 0) return jsonWithCors(req, { error: "Invalid quotation amount" }, { status: 400 });
 
     const db = getAdminDb();

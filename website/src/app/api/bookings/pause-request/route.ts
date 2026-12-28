@@ -8,6 +8,7 @@ import {
 } from "@/lib/server/auth";
 import { assertActivePartnerAccount } from "@/lib/server/partner-auth";
 import { LIFECYCLE } from "@/lib/booking/lifecycle";
+import { isTrustedCloudinaryUrl } from "@/lib/storage/url-check";
 import { resolveBookingSlot } from "@/lib/booking/slots";
 import {
   isPastDateKey,
@@ -55,7 +56,7 @@ export async function POST(req: NextRequest) {
     if (!bookingId || !reason) {
       return jsonWithCors(req, { error: "Booking ID and pause reason are required." }, { status: 400 });
     }
-    if (!damagedPartImageUrl || !/^https?:\/\//i.test(damagedPartImageUrl)) {
+    if (!damagedPartImageUrl || !isTrustedCloudinaryUrl(damagedPartImageUrl)) {
       return jsonWithCors(
         req,
         { error: "Please upload photo evidence of the damaged part or issue." },

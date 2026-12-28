@@ -21,6 +21,7 @@ import {
   GURGAON_ZONES,
 } from "@/lib/seo/gurgaon-locations";
 import { SITE_NAME, SITE_URL } from "@/lib/seo/site";
+import { safeJsonLd } from "@/lib/seo/safe-json-ld";
 
 export const metadata: Metadata = {
   title: "Home Appliance Repair Service Areas in Gurgaon (Gurugram) | Repair Series",
@@ -133,11 +134,11 @@ export default function ServiceAreasIndexPage() {
     <div className="bg-[#F8F6F4] pb-20 dark:bg-slate-950">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }}
       />
 
       {/* Hero Header */}

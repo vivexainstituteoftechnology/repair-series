@@ -76,25 +76,32 @@ function extraServiceInvoiceLines(booking) {
  * GST / spare parts are omitted.
  */
 function buildCommercialInvoice(booking) {
-  const serviceAmount = invoiceServiceAmount(booking)
-  const convenienceFee = convenienceFeeAmount(booking)
-  const visitingCharge = visitingChargeAmount(booking)
-  const locked = lockedCustomerTotal(booking)
-  const serviceLabel = invoiceServiceLabel(booking)
-  const extraLines = extraServiceInvoiceLines(booking)
+  const b = booking || {}
+  const serviceAmount = invoiceServiceAmount(b)
+  const convenienceFee = convenienceFeeAmount(b)
+  const visitingCharge = visitingChargeAmount(b)
+  const locked = lockedCustomerTotal(b)
+  const serviceLabel = invoiceServiceLabel(b)
+  const extraLines = extraServiceInvoiceLines(b)
   const extraServiceAmount = money(extraLines.reduce((s, l) => s + l.amount, 0))
+  const discountAmount = money(
+    b.discountAmount ?? b.discount ?? b.approvalPriceSnapshot?.discount ?? 0,
+  )
   const lines = []
   if (serviceAmount > 0) lines.push({ label: serviceLabel, amount: serviceAmount })
   for (const extra of extraLines) lines.push(extra)
   if (convenienceFee > 0) lines.push({ label: 'Platform & Convenience Fee', amount: convenienceFee })
   if (visitingCharge > 0) lines.push({ label: 'Visiting Charge', amount: visitingCharge })
-  const computed = money(serviceAmount + convenienceFee + visitingCharge + extraServiceAmount)
-  const lockedBase = locked > 0 ? locked : money(serviceAmount + convenienceFee + visitingCharge)
+  if (discountAmount > 0) lines.push({ label: 'Discount', amount: -discountAmount })
+  const gross = money(serviceAmount + convenienceFee + visitingCharge + extraServiceAmount)
+  const computed = money(Math.max(0, gross - discountAmount))
+  const lockedBase =
+    locked > 0 ? locked : money(Math.max(0, serviceAmount + convenienceFee + visitingCharge - discountAmount))
   const fromLockedExtras = money(lockedBase + extraServiceAmount)
-  const committed = money(booking.finalBookingAmount ?? booking.totalAmount)
+  const committed = money(b.finalBookingAmount ?? b.totalAmount)
   const finalAmount =
     extraServiceAmount > 0
-      ? money(Math.max(committed, fromLockedExtras, computed))
+      ? money(committed > 0 ? committed : fromLockedExtras || computed)
       : committed > 0
         ? committed
         : fromLockedExtras || computed
@@ -104,13 +111,14 @@ function buildCommercialInvoice(booking) {
     extraServiceAmount,
     convenienceFee,
     visitingCharge,
+    discountAmount,
     gstAmount: 0,
     gstPercent: 0,
     cgstAmount: 0,
     sgstAmount: 0,
     igstAmount: 0,
     lines,
-    subtotal: finalAmount || computed,
+    subtotal: gross,
     finalAmount: finalAmount || computed,
     invoicePageCount: 1,
   }

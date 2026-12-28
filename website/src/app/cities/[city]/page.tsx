@@ -19,6 +19,7 @@ import {
   SITE_URL,
   type ServiceCity,
 } from "@/lib/seo/site";
+import { safeJsonLd } from "@/lib/seo/safe-json-ld";
 
 type PageProps = {
   params: Promise<{ city: string }>;
@@ -122,7 +123,7 @@ function CityJsonLd({ city }: { city: ServiceCity }) {
         <script
           key={i}
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(block) }}
+          dangerouslySetInnerHTML={{ __html: safeJsonLd(block) }}
         />
       ))}
     </>

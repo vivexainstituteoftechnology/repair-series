@@ -4,6 +4,7 @@ import { ContactDetails } from "./contact-details";
 import { LocalSeoBreadcrumbs } from "@/components/seo/local-seo-breadcrumbs";
 import { PageJsonLd } from "@/components/seo/json-ld";
 import { SITE_NAME, SITE_URL } from "@/lib/seo/site";
+import { safeJsonLd } from "@/lib/seo/safe-json-ld";
 
 const PAGE_TITLE = "Contact Repair Series Support";
 const PAGE_DESCRIPTION =
@@ -52,7 +53,7 @@ export default function ContactPage() {
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(contactPageSchema) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(contactPageSchema) }}
       />
       <LocalSeoBreadcrumbs items={[{ name: "Contact", url: "/contact" }]} />
       <h1 className="text-3xl font-semibold tracking-tight">Contact Repair Series</h1>

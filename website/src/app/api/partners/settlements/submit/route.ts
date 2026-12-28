@@ -5,6 +5,7 @@ import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http"
 import { requireApiCaller } from "@/lib/server/auth";
 import { istDateKey } from "@/lib/payments/partnerWallet";
 import { notifyAdmins } from "@/lib/notifications/admin-notify";
+import { assertTrustedCloudinaryUrlOrEmpty } from "@/lib/storage/url-check";
 
 export const runtime = "nodejs";
 
@@ -38,6 +39,8 @@ export async function POST(req: NextRequest) {
       return jsonWithCors(req, { error: "No settlement record for this date" }, { status: 404 });
     }
 
+    const proofUrl = assertTrustedCloudinaryUrlOrEmpty(body.proofUrl, "Settlement proof URL");
+
     const submissionId = `${settlementId}_${Date.now()}`;
     await db.doc(`settlementSubmissions/${submissionId}`).set({
       submissionId,
@@ -46,7 +49,7 @@ export async function POST(req: NextRequest) {
       settlementDate,
       amountPaise,
       paymentReference: String(body.paymentReference || "").trim(),
-      proofUrl: String(body.proofUrl || "").trim(),
+      proofUrl,
       status: "SUBMITTED",
       submittedAt: FieldValue.serverTimestamp(),
     });

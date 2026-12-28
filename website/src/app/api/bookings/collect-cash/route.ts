@@ -38,6 +38,17 @@ export async function POST(req: NextRequest) {
 
     const curStatus = String(booking.status || "").toLowerCase();
     const curLifecycle = String(booking.lifecycleStatus || "").toUpperCase();
+    if (
+      curStatus === "cancelled" ||
+      curStatus === "canceled" ||
+      curLifecycle === "CANCELLED"
+    ) {
+      return jsonWithCors(
+        req,
+        { error: "Cannot collect cash for a cancelled booking.", code: "BOOKING_CANCELLED" },
+        { status: 409 },
+      );
+    }
     if (curStatus === "visit only" || curStatus === "visit_only" || curLifecycle === "VISIT_ONLY") {
       return jsonWithCors(
         req,
