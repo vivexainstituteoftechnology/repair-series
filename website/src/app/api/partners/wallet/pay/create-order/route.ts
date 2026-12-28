@@ -4,7 +4,11 @@ import { NextRequest } from "next/server";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { requireApiCaller } from "@/lib/server/auth";
-import { createRazorpayOrder } from "@/lib/payments/razorpay";
+import { createRouteLogger } from "@/lib/server/logger";
+import {
+  assertRazorpayApiConfigured,
+  createRazorpayOrder,
+} from "@/lib/payments/razorpay";
 
 export const runtime = "nodejs";
 
@@ -13,14 +17,20 @@ export function OPTIONS(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const log = createRouteLogger("/api/partners/wallet/pay/create-order", req.headers.get("x-request-id"));
   try {
     const caller = await requireApiCaller(req);
+    assertRazorpayApiConfigured();
+
     const partnerId = String(caller.uid || "").trim();
     if (!partnerId) {
       return jsonWithCors(req, { error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = (await req.json().catch(() => ({}))) as { amountRupees?: number };
+    const body = (await req.json().catch(() => ({}))) as {
+      amountRupees?: number;
+      amountPaise?: number;
+    };
     const db = getAdminDb();
     const walletSnap = await db.doc(`partnerWallets/${partnerId}`).get();
     const balancePaise = Math.round(Number(walletSnap.data()?.balancePaise) || 0);
@@ -30,13 +40,15 @@ export async function POST(req: NextRequest) {
 
     const debtPaise = Math.abs(balancePaise);
     let amountPaise = debtPaise;
-    if (body.amountRupees != null && Number.isFinite(Number(body.amountRupees))) {
+    if (body.amountPaise != null && Number.isFinite(Number(body.amountPaise))) {
+      amountPaise = Math.round(Number(body.amountPaise));
+    } else if (body.amountRupees != null && Number.isFinite(Number(body.amountRupees))) {
       amountPaise = Math.round(Number(body.amountRupees) * 100);
     }
-    if (amountPaise <= 0 || amountPaise > debtPaise) {
+    if (amountPaise < 100 || amountPaise > debtPaise) {
       return jsonWithCors(
         req,
-        { error: "Amount must be between ₹0.01 and outstanding balance" },
+        { error: "Amount must be between ₹1 and outstanding balance" },
         { status: 400 },
       );
     }
@@ -72,6 +84,10 @@ export async function POST(req: NextRequest) {
       .replace(/\/$/, "");
     const checkoutUrl = `${site}/partners/wallet-pay?token=${encodeURIComponent(checkoutToken)}`;
 
+    log.info("Created partner wallet settlement order", {
+      uid: partnerId,
+      meta: { paymentIntentId, amountPaise },
+    });
     return jsonWithCors(req, {
       ok: true,
       paymentIntentId,
@@ -83,6 +99,15 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     const status = Number((err as { status?: number })?.status) || 500;
-    return jsonWithCors(req, { error: publicErrorMessage(err, "Could not start payment") }, { status });
+    const code = String((err as { code?: string })?.code || "WALLET_ORDER_ERROR");
+    log.error("Create partner wallet order failed", {
+      errorCode: code,
+      meta: { status, reason: String((err as Error)?.message || err).slice(0, 200) },
+    });
+    return jsonWithCors(
+      req,
+      { error: publicErrorMessage(err, "Could not start payment"), code },
+      { status },
+    );
   }
 }

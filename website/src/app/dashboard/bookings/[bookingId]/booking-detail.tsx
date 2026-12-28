@@ -211,6 +211,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
           setPayOnlineBusy(false);
         },
         onDismiss: () => {
+          setPayOnlineError("Payment was cancelled. Tap Retry Payment to complete it.");
           setPayOnlineBusy(false);
         },
       });
@@ -911,7 +912,8 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
                 </>
               ) : (
                 <>
-                  <CreditCard className="mr-2 size-4" /> Pay Now ₹{total}
+                  <CreditCard className="mr-2 size-4" />{" "}
+                  {payOnlineError ? `Retry Payment · ₹${total}` : `Pay Now ₹${total}`}
                 </>
               )}
             </Button>

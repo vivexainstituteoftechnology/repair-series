@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { fetchWithTimeout } from "@/lib/server/fetchWithTimeout";
 
 export function razorpayCredentials() {
   const keyId = String(process.env.RAZORPAY_KEY_ID || "").trim();
@@ -7,18 +8,41 @@ export function razorpayCredentials() {
   return { keyId, keySecret, webhookSecret };
 }
 
+export function assertRazorpayApiConfigured(): { keyId: string; keySecret: string; auth: string } {
+  const { keyId, keySecret } = razorpayCredentials();
+  if (!keyId || !keySecret) {
+    throw Object.assign(
+      new Error("Razorpay is not configured on the server (missing RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET)."),
+      { status: 503, code: "RAZORPAY_CONFIG" },
+    );
+  }
+  return {
+    keyId,
+    keySecret,
+    auth: Buffer.from(`${keyId}:${keySecret}`).toString("base64"),
+  };
+}
+
+export function assertRazorpayWebhookConfigured(): string {
+  const { webhookSecret } = razorpayCredentials();
+  if (!webhookSecret) {
+    throw Object.assign(
+      new Error("Razorpay webhook secret is not configured on the server (missing RAZORPAY_WEBHOOK_SECRET)."),
+      { status: 503, code: "RAZORPAY_WEBHOOK_CONFIG" },
+    );
+  }
+  return webhookSecret;
+}
+
 export async function createRazorpayOrder(params: {
   amountPaise: number;
   receipt: string;
   notes?: Record<string, string>;
 }) {
-  const { keyId, keySecret } = razorpayCredentials();
-  if (!keyId || !keySecret) {
-    throw Object.assign(new Error("Razorpay is not configured"), { status: 503, code: "RAZORPAY_CONFIG" });
-  }
-  const auth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
-  const response = await fetch("https://api.razorpay.com/v1/orders", {
+  const { keyId, auth } = assertRazorpayApiConfigured();
+  const response = await fetchWithTimeout("https://api.razorpay.com/v1/orders", {
     method: "POST",
+    timeoutMs: 12_000,
     headers: {
       Authorization: `Basic ${auth}`,
       "Content-Type": "application/json",
@@ -30,7 +54,10 @@ export async function createRazorpayOrder(params: {
       notes: params.notes || {},
     }),
   });
-  const json = (await response.json().catch(() => ({}))) as { id?: string; error?: { description?: string } };
+  const json = (await response.json().catch(() => ({}))) as {
+    id?: string;
+    error?: { description?: string };
+  };
   if (!response.ok || !json.id) {
     throw Object.assign(new Error(json.error?.description || "Could not create Razorpay order"), {
       status: 502,
@@ -57,7 +84,7 @@ export function verifyRazorpayPaymentSignature(params: {
   signature: string;
 }): boolean {
   const { keySecret } = razorpayCredentials();
-  if (!keySecret) return false;
+  if (!keySecret || !params.orderId || !params.paymentId || !params.signature) return false;
   const payload = `${params.orderId}|${params.paymentId}`;
   const expected = crypto.createHmac("sha256", keySecret).update(payload).digest("hex");
   try {
@@ -72,11 +99,7 @@ export async function processRazorpayRefund(params: {
   amountPaise?: number;
   notes?: Record<string, string>;
 }) {
-  const { keyId, keySecret } = razorpayCredentials();
-  if (!keyId || !keySecret) {
-    throw Object.assign(new Error("Razorpay is not configured"), { status: 503, code: "RAZORPAY_CONFIG" });
-  }
-  const auth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+  const { auth } = assertRazorpayApiConfigured();
   const payload: Record<string, unknown> = {
     notes: params.notes || {},
   };
@@ -84,14 +107,18 @@ export async function processRazorpayRefund(params: {
     payload.amount = Math.round(params.amountPaise);
   }
 
-  const response = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(params.paymentId)}/refund`, {
-    method: "POST",
-    headers: {
-      Authorization: `Basic ${auth}`,
-      "Content-Type": "application/json",
+  const response = await fetchWithTimeout(
+    `https://api.razorpay.com/v1/payments/${encodeURIComponent(params.paymentId)}/refund`,
+    {
+      method: "POST",
+      timeoutMs: 15_000,
+      headers: {
+        Authorization: `Basic ${auth}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
     },
-    body: JSON.stringify(payload),
-  });
+  );
 
   const json = (await response.json().catch(() => ({}))) as {
     id?: string;
@@ -110,21 +137,6 @@ export async function processRazorpayRefund(params: {
   return { refundId: json.id, status: json.status, amount: json.amount };
 }
 
-function razorpayAuthHeader(): { keyId: string; keySecret: string; auth: string } {
-  const { keyId, keySecret } = razorpayCredentials();
-  if (!keyId || !keySecret) {
-    throw Object.assign(new Error("Razorpay is not configured"), {
-      status: 503,
-      code: "RAZORPAY_CONFIG",
-    });
-  }
-  return {
-    keyId,
-    keySecret,
-    auth: Buffer.from(`${keyId}:${keySecret}`).toString("base64"),
-  };
-}
-
 export async function createRazorpayPaymentLink(params: {
   amountPaise: number;
   description: string;
@@ -132,7 +144,7 @@ export async function createRazorpayPaymentLink(params: {
   customer?: { name?: string; contact?: string; email?: string };
   notes?: Record<string, string>;
 }) {
-  const { auth, keyId } = razorpayAuthHeader();
+  const { auth, keyId } = assertRazorpayApiConfigured();
   const payload: Record<string, unknown> = {
     amount: Math.max(100, Math.round(params.amountPaise)),
     currency: "INR",
@@ -149,8 +161,9 @@ export async function createRazorpayPaymentLink(params: {
       ...(params.customer.email ? { email: params.customer.email } : {}),
     };
   }
-  const res = await fetch("https://api.razorpay.com/v1/payment_links", {
+  const res = await fetchWithTimeout("https://api.razorpay.com/v1/payment_links", {
     method: "POST",
+    timeoutMs: 12_000,
     headers: {
       Authorization: `Basic ${auth}`,
       "Content-Type": "application/json",
@@ -183,10 +196,11 @@ export async function createRazorpayQrCode(params: {
   description: string;
   notes?: Record<string, string>;
 }) {
-  const { auth } = razorpayAuthHeader();
+  const { auth } = assertRazorpayApiConfigured();
   const closeBy = Math.floor(Date.now() / 1000) + 30 * 60;
-  const res = await fetch("https://api.razorpay.com/v1/payments/qr_codes", {
+  const res = await fetchWithTimeout("https://api.razorpay.com/v1/payments/qr_codes", {
     method: "POST",
+    timeoutMs: 12_000,
     headers: {
       Authorization: `Basic ${auth}`,
       "Content-Type": "application/json",
@@ -228,13 +242,13 @@ export async function fetchRazorpayCapturedPayment(params: {
   paymentLinkId?: string;
   qrId?: string;
 }): Promise<{ paid: boolean; paymentId?: string; orderId?: string; amountPaise?: number }> {
-  const { auth } = razorpayAuthHeader();
+  const { auth } = assertRazorpayApiConfigured();
   const headers = { Authorization: `Basic ${auth}` };
 
   if (params.qrId) {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `https://api.razorpay.com/v1/payments/qr_codes/${encodeURIComponent(params.qrId)}/payments`,
-      { headers },
+      { headers, timeoutMs: 10_000 },
     );
     const json = (await res.json().catch(() => ({}))) as {
       items?: Array<{ id?: string; order_id?: string; amount?: number; status?: string }>;
@@ -251,9 +265,9 @@ export async function fetchRazorpayCapturedPayment(params: {
   }
 
   if (params.paymentLinkId) {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `https://api.razorpay.com/v1/payment_links/${encodeURIComponent(params.paymentLinkId)}`,
-      { headers },
+      { headers, timeoutMs: 10_000 },
     );
     const json = (await res.json().catch(() => ({}))) as {
       status?: string;
@@ -261,7 +275,9 @@ export async function fetchRazorpayCapturedPayment(params: {
       payments?: Array<{ payment_id?: string; status?: string; amount?: number }>;
     };
     if (String(json.status || "").toLowerCase() === "paid") {
-      const p = (json.payments || []).find((x) => x.payment_id);
+      const p = (json.payments || []).find(
+        (x) => x.payment_id && (!x.status || String(x.status).toLowerCase() === "captured"),
+      );
       return {
         paid: true,
         paymentId: p?.payment_id || params.paymentLinkId,
@@ -271,9 +287,9 @@ export async function fetchRazorpayCapturedPayment(params: {
   }
 
   if (params.orderId) {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `https://api.razorpay.com/v1/orders/${encodeURIComponent(params.orderId)}/payments`,
-      { headers },
+      { headers, timeoutMs: 10_000 },
     );
     const json = (await res.json().catch(() => ({}))) as {
       items?: Array<{ id?: string; order_id?: string; amount?: number; status?: string }>;
@@ -299,39 +315,33 @@ export async function fetchRazorpayPaymentById(paymentId: string): Promise<{
   amountPaise: number;
   currency: string;
 }> {
-  const { auth } = razorpayAuthHeader();
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 12_000);
-  try {
-    const res = await fetch(
-      `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`,
-      {
-        headers: { Authorization: `Basic ${auth}` },
-        signal: ctrl.signal,
-      },
+  const { auth } = assertRazorpayApiConfigured();
+  const res = await fetchWithTimeout(
+    `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`,
+    {
+      headers: { Authorization: `Basic ${auth}` },
+      timeoutMs: 12_000,
+    },
+  );
+  const json = (await res.json().catch(() => ({}))) as {
+    id?: string;
+    order_id?: string;
+    status?: string;
+    amount?: number;
+    currency?: string;
+    error?: { description?: string };
+  };
+  if (!res.ok || !json.id) {
+    throw Object.assign(
+      new Error(json.error?.description || "Could not verify Razorpay payment"),
+      { status: 502, code: "RAZORPAY_PAYMENT_LOOKUP_FAILED" },
     );
-    const json = (await res.json().catch(() => ({}))) as {
-      id?: string;
-      order_id?: string;
-      status?: string;
-      amount?: number;
-      currency?: string;
-      error?: { description?: string };
-    };
-    if (!res.ok || !json.id) {
-      throw Object.assign(
-        new Error(json.error?.description || "Could not verify Razorpay payment"),
-        { status: 502, code: "RAZORPAY_PAYMENT_LOOKUP_FAILED" },
-      );
-    }
-    return {
-      id: String(json.id),
-      orderId: String(json.order_id || ""),
-      status: String(json.status || "").toLowerCase(),
-      amountPaise: Math.round(Number(json.amount || 0)),
-      currency: String(json.currency || "INR").toUpperCase(),
-    };
-  } finally {
-    clearTimeout(timer);
   }
+  return {
+    id: String(json.id),
+    orderId: String(json.order_id || ""),
+    status: String(json.status || "").toLowerCase(),
+    amountPaise: Math.round(Number(json.amount || 0)),
+    currency: String(json.currency || "INR").toUpperCase(),
+  };
 }

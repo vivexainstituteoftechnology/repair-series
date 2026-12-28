@@ -3,7 +3,8 @@ import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { hasAdminRole, requireApiCaller } from "@/lib/server/auth";
-import { processRazorpayRefund } from "@/lib/payments/razorpay";
+import { assertRazorpayApiConfigured, processRazorpayRefund } from "@/lib/payments/razorpay";
+import { createRouteLogger } from "@/lib/server/logger";
 import { notifyUser } from "@/lib/notifications/admin-notify";
 
 export const runtime = "nodejs";
@@ -13,11 +14,13 @@ export function OPTIONS(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const log = createRouteLogger("/api/admin/bookings/refund", req.headers.get("x-request-id"));
   try {
     const caller = await requireApiCaller(req);
     if (!hasAdminRole(caller, ["superAdmin", "bookingManager"])) {
       throw Object.assign(new Error("Admin access required"), { status: 403 });
     }
+    assertRazorpayApiConfigured();
 
     const body = (await req.json().catch(() => ({}))) as {
       bookingId?: string;
@@ -156,6 +159,15 @@ export async function POST(req: NextRequest) {
       }).catch(() => undefined);
     }
 
+    log.info("booking_refund_processed", {
+      uid: caller.uid,
+      meta: {
+        bookingId,
+        refundId: refundResult.refundId,
+        amount: refundAmount,
+      },
+    });
+
     return jsonWithCors(req, {
       ok: true,
       refundId: refundResult.refundId,
@@ -164,6 +176,10 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     const status = Number((err as { status?: number })?.status) || 500;
+    log.error("booking_refund_failed", {
+      errorCode: String((err as { code?: string })?.code || status),
+      meta: { status, reason: publicErrorMessage(err, "Refund failed") },
+    });
     return jsonWithCors(req, { error: publicErrorMessage(err, "Refund failed") }, { status });
   }
 }

@@ -477,7 +477,10 @@ export const PartnerApi = {
   createWalletPayOrder: (amountPaise?: number) =>
     apiRequest("/api/partners/wallet/pay/create-order", {
       method: "POST",
-      data: { amountPaise },
+      data:
+        amountPaise != null && Number.isFinite(amountPaise)
+          ? { amountPaise: Math.round(amountPaise), amountRupees: amountPaise / 100 }
+          : {},
       requireAuth: true,
     }),
 
@@ -645,6 +648,8 @@ export const PartnerApi = {
       visitCharge: number;
       partnerEarning: number;
       companyCommission: number;
+      paymentStatus?: string;
+      paymentRequired?: boolean;
     }>("/api/bookings/close-visit-only", {
       method: "POST",
       data,

@@ -34,7 +34,7 @@ import { getBookingLatLng, getTechnicianLatLng, haversineDistanceKm, parseCoord,
 import { isTechnicianAssignable } from '../utils/technicianVerification'
 import { BookingWorkProofSection } from '../components/BookingWorkProofSection'
 import { downloadInvoicePdf, regenerateInvoice, resendInvoiceEmail } from '../services/invoiceFunctions'
-import { generateStartFallbackCode, grantHoldPolicyException } from '../services/websiteApi'
+import { generateStartFallbackCode, grantHoldPolicyException, processBookingRefund } from '../services/websiteApi'
 import { mergeVariationsList } from '../utils/catalogHierarchy'
 
 async function openBookingInvoicePdf(booking) {
@@ -631,6 +631,16 @@ export function BookingsPage() {
     expiresAt: '',
   })
   const [grantingHoldExc, setGrantingHoldExc] = useState(false)
+  const [refundFormOpen, setRefundFormOpen] = useState(false)
+  const [refundAmount, setRefundAmount] = useState('')
+  const [refundReason, setRefundReason] = useState('')
+  const [refundBusy, setRefundBusy] = useState(false)
+  const activeModalBookingId = modalState.booking?.id || null
+  useEffect(() => {
+    setRefundFormOpen(false)
+    setRefundAmount('')
+    setRefundReason('')
+  }, [activeModalBookingId])
 
   const customerMap = useMemo(
     () => Object.fromEntries(customers.map((customer) => [customer.id, customer])),
@@ -1595,6 +1605,136 @@ export function BookingsPage() {
                           : 'present'}
                       </p>
                     ) : null}
+                    {(() => {
+                      const bk = modalState.booking
+                      const payObj = bk.payment && typeof bk.payment === 'object' ? bk.payment : {}
+                      const rzpPaymentId = String(payObj.razorpayPaymentId || bk.razorpayPaymentId || '').trim()
+                      if (!rzpPaymentId) return null
+                      const refundStatus = String(bk.refundStatus || '').toUpperCase()
+                      const paidAmt = Math.round(Number(payObj.amount ?? bk.paidAmount ?? bk.totalAmount ?? 0) * 100) / 100
+                      const alreadyRefunded = Math.round(Number(bk.refundedTotalAmount ?? 0) * 100) / 100
+                      const maxRefundable = Math.max(0, Math.round((paidAmt - alreadyRefunded) * 100) / 100)
+                      const canIssueRefund =
+                        maxRefundable > 0 && refundStatus !== 'PROCESSED' && refundStatus !== 'PROCESSING'
+
+                      return (
+                        <div className="mt-2 space-y-2 border-t border-slate-200 pt-2 dark:border-slate-700">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                              Razorpay: {rzpPaymentId}
+                            </span>
+                            {refundStatus ? (
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                  refundStatus === 'PROCESSED'
+                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
+                                    : refundStatus === 'PROCESSING'
+                                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200'
+                                      : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200'
+                                }`}
+                              >
+                                Refund: {refundStatus}
+                                {alreadyRefunded > 0 ? ` (₹${alreadyRefunded})` : ''}
+                              </span>
+                            ) : null}
+                          </div>
+                          {canIssueRefund && !refundFormOpen ? (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              className="text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/40"
+                              onClick={() => {
+                                const suggested = Number(bk.cancellation?.refundAmount)
+                                const initialAmt =
+                                  Number.isFinite(suggested) && suggested > 0 && suggested <= maxRefundable
+                                    ? suggested
+                                    : maxRefundable
+                                setRefundAmount(String(initialAmt))
+                                setRefundReason(String(bk.cancellation?.reason || 'Admin cancellation refund'))
+                                setRefundFormOpen(true)
+                              }}
+                            >
+                              Issue Razorpay Refund (max ₹{maxRefundable})
+                            </Button>
+                          ) : null}
+                          {canIssueRefund && refundFormOpen ? (
+                            <div className="space-y-2 rounded-lg border border-rose-200 bg-rose-50/50 p-2.5 dark:border-rose-900/60 dark:bg-rose-950/20">
+                              <div className="grid gap-2 sm:grid-cols-2">
+                                <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                                  Refund Amount (₹, max {maxRefundable})
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    max={maxRefundable}
+                                    step="0.01"
+                                    value={refundAmount}
+                                    onChange={(e) => setRefundAmount(e.target.value)}
+                                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+                                  />
+                                </label>
+                                <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                                  Reason
+                                  <input
+                                    type="text"
+                                    maxLength={200}
+                                    value={refundReason}
+                                    onChange={(e) => setRefundReason(e.target.value)}
+                                    placeholder="Cancellation / customer refund"
+                                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+                                  />
+                                </label>
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                <Button
+                                  type="button"
+                                  variant="danger"
+                                  className="text-xs"
+                                  disabled={refundBusy}
+                                  onClick={async () => {
+                                    const parsed = Number(refundAmount)
+                                    if (!Number.isFinite(parsed) || parsed <= 0) {
+                                      toast.error('Enter a valid positive refund amount.')
+                                      return
+                                    }
+                                    if (parsed > maxRefundable + 0.01) {
+                                      toast.error(`Refund amount cannot exceed ₹${maxRefundable}.`)
+                                      return
+                                    }
+                                    setRefundBusy(true)
+                                    try {
+                                      const res = await processBookingRefund({
+                                        bookingId: bk.id,
+                                        amount: Math.min(parsed, maxRefundable),
+                                        reason: refundReason.trim() || 'Admin cancellation refund',
+                                      })
+                                      toast.success(
+                                        `Razorpay refund ₹${res.amount} processed (${res.refundId || 'done'}).`,
+                                      )
+                                      setRefundFormOpen(false)
+                                    } catch (e) {
+                                      toast.error(e.message || 'Refund failed')
+                                    } finally {
+                                      setRefundBusy(false)
+                                    }
+                                  }}
+                                >
+                                  {refundBusy ? 'Processing…' : 'Confirm Refund'}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  className="text-xs"
+                                  disabled={refundBusy}
+                                  onClick={() => setRefundFormOpen(false)}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            </div>
+                          ) : null}
+                        </div>
+                      )
+                    })()}
                   </div>
                   <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800">
                     <p className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">

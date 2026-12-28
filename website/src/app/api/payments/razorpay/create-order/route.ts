@@ -3,8 +3,12 @@ import { NextRequest } from "next/server";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { assertBookingAccess, requireApiCaller } from "@/lib/server/auth";
+import { createRouteLogger } from "@/lib/server/logger";
 import { bookingPayableAmount } from "@/lib/payments/bookingAmount";
-import { createRazorpayOrder } from "@/lib/payments/razorpay";
+import {
+  assertRazorpayApiConfigured,
+  createRazorpayOrder,
+} from "@/lib/payments/razorpay";
 
 export const runtime = "nodejs";
 
@@ -13,8 +17,11 @@ export function OPTIONS(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const log = createRouteLogger("/api/payments/razorpay/create-order", req.headers.get("x-request-id"));
   try {
     const caller = await requireApiCaller(req);
+    const { keyId: configuredKeyId } = assertRazorpayApiConfigured();
+
     const body = (await req.json().catch(() => ({}))) as { bookingId?: string };
     const bookingId = String(body.bookingId || "").trim();
     if (!bookingId) {
@@ -30,6 +37,11 @@ export async function POST(req: NextRequest) {
     const booking = (snap.data() || {}) as Record<string, unknown>;
     assertBookingAccess(caller, booking);
 
+    const statusLower = String(booking.status || "").toLowerCase();
+    if (statusLower === "cancelled" || statusLower === "canceled") {
+      return jsonWithCors(req, { error: "Cannot create payment order for a cancelled booking." }, { status: 409 });
+    }
+
     const payment = (booking.payment as Record<string, unknown> | undefined) || {};
     const st = String(payment.status ?? booking.paymentStatus ?? "").toUpperCase();
     if (st === "PAID" || st === "CASH_COLLECTED") {
@@ -37,9 +49,18 @@ export async function POST(req: NextRequest) {
     }
 
     const amount = bookingPayableAmount(booking);
-    if (amount <= 0) {
+    const amountPaise = Math.round(amount * 100);
+    if (amountPaise < 100) {
       return jsonWithCors(req, { error: "Nothing to pay" }, { status: 400 });
     }
+
+    const customerMeta = {
+      name: String(booking.customerName || "").trim(),
+      contact: String(booking.customerPhone || booking.phone || "").trim(),
+      email: String(booking.customerEmail || "").trim(),
+    };
+    const bookingCode = String(booking.bookingCode || bookingId.slice(0, 8));
+    const description = `Booking #${bookingCode} — ${String(booking.serviceName || "Service")}`;
 
     const existingOrder = String(payment.razorpayOrderId ?? "").trim();
     const existingAmount = Number(payment.amount ?? 0);
@@ -47,22 +68,25 @@ export async function POST(req: NextRequest) {
       return jsonWithCors(req, {
         orderId: existingOrder,
         amount,
-        amountPaise: Math.round(amount * 100),
-        keyId: String(process.env.RAZORPAY_KEY_ID || "").trim(),
+        amountPaise,
+        keyId: configuredKeyId,
         bookingId,
+        bookingCode,
+        description,
+        customer: customerMeta,
       });
     }
 
     const { orderId, keyId } = await createRazorpayOrder({
-      amountPaise: Math.round(amount * 100),
+      amountPaise,
       receipt: bookingId,
-      notes: { bookingId, bookingCode: String(booking.bookingCode || "") },
+      notes: { bookingId, bookingCode, purpose: "booking_payment" },
     });
 
     await bookingRef.update({
       payment: {
         ...payment,
-        status: "PENDING",
+        status: st === "PAYMENT_PENDING" ? "PAYMENT_PENDING" : "PENDING",
         method: "ONLINE",
         amount,
         razorpayOrderId: orderId,
@@ -73,15 +97,28 @@ export async function POST(req: NextRequest) {
       updatedAt: FieldValue.serverTimestamp(),
     });
 
+    log.info("Created Razorpay booking order", { uid: caller.uid, meta: { bookingId, amountPaise } });
     return jsonWithCors(req, {
       orderId,
       amount,
-      amountPaise: Math.round(amount * 100),
+      amountPaise,
       keyId,
       bookingId,
+      bookingCode,
+      description,
+      customer: customerMeta,
     });
   } catch (err) {
     const status = Number((err as { status?: number })?.status) || 500;
-    return jsonWithCors(req, { error: publicErrorMessage(err, "Could not start payment") }, { status });
+    const code = String((err as { code?: string })?.code || "RAZORPAY_CREATE_ORDER_ERROR");
+    log.error("Create Razorpay order failed", {
+      errorCode: code,
+      meta: { status, reason: String((err as Error)?.message || err).slice(0, 200) },
+    });
+    return jsonWithCors(
+      req,
+      { error: publicErrorMessage(err, "Could not start payment"), code },
+      { status },
+    );
   }
 }

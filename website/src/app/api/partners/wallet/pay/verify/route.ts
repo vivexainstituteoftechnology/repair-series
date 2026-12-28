@@ -2,8 +2,12 @@ import { NextRequest } from "next/server";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { requireApiCaller } from "@/lib/server/auth";
+import { createRouteLogger } from "@/lib/server/logger";
 import { applyPartnerWalletPayment } from "@/lib/payments/applyPartnerWalletPayment";
-import { fetchRazorpayPaymentById, verifyRazorpayPaymentSignature } from "@/lib/payments/razorpay";
+import {
+  fetchRazorpayPaymentById,
+  verifyRazorpayPaymentSignature,
+} from "@/lib/payments/razorpay";
 
 export const runtime = "nodejs";
 
@@ -12,17 +16,18 @@ export function OPTIONS(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const log = createRouteLogger("/api/partners/wallet/pay/verify", req.headers.get("x-request-id"));
   try {
-    const caller = await requireApiCaller(req);
-    const partnerId = String(caller.uid || "").trim();
     const body = (await req.json().catch(() => ({}))) as {
       paymentIntentId?: string;
+      checkoutToken?: string;
       razorpayOrderId?: string;
       razorpayPaymentId?: string;
       razorpaySignature?: string;
     };
 
     const paymentIntentId = String(body.paymentIntentId || "").trim();
+    const checkoutToken = String(body.checkoutToken || "").trim();
     if (!paymentIntentId) {
       return jsonWithCors(req, { error: "Missing paymentIntentId" }, { status: 400 });
     }
@@ -34,11 +39,26 @@ export async function POST(req: NextRequest) {
       return jsonWithCors(req, { error: "Payment not found" }, { status: 404 });
     }
     const intent = intentSnap.data() || {};
-    if (String(intent.partnerId) !== partnerId) {
-      return jsonWithCors(req, { error: "Forbidden" }, { status: 403 });
+    const partnerId = String(intent.partnerId || "").trim();
+
+    // Authorize via either Bearer Firebase ID token OR valid short-lived hosted checkoutToken
+    const hasBearer = Boolean(req.headers.get("authorization") || req.headers.get("Authorization"));
+    if (hasBearer) {
+      const caller = await requireApiCaller(req);
+      if (partnerId !== caller.uid && caller.role !== "admin" && caller.role !== "internal") {
+        return jsonWithCors(req, { error: "Forbidden" }, { status: 403 });
+      }
+    } else if (checkoutToken && checkoutToken === String(intent.checkoutToken || "")) {
+      const exp = intent.checkoutTokenExpiresAt?.toDate?.() as Date | undefined;
+      if (exp && exp.getTime() < Date.now()) {
+        return jsonWithCors(req, { error: "Checkout token expired" }, { status: 410 });
+      }
+    } else {
+      return jsonWithCors(req, { error: "Unauthorized" }, { status: 401 });
     }
+
     if (String(intent.status) === "PAID") {
-      return jsonWithCors(req, { ok: true, alreadyPaid: true });
+      return jsonWithCors(req, { ok: true, alreadyPaid: true, status: "PAID" });
     }
 
     const storedOrderId = String(intent.razorpayOrderId || "").trim();
@@ -58,7 +78,7 @@ export async function POST(req: NextRequest) {
       return jsonWithCors(
         req,
         { error: "No server-created Razorpay order found for this settlement", code: "ORDER_NOT_FOUND" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -66,7 +86,7 @@ export async function POST(req: NextRequest) {
       return jsonWithCors(
         req,
         { error: "Razorpay order ID mismatch", code: "ORDER_MISMATCH" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -74,7 +94,7 @@ export async function POST(req: NextRequest) {
       return jsonWithCors(
         req,
         { error: "Payment verification requires razorpaySignature" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -105,9 +125,22 @@ export async function POST(req: NextRequest) {
       sourceType: "RAZORPAY",
     });
 
-    return jsonWithCors(req, { ok: true, applied: result.applied, status: result.applied ? "PAID" : "PENDING" });
+    log.info("Verified partner wallet payment", {
+      uid: partnerId,
+      meta: { paymentIntentId, paymentId, applied: result.applied },
+    });
+    return jsonWithCors(req, { ok: true, applied: result.applied, status: "PAID" });
   } catch (err) {
     const status = Number((err as { status?: number })?.status) || 500;
-    return jsonWithCors(req, { error: publicErrorMessage(err, "Verification failed") }, { status });
+    const code = String((err as { code?: string })?.code || "WALLET_VERIFY_ERROR");
+    log.error("Verify partner wallet payment failed", {
+      errorCode: code,
+      meta: { status, reason: String((err as Error)?.message || err).slice(0, 200) },
+    });
+    return jsonWithCors(
+      req,
+      { error: publicErrorMessage(err, "Verification failed"), code },
+      { status },
+    );
   }
 }

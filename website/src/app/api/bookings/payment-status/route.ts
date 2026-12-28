@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { assertBookingAccess, requireApiCaller } from "@/lib/server/auth";
+import { createRouteLogger } from "@/lib/server/logger";
 import { bookingPayableAmount } from "@/lib/payments/bookingAmount";
 import { fetchRazorpayCapturedPayment } from "@/lib/payments/razorpay";
 import { applyVerifiedPayment } from "@/lib/payments/applyVerifiedPayment";
@@ -14,6 +15,7 @@ export function OPTIONS(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  const log = createRouteLogger("/api/bookings/payment-status", req.headers.get("x-request-id"));
   try {
     const caller = await requireApiCaller(req);
     const bookingId = String(new URL(req.url).searchParams.get("bookingId") || "").trim();
@@ -44,9 +46,17 @@ export async function GET(req: NextRequest) {
           orderId: orderId || undefined,
           paymentLinkId: paymentLinkId || undefined,
           qrId: qrId || undefined,
-        }).catch(() => ({ paid: false as const }));
+        }).catch((err) => {
+          log.warn("Razorpay reconcile check failed", {
+            meta: { bookingId, reason: String((err as Error)?.message || err).slice(0, 120) },
+          });
+          return { paid: false as const };
+        });
 
-        if (remote.paid && remote.paymentId) {
+        const orderMatches =
+          !orderId || !remote.paid || !remote.orderId || remote.orderId === orderId;
+
+        if (remote.paid && remote.paymentId && orderMatches) {
           const amount =
             remote.amountPaise && remote.amountPaise > 0
               ? remote.amountPaise / 100
@@ -70,7 +80,7 @@ export async function GET(req: NextRequest) {
     const freshSnap = paid ? await db.doc(`bookings/${bookingId}`).get() : snap;
     const latest = (freshSnap.data() || booking) as Record<string, unknown>;
 
-    return jsonWithCors(req, {
+    const res = jsonWithCors(req, {
       ok: true,
       bookingId,
       status: String(latest.status || ""),
@@ -81,8 +91,14 @@ export async function GET(req: NextRequest) {
       invoicePdfUrl: String(latest.invoicePdfUrl || "") || undefined,
       invoiceNumber: String(latest.invoiceNumber || "") || undefined,
     });
+    res.headers.set("Cache-Control", "no-store");
+    return res;
   } catch (err: unknown) {
     const status = Number((err as { status?: number })?.status) || 500;
+    log.error("Payment status check failed", {
+      errorCode: String((err as { code?: string })?.code || "PAYMENT_STATUS_ERROR"),
+      meta: { status, reason: String((err as Error)?.message || err).slice(0, 200) },
+    });
     return jsonWithCors(
       req,
       { error: publicErrorMessage(err, "Failed to verify payment status") },

@@ -102,3 +102,7 @@ export async function generateStartFallbackCode(bookingId) {
 export async function grantHoldPolicyException(bookingId, extendHours = 24, reason = 'Admin-approved hold extension') {
   return postWebsiteApi('/api/admin/bookings/hold-exception', { bookingId, extendHours, reason })
 }
+
+export async function processBookingRefund({ bookingId, amount, reason }) {
+  return postWebsiteApi('/api/admin/bookings/refund', { bookingId, amount, reason }, 25000)
+}

@@ -3,19 +3,25 @@ package com.repairseries.app;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.graphics.Color;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebView;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
 
 public class MainActivity extends BridgeActivity {
     public static final String BOOKING_UPDATES_CHANNEL_ID = "booking-updates";
@@ -26,7 +32,69 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         applySafeSystemBars();
         applyInsetsPadding();
+        installUpiIntentHandler();
         ensureNotificationChannel();
+    }
+
+    private void installUpiIntentHandler() {
+        if (getBridge() == null) {
+            return;
+        }
+        getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request != null ? request.getUrl() : null;
+                if (handleExternalPaymentUri(uri)) {
+                    return true;
+                }
+                return super.shouldOverrideUrlLoading(view, request);
+            }
+
+            @SuppressWarnings("deprecation")
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                Uri uri = url != null ? Uri.parse(url) : null;
+                if (handleExternalPaymentUri(uri)) {
+                    return true;
+                }
+                return super.shouldOverrideUrlLoading(view, url);
+            }
+        });
+    }
+
+    private boolean handleExternalPaymentUri(Uri uri) {
+        if (uri == null || uri.getScheme() == null) {
+            return false;
+        }
+        String scheme = uri.getScheme().toLowerCase();
+        if (
+            "upi".equals(scheme) ||
+            "tez".equals(scheme) ||
+            "phonepe".equals(scheme) ||
+            "paytmmp".equals(scheme) ||
+            "bhim".equals(scheme) ||
+            "credpay".equals(scheme)
+        ) {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(intent);
+            } catch (ActivityNotFoundException ignored) {
+                // UPI app not installed — prevent WebView ERR_UNKNOWN_URL_SCHEME crash
+            }
+            return true;
+        }
+        if ("intent".equals(scheme)) {
+            try {
+                Intent intent = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(intent);
+            } catch (Exception ignored) {
+                // Ignore malformed or unhandled intent URIs cleanly
+            }
+            return true;
+        }
+        return false;
     }
 
     @Override

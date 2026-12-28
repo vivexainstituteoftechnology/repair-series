@@ -410,21 +410,21 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
   };
 
   const handleCloseVisitOnly = () => {
-    Alert.alert(
-      "Close as Visit Only",
-      "Customer will only be charged the visit fee (₹99 default, 0% company commission — 100% goes to you). How are you collecting it?",
-      [
-        {
-          text: "Collected Cash",
-          onPress: () => void submitVisitOnly("CASH"),
-        },
-        {
-          text: "Paid Online",
-          onPress: () => void submitVisitOnly("ONLINE"),
-        },
-        { text: "Cancel", style: "cancel" },
-      ],
-    );
+      Alert.alert(
+        "Close as Visit Only",
+        "Customer will only be charged the visit fee (₹99 default, 0% company commission — 100% goes to you). How are you collecting it?",
+        [
+          {
+            text: "Collected Cash",
+            onPress: () => void submitVisitOnly("CASH"),
+          },
+          {
+            text: "Collect Online (QR / UPI)",
+            onPress: () => void submitVisitOnly("ONLINE"),
+          },
+          { text: "Cancel", style: "cancel" },
+        ],
+      );
   };
 
   const submitVisitOnly = async (paymentMethod: "CASH" | "ONLINE") => {
@@ -435,6 +435,11 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
         bookingId: booking.id,
         paymentMethod,
       });
+      if (paymentMethod === "ONLINE" && res.paymentRequired !== false) {
+        // Keep wallet uncredited until Razorpay capture is verified via PaymentCollectionModal
+        setPaymentModalVisible(true);
+        return;
+      }
       await refreshWallet().catch(() => {});
       Alert.alert(
         "Closed as Visit Only",

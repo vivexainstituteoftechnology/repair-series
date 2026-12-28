@@ -12,8 +12,9 @@ import {
   createRazorpayOrder,
   createRazorpayPaymentLink,
   createRazorpayQrCode,
-  razorpayCredentials,
+  assertRazorpayApiConfigured,
 } from "@/lib/payments/razorpay";
+import { createRouteLogger } from "@/lib/server/logger";
 
 export const runtime = "nodejs";
 
@@ -22,6 +23,7 @@ export function OPTIONS(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const log = createRouteLogger("/api/payments/razorpay/partner-collect", req.headers.get("x-request-id"));
   try {
     const caller = await requireApiCaller(req);
     const body = (await req.json().catch(() => ({}))) as {
@@ -76,8 +78,14 @@ export async function POST(req: NextRequest) {
     const genData = (genSnap?.data() || {}) as Record<string, unknown>;
     const merchantName = String(genData.companyName || "Repair Series").trim();
 
-    const { keyId, keySecret } = razorpayCredentials();
-    if (!keyId || !keySecret) {
+    try {
+      assertRazorpayApiConfigured();
+    } catch (cfgErr) {
+      log.error("partner_collect_unconfigured", {
+        uid: caller.uid,
+        errorCode: "RAZORPAY_CONFIG",
+        meta: { bookingId, reason: String((cfgErr as Error)?.message || cfgErr).slice(0, 160) },
+      });
       return jsonWithCors(
         req,
         {
@@ -163,6 +171,18 @@ export async function POST(req: NextRequest) {
       updatedAt: FieldValue.serverTimestamp(),
     });
 
+    log.info("partner_collect_created", {
+      uid: caller.uid,
+      meta: {
+        bookingId,
+        mode,
+        orderId: order.orderId,
+        amountPaise,
+        hasQr: Boolean(qrId),
+        hasLink: Boolean(paymentLinkId),
+      },
+    });
+
     return jsonWithCors(req, {
       ok: true,
       mode,
@@ -182,6 +202,10 @@ export async function POST(req: NextRequest) {
     });
   } catch (err: unknown) {
     const status = Number((err as { status?: number })?.status) || 500;
+    log.error("partner_collect_failed", {
+      errorCode: String((err as { code?: string })?.code || status),
+      meta: { status, reason: publicErrorMessage(err, "Could not create Razorpay payment request") },
+    });
     return jsonWithCors(
       req,
       { error: publicErrorMessage(err, "Could not create Razorpay payment request") },

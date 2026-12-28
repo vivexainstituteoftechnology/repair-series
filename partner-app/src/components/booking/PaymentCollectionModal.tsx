@@ -99,10 +99,18 @@ export const PaymentCollectionModal: React.FC<PaymentCollectionModalProps> = ({
     [booking.id, onClose, onPaymentConfirmed],
   );
 
-  // Automatic polling while QR / UPI intent is active
+  // Automatic polling while QR / UPI intent is active (capped at ~5 minutes to avoid endless background traffic)
   useEffect(() => {
     if (!visible || !intent || tab === "cash") return;
+    let attempts = 0;
+    const MAX_ATTEMPTS = 66;
     const interval = setInterval(() => {
+      attempts += 1;
+      if (attempts > MAX_ATTEMPTS) {
+        clearInterval(interval);
+        setError("Polling timed out after 5 minutes. Tap 'Verify Payment Status Now' once the customer pays.");
+        return;
+      }
       void checkStatus(true);
     }, 4500);
     return () => clearInterval(interval);

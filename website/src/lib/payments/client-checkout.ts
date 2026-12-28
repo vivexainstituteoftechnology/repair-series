@@ -4,11 +4,41 @@ import { getAuthClient } from "@/lib/firebase/auth";
 
 declare global {
   interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+    Razorpay?: new (options: Record<string, unknown>) => {
+      open: () => void;
+      on?: (event: string, cb: (resp: Record<string, unknown>) => void) => void;
+    };
   }
 }
 
-function loadRazorpayScript(): Promise<boolean> {
+const SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
+const SCRIPT_TIMEOUT_MS = 12_000;
+const API_TIMEOUT_MS = 15_000;
+
+let cachedLogoUrl: string | null | undefined = undefined;
+
+async function fetchBrandLogoUrl(): Promise<string | undefined> {
+  if (cachedLogoUrl !== undefined) return cachedLogoUrl || undefined;
+  try {
+    const ctrl = new AbortController();
+    const t = window.setTimeout(() => ctrl.abort(), 4000);
+    const res = await fetch("/api/settings/public", { signal: ctrl.signal }).finally(() =>
+      window.clearTimeout(t),
+    );
+    if (!res.ok) return undefined;
+    const data = (await res.json().catch(() => ({}))) as {
+      brandLogoUrl?: string | null;
+      logos?: { customer?: { url?: string | null } };
+    };
+    const url = String(data?.logos?.customer?.url || data?.brandLogoUrl || "").trim();
+    cachedLogoUrl = url || null;
+    return url || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function loadRazorpayScript(): Promise<boolean> {
   return new Promise((resolve) => {
     if (typeof window === "undefined") {
       resolve(false);
@@ -18,13 +48,48 @@ function loadRazorpayScript(): Promise<boolean> {
       resolve(true);
       return;
     }
+
+    // Remove any previously failed/stalled script tag so retry works cleanly
+    const existing = document.querySelector(`script[src="${SCRIPT_URL}"]`);
+    if (existing && !window.Razorpay) {
+      existing.remove();
+    }
+
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(ok);
+    };
+
     const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.src = SCRIPT_URL;
     script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
+    const timer = window.setTimeout(() => {
+      script.remove();
+      finish(false);
+    }, SCRIPT_TIMEOUT_MS);
+
+    script.onload = () => finish(Boolean(window.Razorpay));
+    script.onerror = () => {
+      script.remove();
+      finish(false);
+    };
     document.body.appendChild(script);
   });
+}
+
+async function fetchJsonWithTimeout(url: string, init: RequestInit, timeoutMs = API_TIMEOUT_MS) {
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { ...init, signal: ctrl.signal });
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    return { res, data };
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 export type LaunchCheckoutParams = {
@@ -42,67 +107,77 @@ export async function launchRazorpayCustomerCheckout(params: LaunchCheckoutParam
     throw new Error("Sign in required to proceed with payment.");
   }
 
-  const loaded = await loadRazorpayScript();
+  const [loaded, logoUrl] = await Promise.all([loadRazorpayScript(), fetchBrandLogoUrl()]);
   if (!loaded || !window.Razorpay) {
-    throw new Error("Could not load Razorpay payment gateway.");
+    throw new Error("Could not load Razorpay payment gateway. Check your internet and retry.");
   }
 
   const token = await user.getIdToken();
-  const orderRes = await fetch("/api/payments/razorpay/create-order", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
+  const { res: orderRes, data: orderData } = await fetchJsonWithTimeout(
+    "/api/payments/razorpay/create-order",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ bookingId }),
     },
-    body: JSON.stringify({ bookingId }),
-  });
+  );
 
-  const orderData = (await orderRes.json().catch(() => ({}))) as {
-    orderId?: string;
-    keyId?: string;
-    amount?: number;
-    error?: string;
-  };
-
-  if (!orderRes.ok || !orderData.orderId || !orderData.keyId) {
-    throw new Error(orderData.error || "Failed to create payment order.");
+  const orderId = String(orderData.orderId || "");
+  const keyId = String(orderData.keyId || "");
+  const amountPaise = Math.round(
+    Number(orderData.amountPaise) || Number(orderData.amount || 0) * 100,
+  );
+  if (!orderRes.ok || !orderId || !keyId || amountPaise < 100) {
+    throw new Error(String(orderData.error || "Failed to create payment order."));
   }
 
+  const customer = (orderData.customer as { name?: string; contact?: string; email?: string } | undefined) || {};
+  const prefillName = String(customer.name || user.displayName || "").trim();
+  const prefillContact = String(customer.contact || user.phoneNumber || "").trim();
+  const prefillEmail = String(customer.email || user.email || "").trim();
+
   const rzp = new window.Razorpay({
-    key: orderData.keyId,
-    amount: orderData.amount,
+    key: keyId,
+    amount: amountPaise,
     currency: "INR",
     name: "Repair Series",
-    description: `Booking #${bookingId.slice(0, 8)} Payment`,
-    order_id: orderData.orderId,
+    description: String(orderData.description || `Booking #${bookingId.slice(0, 8)} Payment`),
+    ...(logoUrl ? { image: logoUrl } : {}),
+    order_id: orderId,
     theme: { color: "#C86A37" },
+    prefill: {
+      ...(prefillName ? { name: prefillName } : {}),
+      ...(prefillContact ? { contact: prefillContact } : {}),
+      ...(prefillEmail ? { email: prefillEmail } : {}),
+    },
     handler: async (resp: {
       razorpay_payment_id: string;
       razorpay_order_id: string;
       razorpay_signature: string;
     }) => {
       try {
-        const verifyRes = await fetch("/api/payments/razorpay/verify", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
+        const { res: verifyRes, data: verifyData } = await fetchJsonWithTimeout(
+          "/api/payments/razorpay/verify",
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              bookingId,
+              razorpayOrderId: resp.razorpay_order_id,
+              razorpayPaymentId: resp.razorpay_payment_id,
+              razorpaySignature: resp.razorpay_signature,
+            }),
           },
-          body: JSON.stringify({
-            bookingId,
-            razorpayOrderId: resp.razorpay_order_id,
-            razorpayPaymentId: resp.razorpay_payment_id,
-            razorpaySignature: resp.razorpay_signature,
-          }),
-        });
-
-        const verifyData = (await verifyRes.json().catch(() => ({}))) as {
-          error?: string;
-          applied?: boolean;
-        };
+        );
 
         if (!verifyRes.ok) {
-          throw new Error(verifyData.error || "Payment verification failed.");
+          throw new Error(String(verifyData.error || "Payment verification failed."));
         }
 
         onSuccess?.();
@@ -115,6 +190,13 @@ export async function launchRazorpayCustomerCheckout(params: LaunchCheckoutParam
         onDismiss?.();
       },
     },
+  });
+
+  rzp.on?.("payment.failed", (evt) => {
+    const errObj = (evt?.error as { description?: string; reason?: string } | undefined) || {};
+    onError?.(
+      new Error(errObj.description || errObj.reason || "Payment failed. Please retry."),
+    );
   });
 
   rzp.open();

@@ -1,9 +1,13 @@
 import { NextRequest } from "next/server";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { jsonWithCors, publicErrorMessage } from "@/lib/server/http";
+import { createRouteLogger } from "@/lib/server/logger";
 import { applyVerifiedPayment } from "@/lib/payments/applyVerifiedPayment";
 import { applyPartnerWalletPayment } from "@/lib/payments/applyPartnerWalletPayment";
-import { verifyRazorpayWebhookSignature } from "@/lib/payments/razorpay";
+import {
+  assertRazorpayWebhookConfigured,
+  verifyRazorpayWebhookSignature,
+} from "@/lib/payments/razorpay";
 import { finalizeBookingIfWorkCompleted } from "@/lib/booking/completeBookingPipeline";
 
 export const runtime = "nodejs";
@@ -39,10 +43,15 @@ type RazorpayWebhookPayload = {
 };
 
 export async function POST(req: NextRequest) {
+  const log = createRouteLogger("/api/payments/razorpay/webhook", req.headers.get("x-request-id"));
   try {
+    // Fail loudly with 503 if RAZORPAY_WEBHOOK_SECRET is unset (never pretend signature was invalid)
+    assertRazorpayWebhookConfigured();
+
     const rawBody = await req.text();
     const signature = req.headers.get("x-razorpay-signature") || "";
     if (!verifyRazorpayWebhookSignature(rawBody, signature)) {
+      log.warn("Rejected webhook with invalid signature", { errorCode: "INVALID_SIGNATURE" });
       return jsonWithCors(req, { error: "Invalid signature" }, { status: 401 });
     }
 
@@ -56,7 +65,7 @@ export async function POST(req: NextRequest) {
     const linkEntity = body.payload?.payment_link?.entity;
     const qrEntity = body.payload?.qr_code?.entity;
 
-    const paymentId = String(entity?.id || linkEntity?.id || "").trim();
+    const paymentId = String(entity?.id || "").trim();
     const orderId = String(entity?.order_id || "").trim();
     const linkId = String(linkEntity?.id || "").trim();
     const qrId = String(qrEntity?.id || "").trim();
@@ -66,12 +75,20 @@ export async function POST(req: NextRequest) {
       return jsonWithCors(req, { ok: true, ignored: true });
     }
 
+    // Unified global idempotency key across verify, payment-status, and webhook
+    const eventKeyId = paymentId || linkId || qrId;
+    if (!eventKeyId) {
+      return jsonWithCors(req, { ok: true, ignored: true });
+    }
+    const idempotencyKey = `rzp:${eventKeyId}`;
+
     const db = getAdminDb();
     const notes = {
       ...(qrEntity?.notes || {}),
       ...(linkEntity?.notes || {}),
       ...(entity?.notes || {}),
     };
+
     if (String(notes.purpose || "") === "partner_wallet_settlement" && paymentId && orderId) {
       const partnerId = String(notes.partnerId || "").trim();
       const paymentIntentId = String(notes.paymentIntentId || "").trim();
@@ -80,10 +97,13 @@ export async function POST(req: NextRequest) {
         partnerId,
         amountPaise,
         paymentIntentId,
-        idempotencyKey: `partner_wallet_pay:${paymentId}`,
+        idempotencyKey,
         razorpayOrderId: orderId,
         razorpayPaymentId: paymentId,
         sourceType: "RAZORPAY_WEBHOOK",
+      });
+      log.info("Processed partner wallet webhook", {
+        meta: { event, paymentId, applied: walletResult.applied },
       });
       return jsonWithCors(req, { ok: true, applied: walletResult.applied, partnerWallet: true });
     }
@@ -128,36 +148,56 @@ export async function POST(req: NextRequest) {
           partnerId: String(data.partnerId || ""),
           amountPaise: Math.round(Number(entity?.amount || 0)),
           paymentIntentId: intent.id,
-          idempotencyKey: `partner_wallet_pay:${paymentId}`,
+          idempotencyKey,
           razorpayOrderId: orderId,
-          razorpayPaymentId: paymentId,
+          razorpayPaymentId: paymentId || undefined,
           sourceType: "RAZORPAY_WEBHOOK",
+        });
+        log.info("Processed mapped wallet webhook", {
+          meta: { event, paymentId: eventKeyId, applied: walletResult.applied },
         });
         return jsonWithCors(req, { ok: true, applied: walletResult.applied, partnerWallet: true });
       }
+      log.warn("Webhook payment not mapped", { meta: { event, orderId, linkId, qrId } });
       return jsonWithCors(req, { error: "Payment not mapped" }, { status: 404 });
     }
 
-    const amountPaise = Number(entity?.amount || linkEntity?.amount_paid || linkEntity?.amount || 0);
-    const amountRupees = amountPaise / 100;
-    const keyId = paymentId || linkId || qrId;
+    const amountPaise = Math.round(
+      Number(entity?.amount || linkEntity?.amount_paid || linkEntity?.amount || 0),
+    );
+    if (amountPaise <= 0) {
+      log.warn("Webhook missing positive amount", { meta: { event, bookingId } });
+      return jsonWithCors(req, { error: "Missing payment amount" }, { status: 400 });
+    }
+
     const result = await applyVerifiedPayment(db, {
       bookingId,
       method: "ONLINE",
-      amount: amountRupees,
+      amount: amountPaise / 100,
       razorpayOrderId: orderId || undefined,
-      razorpayPaymentId: paymentId || undefined,
-      idempotencyKey: `rzp:${keyId}`,
+      razorpayPaymentId: paymentId || eventKeyId,
+      idempotencyKey,
     });
 
     if (result.applied) {
       await finalizeBookingIfWorkCompleted(db, bookingId);
     }
 
+    log.info("Processed booking payment webhook", {
+      meta: { event, bookingId, paymentId: eventKeyId, applied: result.applied },
+    });
     return jsonWithCors(req, { ok: true, applied: result.applied, bookingId });
   } catch (err) {
     const status = Number((err as { status?: number })?.status) || 500;
-    console.error("razorpay webhook", publicErrorMessage(err, "webhook failed"));
-    return jsonWithCors(req, { error: publicErrorMessage(err, "Webhook failed") }, { status });
+    const code = String((err as { code?: string })?.code || "RAZORPAY_WEBHOOK_ERROR");
+    log.error("Razorpay webhook failed", {
+      errorCode: code,
+      meta: { status, reason: String((err as Error)?.message || err).slice(0, 200) },
+    });
+    return jsonWithCors(
+      req,
+      { error: publicErrorMessage(err, "Webhook failed"), code },
+      { status },
+    );
   }
 }
