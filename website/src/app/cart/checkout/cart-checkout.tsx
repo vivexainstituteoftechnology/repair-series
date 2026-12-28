@@ -65,7 +65,11 @@ import { reverseGeocode, geocodeAddressString } from "@/lib/geocode";
 import { requestDeviceGpsCoordinates } from "@/lib/location/device-gps";
 import { useRegisterOverlay } from "@/lib/navigation/overlay-stack";
 import { requireOnlineForBooking } from "@/lib/network/online-check";
-import { launchRazorpayCustomerCheckout } from "@/lib/payments/client-checkout";
+import {
+  launchRazorpayIntentCheckout,
+  loadRazorpayScript,
+  prefetchBrandLogoUrl,
+} from "@/lib/payments/client-checkout";
 import { buildLocalCheckoutQuote, calculateBookingCharges } from "@/lib/pricing";
 import { loadService } from "@/lib/services/helpers";
 import { useRealtimeAvailableSlots } from "@/hooks/use-realtime-available-slots";
@@ -116,10 +120,17 @@ export function CartCheckoutClient() {
   const [promoLoading, setPromoLoading] = useState(false);
 
   const [submittingMode, setSubmittingMode] = useState<"PAY_NOW" | "PAY_LATER" | null>(null);
+  const [paymentRetryReady, setPaymentRetryReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successData, setSuccessData] = useState<BookingSuccessData | null>(null);
   const confirmLockRef = useRef(false);
   const promoRestoredRef = useRef(false);
+
+  // Preload Razorpay Checkout script & dynamic brand logo immediately on mount
+  useEffect(() => {
+    void loadRazorpayScript();
+    void prefetchBrandLogoUrl();
+  }, []);
 
   const submitting = submittingMode !== null;
 
@@ -450,6 +461,135 @@ export function CartCheckoutClient() {
 
     confirmLockRef.current = true;
     setSubmittingMode(preference);
+    setError(null);
+
+    // ── Payment-First Flow for Online (Razorpay) ──
+    // Validate & create a lightweight temporary checkoutIntent + Razorpay order first.
+    // NO live booking, NO busySlot lock, NO partnerAssignmentQueue, NO cart clear, NO notification until verified paid.
+    if (preference === "PAY_NOW") {
+      try {
+        const customerName =
+          String(customer?.name || user.displayName || "").trim() || "Customer";
+        const customerPhone = String(customer?.phone || "").trim();
+        if (!customerPhone) {
+          throw new Error("Add a phone number in your profile before booking.");
+        }
+
+        const token = await liveUser.getIdToken();
+        const ctrl = new AbortController();
+        const timer = window.setTimeout(() => ctrl.abort(), 15_000);
+        const initRes = await fetch("/api/checkout/init-online", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            customerName,
+            customerPhone,
+            customerEmail: customer?.email ?? user.email ?? undefined,
+            items: items.map((item) => ({
+              lineId: item.lineId,
+              serviceId: item.serviceId,
+              variationId: item.variationId,
+              quantity: item.quantity,
+            })),
+            draft: {
+              serviceId: items[0]!.serviceId,
+              variationId: items[0]!.variationId,
+              address,
+              dateKey: effectiveDate,
+              slotId: confirmedSlot.id,
+              slotIndex: confirmedSlot.slotIndex,
+              scheduledSlotLabel: confirmedSlot.label,
+              scheduledStartMin: confirmedSlot.startMin,
+              scheduledEndMin: confirmedSlot.endMin,
+              durationMinutes: totalBookingDurationMinutes,
+              reservedSlotIndices: confirmedSlot.touchedSlotIndices,
+            },
+            promoCode: appliedCoupon?.valid ? appliedCoupon.code : undefined,
+          }),
+          signal: ctrl.signal,
+        }).finally(() => window.clearTimeout(timer));
+
+        const initData = (await initRes.json().catch(() => ({}))) as {
+          ok?: boolean;
+          error?: string;
+          intentId?: string;
+          orderId?: string;
+          keyId?: string;
+          amountPaise?: number;
+          description?: string;
+          customer?: { name?: string; contact?: string; email?: string };
+        };
+
+        if (!initRes.ok || !initData.intentId || !initData.orderId || !initData.keyId) {
+          throw new Error(initData.error || "Could not start online payment.");
+        }
+
+        let paymentSettled = false;
+        await launchRazorpayIntentCheckout({
+          intentId: initData.intentId,
+          orderId: initData.orderId,
+          keyId: initData.keyId,
+          amountPaise: Math.round(Number(initData.amountPaise) || finalPayable * 100),
+          description: initData.description || "Repair Series Booking",
+          customer: initData.customer,
+          onSuccess: (result) => {
+            paymentSettled = true;
+            setPaymentRetryReady(false);
+            clearCart();
+            try {
+              sessionStorage.removeItem("rs_cart_promo");
+            } catch {
+              /* optional */
+            }
+            setSuccessData({
+              bookingId: result.bookingId,
+              bookingCode: result.bookingCode,
+              serviceName: result.serviceName,
+              scheduledDate: result.scheduledDate,
+              scheduledTime: result.scheduledTime,
+              totalAmount: result.totalAmount,
+              paymentStatusLabel: "Paid Online",
+            });
+            setSubmittingMode(null);
+          },
+          onError: (payErr) => {
+            paymentSettled = true;
+            confirmLockRef.current = false;
+            setPaymentRetryReady(true);
+            setError(
+              `Payment failed: ${payErr.message} No booking was created and your cart is safe.`,
+            );
+            setSubmittingMode(null);
+          },
+          onDismiss: () => {
+            if (paymentSettled) return;
+            confirmLockRef.current = false;
+            setPaymentRetryReady(true);
+            setError(
+              "Payment cancelled — no booking was created and your cart items remain intact.",
+            );
+            setSubmittingMode(null);
+          },
+        });
+        return;
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "Could not start online payment.";
+        if (/no longer available|already passed/i.test(msg)) {
+          setSelectedSlot(null);
+          setSlotRefreshToken((t) => t + 1);
+          setStep("slot");
+        } else {
+          setPaymentRetryReady(true);
+        }
+        setError(msg);
+        confirmLockRef.current = false;
+        setSubmittingMode(null);
+        return;
+      }
+    }
 
     const createdResults: Awaited<ReturnType<typeof createCustomerBooking>>[] = [];
 
@@ -543,66 +683,6 @@ export function CartCheckoutClient() {
         createdResults.length > 1
           ? `${first.serviceName} + ${createdResults.length - 1} more`
           : first.serviceName;
-
-      if (preference === "PAY_NOW") {
-        try {
-          await launchRazorpayCustomerCheckout({
-            bookingId: first.bookingId,
-            onSuccess: () => {
-              setSuccessData({
-                bookingId: first.bookingId,
-                bookingCode: first.bookingCode,
-                serviceName: summaryName,
-                scheduledDate: first.scheduledDate,
-                scheduledTime: first.scheduledTime,
-                totalAmount: totalPaidOrDue,
-                paymentStatusLabel: "Paid Online",
-              });
-              setSubmittingMode(null);
-            },
-            onError: (payErr) => {
-              setSuccessData({
-                bookingId: first.bookingId,
-                bookingCode: first.bookingCode,
-                serviceName: summaryName,
-                scheduledDate: first.scheduledDate,
-                scheduledTime: first.scheduledTime,
-                totalAmount: totalPaidOrDue,
-                paymentStatusLabel: `Payment Incomplete (${payErr.message}) — Pay from Booking Details`,
-              });
-              setSubmittingMode(null);
-            },
-            onDismiss: () => {
-              setSuccessData({
-                bookingId: first.bookingId,
-                bookingCode: first.bookingCode,
-                serviceName: summaryName,
-                scheduledDate: first.scheduledDate,
-                scheduledTime: first.scheduledTime,
-                totalAmount: totalPaidOrDue,
-                paymentStatusLabel: "Payment Pending — Pay Now from Booking Details",
-              });
-              setSubmittingMode(null);
-            },
-          });
-          return;
-        } catch (launchErr) {
-          setSuccessData({
-            bookingId: first.bookingId,
-            bookingCode: first.bookingCode,
-            serviceName: summaryName,
-            scheduledDate: first.scheduledDate,
-            scheduledTime: first.scheduledTime,
-            totalAmount: totalPaidOrDue,
-            paymentStatusLabel:
-              launchErr instanceof Error
-                ? `Payment Pending (${launchErr.message})`
-                : "Payment Pending",
-          });
-          setSubmittingMode(null);
-          return;
-        }
-      }
 
       setSuccessData({
         bookingId: first.bookingId,
@@ -1462,7 +1542,12 @@ export function CartCheckoutClient() {
 
               {step === "confirm" ? (
                 <div className="space-y-2">
-                  {/* Primary Button FIRST: Pay Now */}
+                  {error && paymentRetryReady ? (
+                    <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                      {error}
+                    </p>
+                  ) : null}
+                  {/* Primary Button FIRST: Pay & Book */}
                   <button
                     type="button"
                     disabled={submitting}
@@ -1476,8 +1561,10 @@ export function CartCheckoutClient() {
                     )}
                     <span>
                       {submittingMode === "PAY_NOW"
-                        ? "Confirming & Opening Payment..."
-                        : `Pay Now · ₹${finalPayable.toLocaleString("en-IN")}`}
+                        ? "Opening Razorpay..."
+                        : paymentRetryReady
+                          ? `Retry Payment · ₹${finalPayable.toLocaleString("en-IN")}`
+                          : `Pay & Book · ₹${finalPayable.toLocaleString("en-IN")}`}
                     </span>
                   </button>
 

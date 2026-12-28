@@ -17,7 +17,7 @@ const API_TIMEOUT_MS = 15_000;
 
 let cachedLogoUrl: string | null | undefined = undefined;
 
-async function fetchBrandLogoUrl(): Promise<string | undefined> {
+export async function prefetchBrandLogoUrl(): Promise<string | undefined> {
   if (cachedLogoUrl !== undefined) return cachedLogoUrl || undefined;
   try {
     const ctrl = new AbortController();
@@ -37,6 +37,8 @@ async function fetchBrandLogoUrl(): Promise<string | undefined> {
     return undefined;
   }
 }
+
+const fetchBrandLogoUrl = prefetchBrandLogoUrl;
 
 export function loadRazorpayScript(): Promise<boolean> {
   return new Promise((resolve) => {
@@ -197,6 +199,149 @@ export async function launchRazorpayCustomerCheckout(params: LaunchCheckoutParam
     onError?.(
       new Error(errObj.description || errObj.reason || "Payment failed. Please retry."),
     );
+  });
+
+  rzp.open();
+}
+
+export type VerifiedIntentResult = {
+  bookingId: string;
+  bookingIds: string[];
+  bookingCode: string;
+  serviceName: string;
+  scheduledDate: string;
+  scheduledTime: string;
+  totalAmount: number;
+};
+
+export type LaunchIntentCheckoutParams = {
+  intentId: string;
+  orderId: string;
+  keyId: string;
+  amountPaise: number;
+  description: string;
+  customer?: { name?: string; contact?: string; email?: string };
+  onSuccess: (result: VerifiedIntentResult) => void;
+  onError: (err: Error) => void;
+  onDismiss: () => void;
+};
+
+export function cancelCheckoutIntentBestEffort(
+  intentId: string,
+  status: "CANCELLED" | "FAILED",
+  reason?: string,
+): void {
+  const auth = getAuthClient();
+  const user = auth?.currentUser;
+  if (!user || !intentId) return;
+  void user
+    .getIdToken()
+    .then((token) =>
+      fetch("/api/checkout/cancel-intent", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ intentId, status, reason }),
+      }),
+    )
+    .catch(() => undefined);
+}
+
+export async function launchRazorpayIntentCheckout(
+  params: LaunchIntentCheckoutParams,
+): Promise<void> {
+  const { intentId, orderId, keyId, amountPaise, description, customer, onSuccess, onError, onDismiss } =
+    params;
+  const auth = getAuthClient();
+  const user = auth?.currentUser;
+  if (!user) {
+    throw new Error("Sign in required to proceed with payment.");
+  }
+
+  // Ensure Razorpay is ready (instant no-op if preloaded on checkout mount)
+  const [loaded, logoUrl] = await Promise.all([
+    window.Razorpay ? Promise.resolve(true) : loadRazorpayScript(),
+    fetchBrandLogoUrl(),
+  ]);
+  if (!loaded || !window.Razorpay) {
+    throw new Error("Could not load Razorpay payment gateway. Check your internet and retry.");
+  }
+
+  const prefillName = String(customer?.name || user.displayName || "").trim();
+  const prefillContact = String(customer?.contact || user.phoneNumber || "").trim();
+  const prefillEmail = String(customer?.email || user.email || "").trim();
+
+  const rzp = new window.Razorpay({
+    key: keyId,
+    amount: amountPaise,
+    currency: "INR",
+    name: "Repair Series",
+    description,
+    ...(logoUrl ? { image: logoUrl } : {}),
+    order_id: orderId,
+    theme: { color: "#C86A37" },
+    prefill: {
+      ...(prefillName ? { name: prefillName } : {}),
+      ...(prefillContact ? { contact: prefillContact } : {}),
+      ...(prefillEmail ? { email: prefillEmail } : {}),
+    },
+    handler: async (resp: {
+      razorpay_payment_id: string;
+      razorpay_order_id: string;
+      razorpay_signature: string;
+    }) => {
+      try {
+        const token = await user.getIdToken();
+        const { res: verifyRes, data: verifyData } = await fetchJsonWithTimeout(
+          "/api/payments/razorpay/verify",
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              intentId,
+              razorpayOrderId: resp.razorpay_order_id,
+              razorpayPaymentId: resp.razorpay_payment_id,
+              razorpaySignature: resp.razorpay_signature,
+            }),
+          },
+          25_000,
+        );
+        if (!verifyRes.ok || !verifyData.bookingId) {
+          throw new Error(String(verifyData.error || "Payment verification failed."));
+        }
+        onSuccess({
+          bookingId: String(verifyData.bookingId),
+          bookingIds: Array.isArray(verifyData.bookingIds)
+            ? verifyData.bookingIds.map(String)
+            : [String(verifyData.bookingId)],
+          bookingCode: String(verifyData.bookingCode || ""),
+          serviceName: String(verifyData.serviceName || "Service"),
+          scheduledDate: String(verifyData.scheduledDate || ""),
+          scheduledTime: String(verifyData.scheduledTime || ""),
+          totalAmount: Number(verifyData.totalAmount) || amountPaise / 100,
+        });
+      } catch (e) {
+        onError(e instanceof Error ? e : new Error("Payment verification failed"));
+      }
+    },
+    modal: {
+      ondismiss: () => {
+        cancelCheckoutIntentBestEffort(intentId, "CANCELLED", "Customer closed Razorpay modal");
+        onDismiss();
+      },
+    },
+  });
+
+  rzp.on?.("payment.failed", (evt) => {
+    const errObj = (evt?.error as { description?: string; reason?: string } | undefined) || {};
+    const msg = errObj.description || errObj.reason || "Payment failed. Please retry.";
+    cancelCheckoutIntentBestEffort(intentId, "FAILED", msg);
+    onError(new Error(msg));
   });
 
   rzp.open();

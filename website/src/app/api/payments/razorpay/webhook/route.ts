@@ -9,6 +9,7 @@ import {
   verifyRazorpayWebhookSignature,
 } from "@/lib/payments/razorpay";
 import { finalizeBookingIfWorkCompleted } from "@/lib/booking/completeBookingPipeline";
+import { confirmCheckoutIntent } from "@/lib/checkout/online-intent";
 
 export const runtime = "nodejs";
 
@@ -106,6 +107,44 @@ export async function POST(req: NextRequest) {
         meta: { event, paymentId, applied: walletResult.applied },
       });
       return jsonWithCors(req, { ok: true, applied: walletResult.applied, partnerWallet: true });
+    }
+
+    // Payment-First checkout intent fallback confirmation
+    let checkoutIntentId =
+      String(notes.purpose || "") === "checkout_intent" ? String(notes.intentId || "").trim() : "";
+    if (!checkoutIntentId && orderId) {
+      const ciQ = await db
+        .collection("checkoutIntents")
+        .where("razorpayOrderId", "==", orderId)
+        .limit(1)
+        .get();
+      if (!ciQ.empty) {
+        checkoutIntentId = ciQ.docs[0]!.id;
+      }
+    }
+    if (checkoutIntentId && paymentId && orderId) {
+      const amountPaise = Math.round(Number(entity?.amount || 0));
+      if (amountPaise <= 0) {
+        log.warn("Checkout intent webhook missing amount", { meta: { event, checkoutIntentId } });
+        return jsonWithCors(req, { error: "Missing payment amount" }, { status: 400 });
+      }
+      const ciResult = await confirmCheckoutIntent(db, {
+        intentId: checkoutIntentId,
+        razorpayOrderId: orderId,
+        razorpayPaymentId: paymentId,
+        amountPaise,
+        source: "webhook",
+      });
+      log.info("Processed checkout intent webhook", {
+        meta: {
+          event,
+          intentId: checkoutIntentId,
+          bookingId: ciResult.bookingId,
+          alreadyCompleted: ciResult.alreadyCompleted,
+          paymentId,
+        },
+      });
+      return jsonWithCors(req, ciResult);
     }
 
     let bookingId = String(notes.bookingId || "").trim();

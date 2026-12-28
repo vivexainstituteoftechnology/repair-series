@@ -145,4 +145,40 @@ describe("razorpay end-to-end source invariants", () => {
     assert.match(manifest, /android:scheme="phonepe"/);
     assert.match(mainActivity, /installUpiIntentHandler/);
   });
+
+  it("enforces Payment-First online checkout intents before booking creation and preloads Razorpay", () => {
+    const checkoutSrc = readSrc("website/src/app/cart/checkout/cart-checkout.tsx");
+    const initOnlineSrc = readSrc("website/src/app/api/checkout/init-online/route.ts");
+    const intentHelperSrc = readSrc("website/src/lib/checkout/online-intent.ts");
+    const verifySrc = readSrc("website/src/app/api/payments/razorpay/verify/route.ts");
+    const webhookSrc = readSrc("website/src/app/api/payments/razorpay/webhook/route.ts");
+    const cancelIntentSrc = readSrc("website/src/app/api/checkout/cancel-intent/route.ts");
+    const rulesSrc = readSrc("website/firestore.rules");
+
+    // Preload on mount + single init-online call + Retry Payment state
+    assert.match(checkoutSrc, /void loadRazorpayScript\(\);/);
+    assert.match(checkoutSrc, /\/api\/checkout\/init-online/);
+    assert.match(checkoutSrc, /launchRazorpayIntentCheckout/);
+    assert.match(checkoutSrc, /Retry Payment/);
+    assert.match(checkoutSrc, /Pay & Book/);
+
+    // init-online never creates bookings or locks busySlots
+    assert.match(initOnlineSrc, /checkoutIntents/);
+    assert.match(initOnlineSrc, /PENDING_PAYMENT/);
+    assert.doesNotMatch(initOnlineSrc, /partnerAssignmentQueue/);
+    assert.doesNotMatch(initOnlineSrc, /assignPartner\(/);
+
+    // confirmCheckoutIntent atomically prevents duplicate bookings on concurrent verify + webhook
+    assert.match(intentHelperSrc, /paymentEvents\/\$\{eventKey\}/);
+    assert.match(intentHelperSrc, /status.*=== "COMPLETED"/);
+    assert.match(intentHelperSrc, /partnerAssignmentQueue/);
+    assert.match(intentHelperSrc, /notifyAdmins/);
+    assert.match(intentHelperSrc, /assignmentNeedsReview:\s*true/);
+
+    // Both verify and webhook route checkout intents through confirmCheckoutIntent
+    assert.match(verifySrc, /confirmCheckoutIntent/);
+    assert.match(webhookSrc, /confirmCheckoutIntent/);
+    assert.match(cancelIntentSrc, /PENDING_PAYMENT/);
+    assert.match(rulesSrc, /match \/checkoutIntents\/\{intentId\}/);
+  });
 });

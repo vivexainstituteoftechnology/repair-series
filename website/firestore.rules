@@ -339,6 +339,11 @@ service cloud.firestore {
       }
     }
 
+    // Temporary payment-first checkout intents (server-managed only via Admin SDK)
+    match /checkoutIntents/{intentId} {
+      allow read, write: if false;
+    }
+
     // Default deny
     match /{document=**} {
       allow read, write: if false;
