@@ -15,31 +15,35 @@ async function findByPhone(
   const seen = new Set<string>();
   const matches: FoundDoc[] = [];
 
-  try {
-    const normalizedSnap = await db
+  const [normalizedSnap, ...phoneSnaps] = await Promise.all([
+    db
       .collection(collectionName)
       .where("phoneNormalized", "==", e164)
       .limit(5)
-      .get();
-    for (const docSnap of normalizedSnap.docs) {
+      .get()
+      .catch((err) => {
+        console.error("phone-identity query phoneNormalized", (err as Error)?.message);
+        return null;
+      }),
+    ...values.map((value) =>
+      db
+        .collection(collectionName)
+        .where("phone", "==", value)
+        .limit(5)
+        .get()
+        .catch((err) => {
+          console.error("phone-identity query phone", (err as Error)?.message);
+          return null;
+        }),
+    ),
+  ]);
+
+  for (const snap of [normalizedSnap, ...phoneSnaps]) {
+    if (!snap) continue;
+    for (const docSnap of snap.docs) {
       if (seen.has(docSnap.id)) continue;
       seen.add(docSnap.id);
       matches.push({ id: docSnap.id, data: docSnap.data() as Record<string, unknown> });
-    }
-  } catch (err) {
-    console.error("phone-identity query phoneNormalized", (err as Error)?.message);
-  }
-
-  for (const value of values) {
-    try {
-      const snap = await db.collection(collectionName).where("phone", "==", value).limit(5).get();
-      for (const docSnap of snap.docs) {
-        if (seen.has(docSnap.id)) continue;
-        seen.add(docSnap.id);
-        matches.push({ id: docSnap.id, data: docSnap.data() as Record<string, unknown> });
-      }
-    } catch (err) {
-      console.error("phone-identity query phone", (err as Error)?.message);
     }
   }
 

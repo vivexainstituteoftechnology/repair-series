@@ -16,7 +16,7 @@ export function OPTIONS(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const caller = await requireApiCaller(req);
-    await assertAdminPanelCaller(caller);
+    await assertAdminPanelCaller(caller, ["superAdmin"]);
 
     const body = (await req.json().catch(() => ({}))) as {
       submissionId?: string;
@@ -30,26 +30,36 @@ export async function POST(req: NextRequest) {
 
     const db = getAdminDb();
     const subRef = db.doc(`settlementSubmissions/${submissionId}`);
-    const subSnap = await subRef.get();
-    if (!subSnap.exists) {
-      return jsonWithCors(req, { error: "Submission not found" }, { status: 404 });
-    }
-    const sub = subSnap.data() || {};
-    if (String(sub.status) === "VERIFIED") {
-      return jsonWithCors(req, { ok: true, alreadyVerified: true });
-    }
 
     if (body.approve === false) {
-      await subRef.update({
-        status: "REJECTED",
-        rejectionReason: String(body.rejectionReason || "").trim(),
-        verifiedAt: FieldValue.serverTimestamp(),
-        verifiedBy: caller.uid,
+      let partnerToNotify = "";
+      let alreadyFinal = false;
+      await db.runTransaction(async (tx) => {
+        const subSnap = await tx.get(subRef);
+        if (!subSnap.exists) {
+          throw Object.assign(new Error("Submission not found"), { status: 404 });
+        }
+        const sub = subSnap.data() || {};
+        const st = String(sub.status || "").toUpperCase();
+        if (st === "VERIFIED") {
+          throw Object.assign(new Error("Cannot reject an already verified submission"), { status: 409 });
+        }
+        if (st === "REJECTED") {
+          alreadyFinal = true;
+          return;
+        }
+        partnerToNotify = String(sub.partnerId || "");
+        tx.update(subRef, {
+          status: "REJECTED",
+          rejectionReason: String(body.rejectionReason || "").trim(),
+          verifiedAt: FieldValue.serverTimestamp(),
+          verifiedBy: caller.uid,
+        });
       });
-      if (sub.partnerId) {
+      if (!alreadyFinal && partnerToNotify) {
         await notifyUser({
           collection: "technicians",
-          uid: String(sub.partnerId),
+          uid: partnerToNotify,
           eventType: "settlement_rejected",
           type: "payment",
           title: "Cash Settlement Rejected",
@@ -58,27 +68,43 @@ export async function POST(req: NextRequest) {
           dedupeKey: `partner_settlement_rej_${submissionId}`,
         }).catch(() => undefined);
       }
-      return jsonWithCors(req, { ok: true, rejected: true });
+      return jsonWithCors(req, { ok: true, rejected: true, alreadyFinal });
     }
 
-    const partnerId = String(sub.partnerId || "").trim();
-    const amountPaise = Math.round(Number(sub.amountPaise) || 0);
-    const settlementId = String(sub.settlementId || "").trim();
     const idempotencyKey = `settlement_clear:${submissionId}`;
+    let partnerId = "";
+    let amountPaise = 0;
+    let alreadyVerified = false;
 
     await db.runTransaction(async (tx) => {
       const eventRef = db.doc(`paymentEvents/${idempotencyKey}`);
-      const eventSnap = await tx.get(eventRef);
-      if (eventSnap.exists) return;
+      const [subSnap, eventSnap] = await Promise.all([tx.get(subRef), tx.get(eventRef)]);
+      if (!subSnap.exists) {
+        throw Object.assign(new Error("Submission not found"), { status: 404 });
+      }
+      const sub = subSnap.data() || {};
+      const st = String(sub.status || "").toUpperCase();
+      if (eventSnap.exists || st === "VERIFIED") {
+        alreadyVerified = true;
+        return;
+      }
+      if (st === "REJECTED") {
+        throw Object.assign(new Error("Submission was already rejected"), { status: 409 });
+      }
+
+      partnerId = String(sub.partnerId || "").trim();
+      amountPaise = Math.round(Number(sub.amountPaise) || 0);
+      const settlementId = String(sub.settlementId || "").trim();
 
       const settlementRef = db.doc(`cashSettlements/${settlementId}`);
-      const settlementSnap = await tx.get(settlementRef);
-      const settlement = settlementSnap.data() || {};
-
       const walletRef = db.doc(`partnerWallets/${partnerId}`);
-      const walletSnap = await tx.get(walletRef);
-      let balancePaise = Math.round(Number(walletSnap.data()?.balancePaise) || 0);
-      balancePaise += amountPaise;
+      const [settlementSnap, walletSnap] = await Promise.all([
+        tx.get(settlementRef),
+        tx.get(walletRef),
+      ]);
+      const settlement = settlementSnap.data() || {};
+      const openingBalancePaise = Math.round(Number(walletSnap.data()?.balancePaise) || 0);
+      const closingBalancePaise = openingBalancePaise + amountPaise;
 
       const remitted =
         Math.round(Number(settlement.amountRemittedPaise) || 0) + amountPaise;
@@ -92,6 +118,9 @@ export async function POST(req: NextRequest) {
         type: "SETTLEMENT_CLEARING",
         direction: "CREDIT",
         amountPaise,
+        openingBalancePaise,
+        closingBalancePaise,
+        balanceImpact: amountPaise,
         currency: "INR",
         status: "POSTED",
         sourceType: "SETTLEMENT_VERIFIED",
@@ -100,12 +129,16 @@ export async function POST(req: NextRequest) {
         createdAt: FieldValue.serverTimestamp(),
       });
 
-      tx.set(walletRef, {
-        partnerId,
-        currency: "INR",
-        balancePaise,
-        updatedAt: FieldValue.serverTimestamp(),
-      });
+      tx.set(
+        walletRef,
+        {
+          partnerId,
+          currency: "INR",
+          balancePaise: closingBalancePaise,
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      );
 
       tx.set(
         settlementRef,
@@ -134,18 +167,20 @@ export async function POST(req: NextRequest) {
       });
     });
 
-    await notifyUser({
-      collection: "technicians",
-      uid: partnerId,
-      eventType: "settlement_verified",
-      type: "payment",
-      title: "Cash Settlement Verified",
-      body: `Your ₹${(amountPaise / 100).toLocaleString("en-IN")} cash settlement has been verified and credited.`,
-      link: "/earnings",
-      dedupeKey: `partner_settlement_ok_${submissionId}`,
-    }).catch(() => undefined);
+    if (!alreadyVerified && partnerId) {
+      await notifyUser({
+        collection: "technicians",
+        uid: partnerId,
+        eventType: "settlement_verified",
+        type: "payment",
+        title: "Cash Settlement Verified",
+        body: `Your ₹${(amountPaise / 100).toLocaleString("en-IN")} cash settlement has been verified and credited.`,
+        link: "/earnings",
+        dedupeKey: `partner_settlement_ok_${submissionId}`,
+      }).catch(() => undefined);
+    }
 
-    return jsonWithCors(req, { ok: true, verified: true });
+    return jsonWithCors(req, { ok: true, verified: true, alreadyVerified });
   } catch (err) {
     const status = Number((err as { status?: number })?.status) || 500;
     return jsonWithCors(req, { error: publicErrorMessage(err, "Verify failed") }, { status });

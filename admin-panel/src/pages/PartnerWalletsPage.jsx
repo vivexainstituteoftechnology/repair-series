@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { collection, onSnapshot, doc, getDoc } from 'firebase/firestore'
+import { collection, documentId, getDocs, limit, onSnapshot, query, where } from 'firebase/firestore'
 import { toast } from 'sonner'
 import { db } from '../firebase/config'
 import { Button, Field, Input, Modal, Select } from '../components/ui'
@@ -29,10 +29,12 @@ export function PartnerWalletsPage() {
   const [reference, setReference] = useState('')
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
+  const [payoutKey, setPayoutKey] = useState('')
 
   useEffect(() => {
+    const q = query(collection(db, 'partnerWallets'), limit(250))
     const unsub = onSnapshot(
-      collection(db, 'partnerWallets'),
+      q,
       (snap) => {
         const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
         rows.sort((a, b) => (Number(b.balancePaise) || 0) - (Number(a.balancePaise) || 0))
@@ -50,24 +52,37 @@ export function PartnerWalletsPage() {
   const fetchedIdsRef = useRef(new Set())
 
   useEffect(() => {
-    wallets.forEach((w) => {
-      const pid = w.partnerId || w.id
-      if (!pid || names[pid] || fetchedIdsRef.current.has(pid)) return
-      fetchedIdsRef.current.add(pid)
-      void getDoc(doc(db, 'technicians', pid)).then((snap) => {
-        const label = snap.exists()
-          ? String(snap.data()?.name || snap.data()?.displayName || pid).trim()
-          : pid
-        setNames((prev) => ({
-          ...prev,
-          [pid]: label,
-        }))
-      }).catch(() => {
-        setNames((prev) => ({
-          ...prev,
-          [pid]: pid,
-        }))
-      })
+    const missing = wallets
+      .map((w) => w.partnerId || w.id)
+      .filter((pid) => pid && !names[pid] && !fetchedIdsRef.current.has(pid))
+    if (missing.length === 0) return
+    missing.forEach((pid) => fetchedIdsRef.current.add(pid))
+    const chunks = []
+    for (let i = 0; i < missing.length; i += 30) {
+      chunks.push(missing.slice(i, i + 30))
+    }
+    void Promise.all(
+      chunks.map(async (chunk) => {
+        try {
+          const snap = await getDocs(
+            query(collection(db, 'technicians'), where(documentId(), 'in', chunk)),
+          )
+          const map = {}
+          snap.forEach((d) => {
+            const data = d.data() || {}
+            map[d.id] = String(data.name || data.displayName || d.id).trim()
+          })
+          chunk.forEach((id) => {
+            if (!map[id]) map[id] = id
+          })
+          return map
+        } catch {
+          return Object.fromEntries(chunk.map((id) => [id, id]))
+        }
+      }),
+    ).then((maps) => {
+      const merged = Object.assign({}, ...maps)
+      setNames((prev) => ({ ...prev, ...merged }))
     })
   }, [wallets, names])
 
@@ -95,6 +110,11 @@ export function PartnerWalletsPage() {
     setMethod('UPI')
     setReference('')
     setNotes('')
+    setPayoutKey(
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? `admin_ui:${crypto.randomUUID()}`
+        : `admin_ui:${row.partnerId}:${Date.now()}:${Math.random().toString(36).slice(2, 10)}`,
+    )
   }
 
   const submitPayout = async (event) => {
@@ -113,7 +133,7 @@ export function PartnerWalletsPage() {
         paymentMethod: method,
         transactionReference: reference,
         notes,
-        idempotencyKey: `admin_ui:${payoutPartner.partnerId}:${amountRupees}:${method}:${Date.now()}`,
+        idempotencyKey: payoutKey,
       })
       toast.success('Payout recorded.')
       setPayoutPartner(null)

@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http";
-import { requireApiCaller } from "@/lib/server/auth";
+import { hasAdminRole, requireApiCaller } from "@/lib/server/auth";
 import { processRazorpayRefund } from "@/lib/payments/razorpay";
 import { notifyUser } from "@/lib/notifications/admin-notify";
 
@@ -15,7 +15,7 @@ export function OPTIONS(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const caller = await requireApiCaller(req);
-    if (caller.role !== "admin" && caller.role !== "internal") {
+    if (!hasAdminRole(caller, ["superAdmin", "bookingManager"])) {
       throw Object.assign(new Error("Admin access required"), { status: 403 });
     }
 
@@ -32,71 +32,116 @@ export async function POST(req: NextRequest) {
 
     const db = getAdminDb();
     const bookingRef = db.doc(`bookings/${bookingId}`);
-    const snap = await bookingRef.get();
-    if (!snap.exists) {
-      return jsonWithCors(req, { error: "Booking not found" }, { status: 404 });
-    }
 
-    const booking = (snap.data() || {}) as Record<string, unknown>;
-    const payment = (booking.payment as Record<string, unknown> | undefined) || {};
-    const paymentId = String(
-      payment.razorpayPaymentId || booking.razorpayPaymentId || ""
-    ).trim();
+    let paymentId = "";
+    let refundAmount = 0;
+    let bookingCode = bookingId.slice(0, 8);
+    let customerId = "";
 
-    if (!paymentId) {
-      return jsonWithCors(
-        req,
-        { error: "No Razorpay payment ID associated with this booking" },
-        { status: 400 }
-      );
-    }
+    // Atomically validate refundable balance and lock booking into PROCESSING before calling Razorpay
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(bookingRef);
+      if (!snap.exists) {
+        throw Object.assign(new Error("Booking not found"), { status: 404 });
+      }
+      const booking = (snap.data() || {}) as Record<string, unknown>;
+      const payment = (booking.payment as Record<string, unknown> | undefined) || {};
+      paymentId = String(payment.razorpayPaymentId || booking.razorpayPaymentId || "").trim();
+      if (!paymentId) {
+        throw Object.assign(
+          new Error("No Razorpay payment ID associated with this booking"),
+          { status: 400 },
+        );
+      }
 
-    const cancellation = (booking.cancellation as Record<string, unknown> | undefined) || {};
-    const cancellationRefund = Number(cancellation.refundAmount);
-    const requestedAmount = Number(body.amount);
-    const refundAmount = Number.isFinite(requestedAmount) && requestedAmount > 0
-      ? requestedAmount
-      : Number.isFinite(cancellationRefund) && cancellationRefund > 0
-      ? cancellationRefund
-      : Number(payment.amount || booking.totalAmount || 0);
+      const currentRefundStatus = String(booking.refundStatus || "").toUpperCase();
+      if (currentRefundStatus === "PROCESSED" || currentRefundStatus === "PROCESSING") {
+        throw Object.assign(
+          new Error(`Refund already ${currentRefundStatus.toLowerCase()} for this booking`),
+          { status: 409 },
+        );
+      }
 
-    if (!refundAmount || refundAmount <= 0) {
-      return jsonWithCors(req, { error: "Invalid refund amount" }, { status: 400 });
-    }
+      const paidAmount = Math.round(
+        Number(payment.amount ?? booking.paidAmount ?? booking.totalAmount ?? 0) * 100,
+      ) / 100;
+      const alreadyRefunded = Math.round(Number(booking.refundedTotalAmount ?? 0) * 100) / 100;
+      const maxRefundable = Math.max(0, Math.round((paidAmount - alreadyRefunded) * 100) / 100);
+      if (maxRefundable <= 0) {
+        throw Object.assign(new Error("No refundable balance remaining on this booking"), { status: 400 });
+      }
 
-    const currentRefundStatus = String(booking.refundStatus || "").toUpperCase();
-    if (currentRefundStatus === "PROCESSED") {
-      return jsonWithCors(req, { error: "Refund already processed for this booking" }, { status: 400 });
-    }
+      const cancellation = (booking.cancellation as Record<string, unknown> | undefined) || {};
+      const cancellationRefund = Number(cancellation.refundAmount);
+      const requestedAmount = Number(body.amount);
+      const desiredAmount =
+        Number.isFinite(requestedAmount) && requestedAmount > 0
+          ? Math.round(requestedAmount * 100) / 100
+          : Number.isFinite(cancellationRefund) && cancellationRefund > 0
+            ? Math.round(cancellationRefund * 100) / 100
+            : maxRefundable;
 
-    // Call Razorpay Refund API
-    const refundResult = await processRazorpayRefund({
-      paymentId,
-      amountPaise: Math.round(refundAmount * 100),
-      notes: {
-        bookingId,
-        refundedBy: caller.uid,
-        reason: body.reason || "Booking cancellation refund",
-      },
+      if (!Number.isFinite(desiredAmount) || desiredAmount <= 0) {
+        throw Object.assign(new Error("Invalid refund amount"), { status: 400 });
+      }
+      if (desiredAmount > maxRefundable + 0.01) {
+        throw Object.assign(
+          new Error(`Refund amount (₹${desiredAmount}) exceeds refundable balance (₹${maxRefundable}).`),
+          { status: 400, code: "REFUND_EXCEEDS_PAID" },
+        );
+      }
+
+      refundAmount = Math.min(desiredAmount, maxRefundable);
+      bookingCode = String(booking.bookingCode || bookingCode);
+      customerId = String(booking.customerId || "").trim();
+
+      tx.update(bookingRef, {
+        refundStatus: "PROCESSING",
+        refundLockedAt: FieldValue.serverTimestamp(),
+        refundLockedBy: caller.uid,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
     });
 
-    // Record refund state in Firestore
+    let refundResult: { refundId: string; status?: string; amount?: number };
+    try {
+      refundResult = await processRazorpayRefund({
+        paymentId,
+        amountPaise: Math.round(refundAmount * 100),
+        notes: {
+          bookingId,
+          refundedBy: caller.uid,
+          reason: String(body.reason || "Booking cancellation refund").slice(0, 200),
+        },
+      });
+    } catch (gwErr) {
+      // Unlock state so admin can retry cleanly
+      await bookingRef
+        .update({
+          refundStatus: "FAILED",
+          refundError: publicErrorMessage(gwErr, "Gateway refund failed"),
+          updatedAt: FieldValue.serverTimestamp(),
+        })
+        .catch(() => undefined);
+      throw gwErr;
+    }
+
     await bookingRef.update({
       refundStatus: "PROCESSED",
+      refundedTotalAmount: FieldValue.increment(refundAmount),
       "payment.status": "REFUNDED",
       refund: {
         refundId: refundResult.refundId,
         amount: refundAmount,
         currency: "INR",
-        status: refundResult.status,
+        status: refundResult.status || "processed",
         processedAt: FieldValue.serverTimestamp(),
         processedBy: caller.uid,
-        reason: body.reason || "Admin cancellation refund",
+        reason: String(body.reason || "Admin cancellation refund").slice(0, 240),
       },
       updatedAt: FieldValue.serverTimestamp(),
     });
 
-    const customerId = String(booking.customerId || "").trim();
     if (customerId) {
       await notifyUser({
         collection: "customers",
@@ -105,7 +150,7 @@ export async function POST(req: NextRequest) {
         type: "payment",
         bookingId,
         title: "Refund Processed",
-        body: `Your refund of ₹${refundAmount.toLocaleString("en-IN")} for booking ${String(booking.bookingCode || bookingId.slice(0, 8))} has been initiated.`,
+        body: `Your refund of ₹${refundAmount.toLocaleString("en-IN")} for booking ${bookingCode} has been initiated.`,
         link: `/dashboard/bookings?bookingId=${encodeURIComponent(bookingId)}`,
         dedupeKey: `cust_refund_${bookingId}_${refundResult.refundId}`,
       }).catch(() => undefined);

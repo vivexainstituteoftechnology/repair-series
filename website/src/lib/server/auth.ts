@@ -130,8 +130,10 @@ export async function requireApiCaller(req: NextRequest): Promise<ApiCaller> {
       const adminRole = String(adminSnap.data()?.role ?? "").trim();
       return { uid, role: "admin", adminRole };
     }
-    const techSnap = await db.doc(`technicians/${uid}`).get();
-    const customerSnap = await db.doc(`customers/${uid}`).get();
+    const [techSnap, customerSnap] = await Promise.all([
+      db.doc(`technicians/${uid}`).get(),
+      db.doc(`customers/${uid}`).get(),
+    ]);
     if (techSnap.exists && customerSnap.exists) {
       return { uid, role: "customer" };
     }
@@ -153,19 +155,12 @@ export async function requireApiCaller(req: NextRequest): Promise<ApiCaller> {
       } catch {
         /* customer cannot read adminUsers */
       }
-      let customerDoc: Record<string, unknown> | null = null;
-      try {
-        customerDoc = await getDocumentWithUserToken(token, `customers/${uid}`);
-      } catch {
-        /* optional */
-      }
-      try {
-        const techDoc = await getDocumentWithUserToken(token, `technicians/${uid}`);
-        if (techDoc && customerDoc) return { uid, role: "customer" };
-        if (techDoc) return { uid, role: "technician" };
-      } catch {
-        /* not a technician */
-      }
+      const [customerDoc, techDoc] = await Promise.all([
+        getDocumentWithUserToken(token, `customers/${uid}`).catch(() => null),
+        getDocumentWithUserToken(token, `technicians/${uid}`).catch(() => null),
+      ]);
+      if (techDoc && customerDoc) return { uid, role: "customer" };
+      if (techDoc) return { uid, role: "technician" };
       return { uid, role: "customer" };
     }
     throw err;

@@ -1,64 +1,101 @@
 import { NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { requireApiCaller, requireAdminOrInternal } from "@/lib/server/auth";
+import { hasAdminRole, requireApiCaller, type ApiCaller } from "@/lib/server/auth";
 import { apiOptions, jsonWithCors } from "@/lib/server/http";
 import { createRouteLogger } from "@/lib/server/logger";
 import { enforceRateLimit } from "@/lib/server/rateLimit";
 
 export const runtime = "nodejs";
 
+const SUPPORT_ADMIN_ROLES = [
+  "superAdmin",
+  "bookingManager",
+  "technicianManager",
+  "supportManager",
+];
+
 export function OPTIONS(req: NextRequest) {
   return apiOptions(req);
+}
+
+function isAllowedChatImageUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" && parsed.hostname === "res.cloudinary.com";
+  } catch {
+    return false;
+  }
 }
 
 async function canAccessConversation(
   db: ReturnType<typeof getAdminDb>,
   convId: string,
-  caller: { uid: string; role: string },
+  caller: ApiCaller,
   bookingId?: string,
-): Promise<{ allowed: boolean; exists: boolean; participantIds: string[] }> {
-  const isAdmin = caller.role === "admin" || caller.role === "internal";
+): Promise<{
+  allowed: boolean;
+  exists: boolean;
+  participantIds: string[];
+  ownerUserId?: string;
+  technicianId?: string;
+  isBookingConv: boolean;
+}> {
+  const isAdmin = hasAdminRole(caller, SUPPORT_ADMIN_ROLES);
   const snap = await db.doc(`supportConversations/${convId}`).get();
   if (snap.exists) {
     const data = (snap.data() || {}) as Record<string, unknown>;
     const participants = Array.isArray(data.participantIds)
       ? data.participantIds.map((p) => String(p))
       : [];
+    const isBookingConv = String(data.type || "") === "booking" || convId.startsWith("booking_");
     return {
       allowed: isAdmin || participants.includes(caller.uid),
       exists: true,
       participantIds: participants,
+      ownerUserId: String(data.userId || ""),
+      technicianId: String(data.technicianId || ""),
+      isBookingConv,
     };
   }
 
-  // Allow creator for their own deterministic conversation ID
+  // Only allow exact deterministic support conversation IDs for the caller's own UID
   if (
-    isAdmin ||
     convId === `customer_support_${caller.uid}` ||
     convId === `partner_support_${caller.uid}`
   ) {
-    return { allowed: true, exists: false, participantIds: [caller.uid] };
+    return {
+      allowed: true,
+      exists: false,
+      participantIds: [caller.uid],
+      ownerUserId: caller.uid,
+      isBookingConv: false,
+    };
   }
 
-  if (convId.startsWith("booking_") || bookingId) {
-    const bId = bookingId || convId.replace(/^booking_/, "");
-    const bSnap = await db.doc(`bookings/${bId}`).get();
+  if (convId.startsWith("booking_")) {
+    const derivedBookingId = convId.slice("booking_".length).trim();
+    if (!derivedBookingId || (bookingId && bookingId !== derivedBookingId)) {
+      return { allowed: false, exists: false, participantIds: [], isBookingConv: true };
+    }
+    const bSnap = await db.doc(`bookings/${derivedBookingId}`).get();
     if (bSnap.exists) {
       const b = (bSnap.data() || {}) as Record<string, unknown>;
-      const participants = [
-        b.customerId ? String(b.customerId) : "",
-        b.technicianId ? String(b.technicianId) : "",
-      ].filter(Boolean);
+      const customerId = b.customerId ? String(b.customerId) : "";
+      const technicianId = b.technicianId ? String(b.technicianId) : "";
+      const participants = [customerId, technicianId].filter(Boolean);
       return {
         allowed: isAdmin || participants.includes(caller.uid),
         exists: false,
-        participantIds: Array.from(new Set([...participants, caller.uid])),
+        participantIds: Array.from(new Set(participants)),
+        ownerUserId: customerId,
+        technicianId,
+        isBookingConv: true,
       };
     }
   }
 
-  return { allowed: false, exists: false, participantIds: [] };
+  return { allowed: false, exists: false, participantIds: [], isBookingConv: false };
 }
 
 export async function GET(req: NextRequest) {
@@ -69,8 +106,12 @@ export async function GET(req: NextRequest) {
     const mode = searchParams.get("mode") || "messages";
     const db = getAdminDb();
 
+    const isAdmin = hasAdminRole(caller, SUPPORT_ADMIN_ROLES);
+
     if (mode === "inbox") {
-      requireAdminOrInternal(caller);
+      if (!isAdmin) {
+        return jsonWithCors(req, { error: "Forbidden" }, { status: 403 });
+      }
       const snap = await db
         .collection("supportConversations")
         .orderBy("lastMessageAt", "desc")
@@ -123,11 +164,16 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    // Clear unread counter for caller
-    const isAdmin = caller.role === "admin" || caller.role === "internal";
+    // Clear unread counter strictly for the caller's side (never let partner clear customer's unreadByUser)
+    const unreadPatch = isAdmin
+      ? { unreadByAdmin: 0 }
+      : access.isBookingConv && caller.uid !== access.ownerUserId
+        ? { unreadByPartner: 0 }
+        : { unreadByUser: 0 };
+
     await db
       .doc(`supportConversations/${convId}`)
-      .set(isAdmin ? { unreadByAdmin: 0 } : { unreadByUser: 0 }, { merge: true })
+      .set(unreadPatch, { merge: true })
       .catch(() => {});
 
     return jsonWithCors(req, { ok: true, messages });
@@ -176,9 +222,12 @@ export async function POST(req: NextRequest) {
     }
 
     const db = getAdminDb();
+    const isAdmin = hasAdminRole(caller, SUPPORT_ADMIN_ROLES);
 
     if (body.action === "status") {
-      requireAdminOrInternal(caller);
+      if (!isAdmin) {
+        return jsonWithCors(req, { error: "Forbidden" }, { status: 403 });
+      }
       const nextStatus = body.status === "resolved" ? "resolved" : "open";
       await db.doc(`supportConversations/${convId}`).set(
         { status: nextStatus, updatedAt: FieldValue.serverTimestamp() },
@@ -201,11 +250,17 @@ export async function POST(req: NextRequest) {
     if (msgType === "image" && !imageUrl) {
       return jsonWithCors(req, { error: "imageUrl is required" }, { status: 400 });
     }
+    if (imageUrl && !isAllowedChatImageUrl(imageUrl)) {
+      return jsonWithCors(
+        req,
+        { error: "Invalid image URL. Only verified HTTPS Cloudinary uploads are allowed." },
+        { status: 400 },
+      );
+    }
 
-    const isAdmin = caller.role === "admin" || caller.role === "internal";
     const senderRole = isAdmin
       ? "admin"
-      : caller.role === "technician"
+      : caller.role === "technician" || (access.isBookingConv && caller.uid === access.technicianId)
         ? "technician"
         : "customer";
 
@@ -214,23 +269,24 @@ export async function POST(req: NextRequest) {
       await convRef.set(
         {
           type:
-            body.convType ||
-            (convId.startsWith("booking_")
+            convId.startsWith("booking_")
               ? "booking"
-              : convId.startsWith("partner_")
+              : convId.startsWith("partner_support_")
                 ? "partner_support"
-                : "customer_support"),
-          ...(body.bookingId ? { bookingId: body.bookingId } : {}),
-          ...(body.category ? { category: body.category } : {}),
-          userId: caller.uid,
+                : "customer_support",
+          ...(convId.startsWith("booking_") ? { bookingId: convId.slice("booking_".length) } : {}),
+          ...(body.category ? { category: String(body.category).slice(0, 80) } : {}),
+          userId: access.ownerUserId || caller.uid,
+          ...(access.technicianId ? { technicianId: access.technicianId } : {}),
           userRole: senderRole === "admin" ? "customer" : senderRole,
-          userName: String(body.userName || (senderRole === "technician" ? "Partner" : "Customer")),
+          userName: String(body.userName || (senderRole === "technician" ? "Partner" : "Customer")).slice(0, 100),
           participantIds: access.participantIds,
           status: "open",
           lastMessageText: "",
           lastMessageType: msgType,
           lastMessageAt: FieldValue.serverTimestamp(),
           unreadByUser: 0,
+          unreadByPartner: 0,
           unreadByAdmin: 0,
           createdAt: FieldValue.serverTimestamp(),
           updatedAt: FieldValue.serverTimestamp(),
@@ -249,14 +305,24 @@ export async function POST(req: NextRequest) {
       createdAt: FieldValue.serverTimestamp(),
     });
 
+    const unreadBump = isAdmin
+      ? {
+          unreadByUser: FieldValue.increment(1),
+          ...(access.isBookingConv ? { unreadByPartner: FieldValue.increment(1) } : {}),
+          assignedAdminId: caller.uid,
+        }
+      : access.isBookingConv
+        ? caller.uid === access.ownerUserId
+          ? { unreadByPartner: FieldValue.increment(1), unreadByAdmin: FieldValue.increment(1), status: "open" }
+          : { unreadByUser: FieldValue.increment(1), unreadByAdmin: FieldValue.increment(1), status: "open" }
+        : { unreadByAdmin: FieldValue.increment(1), status: "open" };
+
     await convRef.set(
       {
         lastMessageText: msgType === "image" ? "📷 Photo" : textVal.slice(0, 120),
         lastMessageType: msgType,
         lastMessageAt: FieldValue.serverTimestamp(),
-        ...(isAdmin
-          ? { unreadByUser: FieldValue.increment(1), assignedAdminId: caller.uid }
-          : { unreadByAdmin: FieldValue.increment(1), status: "open" }),
+        ...unreadBump,
         updatedAt: FieldValue.serverTimestamp(),
       },
       { merge: true },

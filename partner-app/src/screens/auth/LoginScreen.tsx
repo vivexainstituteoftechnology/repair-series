@@ -65,8 +65,8 @@ export const LoginScreen = ({ navigation }: any) => {
       setOtp("");
       setInfo(
         res.maskedEmail
-          ? `6-digit OTP sent for +91 ${cleanPhone} (verification delivered to ${res.maskedEmail}).`
-          : `6-digit verification OTP sent to +91 ${cleanPhone}.`,
+          ? `6-digit OTP sent to your registered email (${res.maskedEmail}). Check Inbox or Spam.`
+          : "6-digit verification OTP sent to your registered partner email.",
       );
     } catch (err: any) {
       setError(err?.message || "Network error while sending OTP. Please retry.");
@@ -115,16 +115,16 @@ export const LoginScreen = ({ navigation }: any) => {
               <Text style={styles.partnerBadgeText}>PARTNER APP</Text>
             </View>
             <Text style={styles.brandSubtitle}>
-              Sign in securely with your registered mobile number & OTP
+              Sign in securely with your registered mobile number (OTP sent to your linked email)
             </Text>
           </View>
 
           {/* Phone + OTP Login Card */}
           <View style={styles.card}>
-            <Text style={styles.cardHeading}>Phone Number Sign In</Text>
+            <Text style={styles.cardHeading}>Partner Sign In</Text>
             <Text style={styles.cardSubtext}>
-              Enter your 10-digit registered mobile number to receive a one-time
-              verification code.
+              Enter your 10-digit registered mobile number. We will send a 6-digit verification
+              code to the email address linked to your partner account.
             </Text>
 
             <Text style={styles.label}>Mobile Number</Text>

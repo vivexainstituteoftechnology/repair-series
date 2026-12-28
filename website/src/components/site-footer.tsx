@@ -164,7 +164,7 @@ export function SiteFooter() {
             {/* App Badges */}
             <div className="flex flex-col gap-3">
               <a
-                href="https://play.google.com/store/apps/details?id=com.repairseries.user"
+                href="https://play.google.com/store/apps/details?id=com.repairseries.app"
                 className="inline-flex h-[42px] w-[140px] items-center gap-2 rounded bg-black px-3 py-1 text-white transition-opacity hover:opacity-85"
               >
                 <PlayStoreIcon className="size-6 text-white" />

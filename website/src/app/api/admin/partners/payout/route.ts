@@ -25,7 +25,7 @@ function normalizeMethod(raw: unknown): AdminPayoutMethod {
 export async function POST(req: NextRequest) {
   try {
     const caller = await requireApiCaller(req);
-    await assertAdminPanelCaller(caller);
+    await assertAdminPanelCaller(caller, ["superAdmin"]);
 
     const body = (await req.json().catch(() => ({}))) as {
       partnerId?: string;
@@ -44,9 +44,14 @@ export async function POST(req: NextRequest) {
         : Math.round(Number(body.amountRupees || 0) * 100);
 
     const paymentMethod = normalizeMethod(body.paymentMethod);
-    const idempotencyKey =
-      String(body.idempotencyKey || "").trim() ||
-      `admin_payout:${partnerId}:${caller.uid}:${amountPaise}:${paymentMethod}:${Date.now()}`;
+    const idempotencyKey = String(body.idempotencyKey || "").trim();
+    if (!idempotencyKey || idempotencyKey.length < 8) {
+      return jsonWithCors(
+        req,
+        { error: "A unique idempotencyKey (min 8 chars) is required to prevent duplicate payouts." },
+        { status: 400 },
+      );
+    }
 
     const db = getAdminDb();
     const result = await recordAdminPartnerPayout(db, {

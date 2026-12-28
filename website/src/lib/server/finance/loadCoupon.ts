@@ -35,12 +35,14 @@ async function findCouponDoc(
   db: Firestore,
   code: string,
 ): Promise<Record<string, unknown> | null> {
-  const coupons = await db.collection("coupons").where("code", "==", code).limit(1).get();
+  const [coupons, offers] = await Promise.all([
+    db.collection("coupons").where("code", "==", code).limit(1).get(),
+    db.collection("offers").where("code", "==", code).limit(1).get(),
+  ]);
   if (!coupons.empty) {
     const d = coupons.docs[0];
     return { id: d.id, ...d.data() };
   }
-  const offers = await db.collection("offers").where("code", "==", code).limit(1).get();
   if (!offers.empty) {
     const d = offers.docs[0];
     return { id: d.id, ...d.data() };

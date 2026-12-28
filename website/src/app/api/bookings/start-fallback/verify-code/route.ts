@@ -79,7 +79,13 @@ export async function POST(req: NextRequest) {
     requirePartnerBookingAccess(caller, booking);
 
     const curStatus = String(booking.status || "").toLowerCase();
-    if (curStatus === "cancelled" || curStatus === "completed") {
+    if (
+      curStatus === "cancelled" ||
+      curStatus === "canceled" ||
+      curStatus === "completed" ||
+      curStatus === "visit only" ||
+      curStatus === "visit_only"
+    ) {
       return jsonWithCors(req, { error: `Cannot start a ${curStatus} booking.` }, { status: 400 });
     }
 
@@ -96,12 +102,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const isCloudinaryHttps = (u: string) => {
+      try {
+        const p = new URL(u);
+        return p.protocol === "https:" && p.hostname === "res.cloudinary.com";
+      } catch {
+        return false;
+      }
+    };
     const existingStartPhotoUrl = String(
       (booking.startPhoto as { url?: string } | undefined)?.url || "",
     ).trim();
-    const resolvedStartPhotoUrl = /^https?:\/\//i.test(bodyPhotoUrl)
+    const resolvedStartPhotoUrl = isCloudinaryHttps(bodyPhotoUrl)
       ? bodyPhotoUrl
-      : /^https?:\/\//i.test(existingStartPhotoUrl)
+      : isCloudinaryHttps(existingStartPhotoUrl)
         ? existingStartPhotoUrl
         : "";
     if (!resolvedStartPhotoUrl) {
@@ -140,6 +154,19 @@ export async function POST(req: NextRequest) {
     await db.runTransaction(async (tx) => {
       const txSnap = await tx.get(ref);
       const txData = (txSnap.data() || {}) as Record<string, unknown>;
+      const txStatus = String(txData.status || "").toLowerCase();
+      if (
+        txStatus === "cancelled" ||
+        txStatus === "canceled" ||
+        txStatus === "completed" ||
+        txStatus === "visit only" ||
+        txStatus === "visit_only"
+      ) {
+        throw Object.assign(new Error(`Cannot start a ${txStatus} booking.`), {
+          status: 409,
+          code: "BOOKING_CLOSED",
+        });
+      }
       const meta = txData.adminStartFallbackCode as Record<string, unknown> | undefined;
       if (!meta || !meta.codeHash) {
         throw Object.assign(
@@ -181,8 +208,13 @@ export async function POST(req: NextRequest) {
       const nowIso = new Date().toISOString();
       tx.update(ref, {
         otp: FieldValue.delete(),
+        startOtp: FieldValue.delete(),
+        otpHash: FieldValue.delete(),
+        otpSalt: FieldValue.delete(),
+        otpActive: FieldValue.delete(),
         otpExpiresAt: FieldValue.delete(),
         otpAttemptCount: FieldValue.delete(),
+        otpLockedUntil: FieldValue.delete(),
         status: "InProgress",
         lifecycleStatus: LIFECYCLE.JOB_STARTED,
         adminStartFallbackCode: {
@@ -205,6 +237,7 @@ export async function POST(req: NextRequest) {
         jobStartedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       });
+      tx.delete(db.doc(`bookings/${bookingId}/private/startOtp`));
     });
 
     await db.collection(`bookings/${bookingId}/startFallbackLogs`).add({

@@ -87,6 +87,22 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const bookingStatusLower = String(booking.status || "").toLowerCase();
+      const bookingLifecycleUpper = String(booking.lifecycleStatus || "").toUpperCase();
+      if (
+        bookingStatusLower === "cancelled" ||
+        bookingStatusLower === "canceled" ||
+        bookingStatusLower === "completed" ||
+        bookingStatusLower === "visit only" ||
+        bookingStatusLower === "visit_only" ||
+        bookingLifecycleUpper === LIFECYCLE.VISIT_ONLY
+      ) {
+        throw Object.assign(
+          new Error(`Cannot respond to change request on a ${booking.status || "closed"} booking.`),
+          { status: 409 },
+        );
+      }
+
       const ear = booking.extrasApprovalRequest as Record<string, unknown> | undefined;
       if (!ear || typeof ear !== "object") {
         throw Object.assign(new Error("No pending change request found."), { status: 400 });

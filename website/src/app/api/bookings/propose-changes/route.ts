@@ -67,11 +67,19 @@ export async function POST(req: NextRequest) {
     requirePartnerBookingAccess(caller, booking);
 
     const st = String(booking.status || "").toLowerCase();
-    if (st === "cancelled" || st === "completed") {
+    const lc = String(booking.lifecycleStatus || "").toUpperCase();
+    if (
+      st === "cancelled" ||
+      st === "canceled" ||
+      st === "completed" ||
+      st === "visit only" ||
+      st === "visit_only" ||
+      lc === LIFECYCLE.VISIT_ONLY
+    ) {
       return jsonWithCors(
         req,
-        { error: `Cannot modify a ${st} booking.` },
-        { status: 400 },
+        { error: `Cannot modify a ${booking.status || "closed"} booking.` },
+        { status: 409 },
       );
     }
 
@@ -186,7 +194,7 @@ export async function POST(req: NextRequest) {
       }
 
       const requiresVariation = Boolean(svcData.hasVariations) || activeVars.length > 0;
-      if (requiresVariation && !matchedVar) {
+      if ((requiresVariation || repVariationId) && !matchedVar) {
         return jsonWithCors(
           req,
           { error: "Please select a valid service variation before submitting." },
@@ -236,13 +244,22 @@ export async function POST(req: NextRequest) {
     }
 
     const resolveCatalogItems = async (items: Array<{ id: string; quantity: number }>, kind: "spare" | "additional") => {
+      if (items.length === 0) return [];
+      const addSnaps = await db.getAll(...items.map((item) => db.doc(`additionalServices/${item.id}`)));
+      const missingIndices = addSnaps
+        .map((s, idx) => (!s.exists ? idx : -1))
+        .filter((idx) => idx >= 0);
+      const fallbackSnaps = missingIndices.length
+        ? await db.getAll(...missingIndices.map((idx) => db.doc(`services/${items[idx]!.id}`)))
+        : [];
+      const fallbackByIdx = new Map<number, (typeof fallbackSnaps)[number]>();
+      missingIndices.forEach((origIdx, fIdx) => fallbackByIdx.set(origIdx, fallbackSnaps[fIdx]!));
+
       const out: Array<Record<string, unknown>> = [];
-      for (const item of items) {
-        let docSnap = await db.doc(`additionalServices/${item.id}`).get();
-        if (!docSnap.exists) {
-          docSnap = await db.doc(`services/${item.id}`).get();
-        }
-        if (!docSnap.exists) {
+      for (let i = 0; i < items.length; i += 1) {
+        const item = items[i]!;
+        const docSnap = addSnaps[i]?.exists ? addSnaps[i]! : fallbackByIdx.get(i);
+        if (!docSnap?.exists) {
           throw Object.assign(new Error(`Catalog item ${item.id} not found`), { status: 404 });
         }
         const d = (docSnap.data() || {}) as Record<string, unknown>;

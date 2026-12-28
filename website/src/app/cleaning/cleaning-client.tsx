@@ -31,6 +31,19 @@ export function CleaningPageClient() {
   const [serviceCategories, setServiceCategories] = useState<DocRow[]>([]);
   const [banners, setBanners] = useState<HomeBannerDoc[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isDesktop, setIsDesktop] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      queueMicrotask(() => setIsDesktop(false));
+      return;
+    }
+    const mq = window.matchMedia("(min-width: 768px)");
+    const sync = () => setIsDesktop(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -159,9 +172,9 @@ export function CleaningPageClient() {
           </div>
         ) : (
           <>
-            {/* Mobile dynamic CMS sections */}
-            <div className="md:hidden space-y-6">
-              {hasConfiguredMobile ? (
+            {/* Mount ONLY the active breakpoint CMS tree so banners/sections never double-download */}
+            {isDesktop === false && hasConfiguredMobile ? (
+              <div className="space-y-6">
                 <DynamicHomeSections
                   variant="mobile"
                   platform="mobileWeb"
@@ -173,12 +186,11 @@ export function CleaningPageClient() {
                   extraCatalog={{ serviceTypes, serviceCategories }}
                   banners={banners}
                 />
-              ) : null}
-            </div>
+              </div>
+            ) : null}
 
-            {/* Desktop dynamic CMS sections */}
-            <div className="hidden md:block space-y-8">
-              {hasConfiguredDesktop ? (
+            {isDesktop === true && hasConfiguredDesktop ? (
+              <div className="space-y-8">
                 <DynamicHomeSections
                   variant="desktop"
                   platform="desktopWeb"
@@ -190,8 +202,8 @@ export function CleaningPageClient() {
                   extraCatalog={{ serviceTypes, serviceCategories }}
                   banners={banners}
                 />
-              ) : null}
-            </div>
+              </div>
+            ) : null}
 
             {/* Fallback active cleaning services slider when Admin sections are not configured yet */}
             {((!hasConfiguredMobile && !hasConfiguredDesktop) ||

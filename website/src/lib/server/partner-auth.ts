@@ -88,18 +88,21 @@ export async function verifyFirebaseEmailPassword(
     });
   }
 
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10_000);
   const res = await fetch(
     `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: ctrl.signal,
       body: JSON.stringify({
         email: email.trim(),
         password,
         returnSecureToken: true,
       }),
     },
-  );
+  ).finally(() => clearTimeout(timer));
   const payload = (await res.json().catch(() => ({}))) as {
     localId?: string;
     idToken?: string;
@@ -161,12 +164,13 @@ export async function ensurePartnerFirebaseUser(
 }
 
 function hashPartnerOtp(partnerId: string, otp: string): string {
-  const pepper = String(
-    process.env.CHAT_SSO_SECRET ||
-      process.env.RAZORPAY_KEY_SECRET ||
-      process.env.NEXT_PUBLIC_FIREBASE_API_KEY ||
-      "repair-series-partner-otp",
-  );
+  const pepper = String(process.env.PARTNER_OTP_SECRET || "").trim();
+  if (!pepper) {
+    throw Object.assign(
+      new Error("Partner OTP secret is not configured on the server"),
+      { status: 503, code: "OTP_SECRET_MISSING" },
+    );
+  }
   return crypto.createHmac("sha256", pepper).update(`${partnerId}:${otp}`).digest("hex");
 }
 
@@ -230,12 +234,15 @@ export async function sendPartnerLoginEmailOtp(
     String(process.env.RESEND_FROM_EMAIL || "").trim() ||
     "Repair Series <onboarding@resend.dev>";
 
+  const mailCtrl = new AbortController();
+  const mailTimer = setTimeout(() => mailCtrl.abort(), 10_000);
   const mailRes = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${resendKey}`,
       "Content-Type": "application/json",
     },
+    signal: mailCtrl.signal,
     body: JSON.stringify({
       from: fromEmail,
       to: [email],
@@ -255,7 +262,7 @@ export async function sendPartnerLoginEmailOtp(
         </div>
       `,
     }),
-  });
+  }).finally(() => clearTimeout(mailTimer));
 
   if (!mailRes.ok) {
     const errJson = (await mailRes.json().catch(() => ({}))) as { message?: string };
@@ -298,38 +305,42 @@ export async function verifyPartnerLoginEmailOtp(
   }
 
   const otpRef = db.doc(`partnerLoginOtps/${rec.id}`);
-  const snap = await otpRef.get();
-  const data = snap.data();
-  if (!snap.exists || !data?.otpHash) {
-    throw Object.assign(new Error("No active OTP request found. Request a new code."), { status: 400 });
-  }
-
-  const expiresAtMs = Number(data.expiresAtMs || 0);
-  if (!expiresAtMs || Date.now() > expiresAtMs) {
-    await otpRef.delete().catch(() => undefined);
-    throw Object.assign(new Error("This OTP has expired. Request a new code."), { status: 400 });
-  }
-
-  const attempts = Number(data.attempts || 0);
-  if (attempts >= 5) {
-    throw Object.assign(new Error("Too many incorrect OTP attempts. Request a new code."), {
-      status: 429,
-    });
-  }
-
-  const expectedHash = String(data.otpHash);
   const actualHash = hashPartnerOtp(rec.id, cleanOtp);
-  if (!constantTimeHexEqual(expectedHash, actualHash)) {
-    await otpRef.update({
-      attempts: FieldValue.increment(1),
-      updatedAt: FieldValue.serverTimestamp(),
-    });
-    throw Object.assign(new Error("Invalid OTP. Please check your email and try again."), {
-      status: 400,
-    });
-  }
 
-  await otpRef.delete().catch(() => undefined);
+  const txOutcome = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(otpRef);
+    const data = snap.data();
+    if (!snap.exists || !data?.otpHash) {
+      return { status: 400, error: "No active OTP request found. Request a new code." };
+    }
+
+    const expiresAtMs = Number(data.expiresAtMs || 0);
+    if (!expiresAtMs || Date.now() > expiresAtMs) {
+      tx.delete(otpRef);
+      return { status: 400, error: "This OTP has expired. Request a new code." };
+    }
+
+    const attempts = Number(data.attempts || 0);
+    if (attempts >= 5) {
+      return { status: 429, error: "Too many incorrect OTP attempts. Request a new code." };
+    }
+
+    const expectedHash = String(data.otpHash);
+    if (!constantTimeHexEqual(expectedHash, actualHash)) {
+      tx.update(otpRef, {
+        attempts: attempts + 1,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      return { status: 400, error: "Invalid OTP. Please check your email and try again." };
+    }
+
+    tx.delete(otpRef);
+    return { status: 200, error: "" };
+  });
+
+  if (txOutcome.status !== 200) {
+    throw Object.assign(new Error(txOutcome.error), { status: txOutcome.status });
+  }
   await ensurePartnerFirebaseUser(adminAuth, rec.id, rec.data);
   const customToken = await adminAuth.createCustomToken(rec.id);
   return { uid: rec.id, customToken, partnerData: rec.data };

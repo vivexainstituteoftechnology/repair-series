@@ -246,72 +246,88 @@ export async function sendBookingNotification(input: NotifyInput) {
 
   const results: Record<string, unknown> = { customer: null, technician: null };
 
+  const tasks: Promise<void>[] = [];
+
   if (notifyCustomer && customerId) {
-    const cSnap = await db.collection("customers").doc(customerId).get();
-    const tokens = collectTokensFromDoc(
-      cSnap.exists ? (cSnap.data() as Record<string, unknown>) : {},
+    tasks.push(
+      (async () => {
+        const cSnap = await db.collection("customers").doc(customerId).get();
+        const tokens = collectTokensFromDoc(
+          cSnap.exists ? (cSnap.data() as Record<string, unknown>) : {},
+        );
+        const title = input.title || "Booking Update";
+        const body = input.body || customerBody(input.eventType, serviceName);
+        const delivered = await deliverToTokens(tokens, {
+          title,
+          body,
+          data: {
+            type: input.eventType,
+            bookingId,
+            eventType: input.eventType,
+          },
+        });
+        await Promise.all([
+          delivered.invalid.length
+            ? pruneInvalidTokens(db, "customers", customerId, delivered.invalid)
+            : Promise.resolve(),
+          writeInbox("customers", customerId, {
+            title,
+            body,
+            eventType: input.eventType,
+            bookingId,
+          }),
+        ]);
+        results.customer = { ...delivered, tokens: tokens.length };
+      })(),
     );
-    const title = input.title || "Booking Update";
-    const body = input.body || customerBody(input.eventType, serviceName);
-    const delivered = await deliverToTokens(tokens, {
-      title,
-      body,
-      data: {
-        type: input.eventType,
-        bookingId,
-        eventType: input.eventType,
-      },
-    });
-    if (delivered.invalid.length) {
-      await pruneInvalidTokens(db, "customers", customerId, delivered.invalid);
-    }
-    await writeInbox("customers", customerId, {
-      title,
-      body,
-      eventType: input.eventType,
-      bookingId,
-    });
-    results.customer = { ...delivered, tokens: tokens.length };
   }
 
   if (notifyTech && technicianId) {
-    const tSnap = await db.collection("technicians").doc(technicianId).get();
-    const techData = tSnap.exists ? (tSnap.data() as Record<string, unknown>) : {};
-    const tokens = collectTokensFromDoc(techData);
-    const partnerLang = techData.preferredLanguage || "en";
-    const techEvent = techEventFrom(input.eventType);
-    const isNewBooking = isNewBookingEvent(techEvent) || isNewBookingEvent(input.eventType);
-    const title = input.techTitle || techTitleLocalized(partnerLang, isNewBooking);
-    const body =
-      input.techBody || techBodyLocalized(partnerLang, techEvent, serviceName, bookingCode);
-    const customerName = customerNameFromBooking(booking);
-    const location = locationFromBooking(booking);
-    const bookingTime = bookingTimeFromBooking(booking);
-    const delivered = await deliverToTokens(tokens, {
-      title,
-      body,
-      data: {
-        type: isNewBooking ? "NEW_BOOKING" : techEvent,
-        bookingId,
-        eventType: isNewBooking ? "NEW_BOOKING" : techEvent,
-        serviceName,
-        bookingCode,
-        customerName,
-        location,
-        bookingTime,
-      },
-    });
-    if (delivered.invalid.length) {
-      await pruneInvalidTokens(db, "technicians", technicianId, delivered.invalid);
-    }
-    await writeInbox("technicians", technicianId, {
-      title,
-      body,
-      eventType: techEvent,
-      bookingId,
-    });
-    results.technician = { ...delivered, tokens: tokens.length };
+    tasks.push(
+      (async () => {
+        const tSnap = await db.collection("technicians").doc(technicianId).get();
+        const techData = tSnap.exists ? (tSnap.data() as Record<string, unknown>) : {};
+        const tokens = collectTokensFromDoc(techData);
+        const partnerLang = techData.preferredLanguage || "en";
+        const techEvent = techEventFrom(input.eventType);
+        const isNewBooking = isNewBookingEvent(techEvent) || isNewBookingEvent(input.eventType);
+        const title = input.techTitle || techTitleLocalized(partnerLang, isNewBooking);
+        const body =
+          input.techBody || techBodyLocalized(partnerLang, techEvent, serviceName, bookingCode);
+        const customerName = customerNameFromBooking(booking);
+        const location = locationFromBooking(booking);
+        const bookingTime = bookingTimeFromBooking(booking);
+        const delivered = await deliverToTokens(tokens, {
+          title,
+          body,
+          data: {
+            type: isNewBooking ? "NEW_BOOKING" : techEvent,
+            bookingId,
+            eventType: isNewBooking ? "NEW_BOOKING" : techEvent,
+            serviceName,
+            bookingCode,
+            customerName,
+            location,
+            bookingTime,
+          },
+        });
+        await Promise.all([
+          delivered.invalid.length
+            ? pruneInvalidTokens(db, "technicians", technicianId, delivered.invalid)
+            : Promise.resolve(),
+          writeInbox("technicians", technicianId, {
+            title,
+            body,
+            eventType: techEvent,
+            bookingId,
+          }),
+        ]);
+        results.technician = { ...delivered, tokens: tokens.length };
+      })(),
+    );
   }
+
+  await Promise.all(tasks);
 
   await markDelivered(input, results);
   if (!input.skipOutboxDrain) {

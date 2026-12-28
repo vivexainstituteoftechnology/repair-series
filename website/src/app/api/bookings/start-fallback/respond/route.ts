@@ -100,14 +100,33 @@ export async function POST(req: NextRequest) {
         return;
       }
 
+      const curStatus = String(booking.status || "").toLowerCase();
+      if (
+        curStatus === "cancelled" ||
+        curStatus === "canceled" ||
+        curStatus === "completed" ||
+        curStatus === "visit only" ||
+        curStatus === "visit_only"
+      ) {
+        throw Object.assign(
+          new Error(`Cannot respond to fallback request on a ${booking.status} booking.`),
+          { status: 409, code: "BOOKING_CLOSED" },
+        );
+      }
+
       const startPhotoUrl = String(
         fbReq.startPhotoUrl || (booking.startPhoto as { url?: string } | undefined)?.url || "",
       ).trim();
 
       tx.update(ref, {
         otp: FieldValue.delete(),
+        startOtp: FieldValue.delete(),
+        otpHash: FieldValue.delete(),
+        otpSalt: FieldValue.delete(),
+        otpActive: FieldValue.delete(),
         otpExpiresAt: FieldValue.delete(),
         otpAttemptCount: FieldValue.delete(),
+        otpLockedUntil: FieldValue.delete(),
         status: "InProgress",
         lifecycleStatus: LIFECYCLE.JOB_STARTED,
         startFallbackRequest: {
@@ -134,6 +153,7 @@ export async function POST(req: NextRequest) {
         jobStartedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       });
+      tx.delete(db.doc(`bookings/${bookingId}/private/startOtp`));
     });
 
     if (!alreadyHandled) {

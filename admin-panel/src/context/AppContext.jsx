@@ -603,15 +603,6 @@ export function AppProvider({ children }) {
           setLoading((current) => ({ ...current, [key]: false }))
 
           if (collectionName === 'bookings') {
-            for (const change of changes) {
-              if (change.type === 'removed') continue
-              const booking = { id: change.doc.id, ...change.doc.data() }
-              if (isBookingCompleted(booking) && booking.technicianId) {
-                ensureTechnicianEarningForBooking(String(booking.technicianId), booking).catch((err) =>
-                  console.error('[ledger] ensure earning for completed booking', err),
-                )
-              }
-            }
             if (bookingsBootstrapped.current) {
               changes.forEach((change) => {
                 const booking = change.doc.data()

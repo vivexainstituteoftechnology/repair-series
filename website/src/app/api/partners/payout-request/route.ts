@@ -38,48 +38,55 @@ export async function POST(req: NextRequest) {
 
     const db = getAdminDb();
     await assertActivePartnerAccount(db, caller);
-    const walletSnap = await db.doc(`partnerWallets/${partnerId}`).get();
-    const balancePaise = Math.round(Number(walletSnap.data()?.balancePaise) || 0);
-    if (balancePaise <= 0) {
-      return jsonWithCors(req, { error: "No positive settlement balance available" }, { status: 400 });
-    }
-
-    const allPending = await db.collection(`technicians/${partnerId}/payoutRequests`).get();
-
-    let pendingPaise = 0;
-    for (const d of allPending.docs) {
-      const st = String(d.data()?.status || "pending").toUpperCase();
-      if (!OPEN_STATUSES.has(st)) continue;
-      pendingPaise += Math.round(Number(d.data()?.amountPaise ?? (Number(d.data()?.amount) || 0) * 100) || 0);
-    }
-
-    const walletPositivePaise = balancePaise;
-    const availablePaise = Math.max(0, walletPositivePaise - pendingPaise);
+    const walletRef = db.doc(`partnerWallets/${partnerId}`);
+    const payoutColRef = db.collection(`technicians/${partnerId}/payoutRequests`);
+    const requestRef = payoutColRef.doc();
     const amountPaise = Math.round(amountRupees * 100);
+    let availablePaiseAfter = 0;
 
-    if (amountPaise > availablePaise) {
-      return jsonWithCors(
-        req,
-        {
-          error: "Amount exceeds available balance after pending requests",
-          availableRupees: availablePaise / 100,
-          pendingRupees: pendingPaise / 100,
-        },
-        { status: 400 },
-      );
-    }
+    // Atomic check-and-create inside Firestore transaction prevents concurrent over-requesting
+    await db.runTransaction(async (tx) => {
+      const [walletSnap, allPending] = await Promise.all([
+        tx.get(walletRef),
+        tx.get(payoutColRef),
+      ]);
+      const balancePaise = Math.round(Number(walletSnap.data()?.balancePaise) || 0);
+      if (balancePaise <= 0) {
+        throw Object.assign(new Error("No positive settlement balance available"), { status: 400 });
+      }
 
-    const requestRef = db.collection(`technicians/${partnerId}/payoutRequests`).doc();
-    const payload = {
-      amount: amountRupees,
-      amountPaise,
-      status: "PENDING",
-      partnerId,
-      walletBalancePaise: balancePaise,
-      availablePayoutPaise: availablePaise - amountPaise,
-      createdAt: FieldValue.serverTimestamp(),
-    };
-    await requestRef.set(payload);
+      let pendingPaise = 0;
+      for (const d of allPending.docs) {
+        const st = String(d.data()?.status || "pending").toUpperCase();
+        if (!OPEN_STATUSES.has(st)) continue;
+        pendingPaise += Math.round(
+          Number(d.data()?.amountPaise ?? (Number(d.data()?.amount) || 0) * 100) || 0,
+        );
+      }
+
+      const availablePaise = Math.max(0, balancePaise - pendingPaise);
+      if (amountPaise > availablePaise) {
+        throw Object.assign(
+          new Error("Amount exceeds available balance after pending requests"),
+          {
+            status: 400,
+            availableRupees: availablePaise / 100,
+            pendingRupees: pendingPaise / 100,
+          },
+        );
+      }
+
+      availablePaiseAfter = availablePaise - amountPaise;
+      tx.set(requestRef, {
+        amount: amountRupees,
+        amountPaise,
+        status: "PENDING",
+        partnerId,
+        walletBalancePaise: balancePaise,
+        availablePayoutPaise: availablePaiseAfter,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+    });
 
     await Promise.all([
       notifyUser({
@@ -108,10 +115,21 @@ export async function POST(req: NextRequest) {
       ok: true,
       requestId: requestRef.id,
       status: "PENDING",
-      availableRupeesAfter: (availablePaise - amountPaise) / 100,
+      availableRupeesAfter: availablePaiseAfter / 100,
     });
   } catch (err) {
     const status = Number((err as { status?: number })?.status) || 500;
-    return jsonWithCors(req, { error: publicErrorMessage(err, "Could not submit payout request") }, { status });
+    const extra: Record<string, unknown> = {};
+    if ((err as { availableRupees?: number }).availableRupees != null) {
+      extra.availableRupees = (err as { availableRupees: number }).availableRupees;
+    }
+    if ((err as { pendingRupees?: number }).pendingRupees != null) {
+      extra.pendingRupees = (err as { pendingRupees: number }).pendingRupees;
+    }
+    return jsonWithCors(
+      req,
+      { error: publicErrorMessage(err, "Could not submit payout request"), ...extra },
+      { status },
+    );
   }
 }
