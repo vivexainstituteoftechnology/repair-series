@@ -9,6 +9,7 @@ import {
   assertRazorpayApiConfigured,
   createRazorpayOrder,
 } from "@/lib/payments/razorpay";
+import { normalizeRazorpayContact } from "@/lib/payments/prefill";
 
 export const runtime = "nodejs";
 
@@ -54,10 +55,29 @@ export async function POST(req: NextRequest) {
       return jsonWithCors(req, { error: "Nothing to pay" }, { status: 400 });
     }
 
+    let customerName = String(booking.customerName || "").trim();
+    let customerContact = normalizeRazorpayContact(
+      booking.customerPhone || booking.phone || "",
+    );
+    let customerEmail = String(booking.customerEmail || "").trim();
+    const bookingCustomerId = String(booking.customerId || caller.uid || "").trim();
+    if ((!customerContact || !customerName || !customerEmail) && bookingCustomerId) {
+      const custSnap = await db.doc(`customers/${bookingCustomerId}`).get().catch(() => null);
+      if (custSnap?.exists) {
+        const cust = (custSnap.data() || {}) as Record<string, unknown>;
+        if (!customerName) customerName = String(cust.name || cust.displayName || "").trim();
+        if (!customerContact) {
+          customerContact = normalizeRazorpayContact(
+            cust.phone || cust.phoneNumber || cust.mobile || "",
+          );
+        }
+        if (!customerEmail) customerEmail = String(cust.email || "").trim();
+      }
+    }
     const customerMeta = {
-      name: String(booking.customerName || "").trim(),
-      contact: String(booking.customerPhone || booking.phone || "").trim(),
-      email: String(booking.customerEmail || "").trim(),
+      name: customerName,
+      contact: customerContact,
+      email: customerEmail,
     };
     const bookingCode = String(booking.bookingCode || bookingId.slice(0, 8));
     const description = `Booking #${bookingCode} — ${String(booking.serviceName || "Service")}`;

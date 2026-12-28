@@ -3,6 +3,10 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { loadRazorpayScript } from "@/lib/payments/client-checkout";
+import {
+  RAZORPAY_UPI_INTENT_CONFIG,
+  normalizeRazorpayContact,
+} from "@/lib/payments/prefill";
 
 function WalletPayContent() {
   const params = useSearchParams();
@@ -33,6 +37,7 @@ function WalletPayContent() {
         amountPaise?: number;
         keyId?: string;
         paymentIntentId?: string;
+        partner?: { name?: string; contact?: string; email?: string };
       };
       if (!res.ok) {
         setError(json.error || "Checkout unavailable");
@@ -65,6 +70,9 @@ function WalletPayContent() {
       }
 
       const amountPaise = Math.round(Number(json.amountPaise) || 0);
+      const prefillName = String(json.partner?.name || "").trim();
+      const prefillEmail = String(json.partner?.email || "").trim();
+      const prefillContact = normalizeRazorpayContact(json.partner?.contact || "");
       const rzp = new window.Razorpay({
         key: json.keyId,
         amount: amountPaise,
@@ -74,6 +82,12 @@ function WalletPayContent() {
         ...(logoUrl ? { image: logoUrl } : {}),
         order_id: json.orderId,
         theme: { color: "#C86A37" },
+        ...RAZORPAY_UPI_INTENT_CONFIG,
+        prefill: {
+          name: prefillName,
+          email: prefillEmail,
+          contact: prefillContact,
+        },
         handler: async (resp: {
           razorpay_payment_id: string;
           razorpay_order_id: string;

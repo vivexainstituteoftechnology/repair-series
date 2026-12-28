@@ -468,9 +468,12 @@ export function CartCheckoutClient() {
     // NO live booking, NO busySlot lock, NO partnerAssignmentQueue, NO cart clear, NO notification until verified paid.
     if (preference === "PAY_NOW") {
       try {
+        const custRec = (customer || {}) as Record<string, unknown>;
         const customerName =
-          String(customer?.name || user.displayName || "").trim() || "Customer";
-        const customerPhone = String(customer?.phone || "").trim();
+          String(customer?.name || custRec.displayName || user.displayName || "").trim() || "Customer";
+        const customerPhone = String(
+          customer?.phone || custRec.phoneNumber || custRec.mobile || user.phoneNumber || "",
+        ).trim();
         if (!customerPhone) {
           throw new Error("Add a phone number in your profile before booking.");
         }

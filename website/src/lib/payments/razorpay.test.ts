@@ -9,6 +9,10 @@ import {
   verifyRazorpayPaymentSignature,
   verifyRazorpayWebhookSignature,
 } from "./razorpay";
+import {
+  RAZORPAY_UPI_INTENT_CONFIG,
+  normalizeRazorpayContact,
+} from "./prefill";
 
 const WEB_ROOT = path.resolve(import.meta.dirname, "../../..");
 const REPO_ROOT = path.resolve(WEB_ROOT, "..");
@@ -180,5 +184,28 @@ describe("razorpay end-to-end source invariants", () => {
     assert.match(webhookSrc, /confirmCheckoutIntent/);
     assert.match(cancelIntentSrc, /PENDING_PAYMENT/);
     assert.match(rulesSrc, /match \/checkoutIntents\/\{intentId\}/);
+  });
+
+  it("normalizes Indian phone contacts to +91XXXXXXXXXX and enables UPI Intent config", () => {
+    assert.equal(normalizeRazorpayContact("9876543210"), "+919876543210");
+    assert.equal(normalizeRazorpayContact("09876543210"), "+919876543210");
+    assert.equal(normalizeRazorpayContact("+91 98765-43210"), "+919876543210");
+    assert.equal(normalizeRazorpayContact("919876543210"), "+919876543210");
+    assert.equal(normalizeRazorpayContact("12345"), "");
+    assert.equal(RAZORPAY_UPI_INTENT_CONFIG.method.upi, true);
+    assert.equal(
+      RAZORPAY_UPI_INTENT_CONFIG.config.display.blocks.upi.instruments[0].flows[0],
+      "intent",
+    );
+
+    const clientCheckoutSrc = readSrc("website/src/lib/payments/client-checkout.ts");
+    const walletPaySrc = readSrc("website/src/app/partners/wallet-pay/wallet-pay-client.tsx");
+    const manifestSrc = readSrc("user-app1/android/app/src/main/AndroidManifest.xml");
+    assert.match(clientCheckoutSrc, /resolveCustomerPrefill/);
+    assert.match(clientCheckoutSrc, /RAZORPAY_UPI_INTENT_CONFIG/);
+    assert.match(walletPaySrc, /RAZORPAY_UPI_INTENT_CONFIG/);
+    assert.match(walletPaySrc, /prefill:/);
+    assert.match(manifestSrc, /com\.google\.android\.apps\.nbu\.paisa\.user/);
+    assert.match(manifestSrc, /com\.phonepe\.app/);
   });
 });

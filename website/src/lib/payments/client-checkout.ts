@@ -1,6 +1,43 @@
 "use client";
 
+import { doc, getDoc } from "firebase/firestore";
 import { getAuthClient } from "@/lib/firebase/auth";
+import { getDb } from "@/lib/firebase/firestore";
+import {
+  RAZORPAY_UPI_INTENT_CONFIG,
+  normalizeRazorpayContact,
+} from "@/lib/payments/prefill";
+
+async function resolveCustomerPrefill(
+  user: { uid: string; displayName?: string | null; phoneNumber?: string | null; email?: string | null },
+  serverCustomer?: { name?: string; contact?: string; email?: string },
+): Promise<{ name: string; contact: string; email: string }> {
+  let name = String(serverCustomer?.name || user.displayName || "").trim();
+  let contact = normalizeRazorpayContact(serverCustomer?.contact || user.phoneNumber || "");
+  let email = String(serverCustomer?.email || user.email || "").trim();
+
+  if (!contact || !name || !email) {
+    try {
+      const db = getDb();
+      if (db) {
+        const snap = await getDoc(doc(db, "customers", user.uid));
+        if (snap.exists()) {
+          const data = (snap.data() || {}) as Record<string, unknown>;
+          if (!name) name = String(data.name || data.displayName || "").trim();
+          if (!contact) {
+            contact = normalizeRazorpayContact(
+              data.phone || data.phoneNumber || data.mobile || "",
+            );
+          }
+          if (!email) email = String(data.email || "").trim();
+        }
+      }
+    } catch {
+      /* non-fatal fallback */
+    }
+  }
+  return { name, contact, email };
+}
 
 declare global {
   interface Window {
@@ -137,9 +174,7 @@ export async function launchRazorpayCustomerCheckout(params: LaunchCheckoutParam
   }
 
   const customer = (orderData.customer as { name?: string; contact?: string; email?: string } | undefined) || {};
-  const prefillName = String(customer.name || user.displayName || "").trim();
-  const prefillContact = String(customer.contact || user.phoneNumber || "").trim();
-  const prefillEmail = String(customer.email || user.email || "").trim();
+  const prefill = await resolveCustomerPrefill(user, customer);
 
   const rzp = new window.Razorpay({
     key: keyId,
@@ -150,10 +185,11 @@ export async function launchRazorpayCustomerCheckout(params: LaunchCheckoutParam
     ...(logoUrl ? { image: logoUrl } : {}),
     order_id: orderId,
     theme: { color: "#C86A37" },
+    ...RAZORPAY_UPI_INTENT_CONFIG,
     prefill: {
-      ...(prefillName ? { name: prefillName } : {}),
-      ...(prefillContact ? { contact: prefillContact } : {}),
-      ...(prefillEmail ? { email: prefillEmail } : {}),
+      name: prefill.name || "",
+      email: prefill.email || "",
+      contact: prefill.contact || "",
     },
     handler: async (resp: {
       razorpay_payment_id: string;
@@ -269,9 +305,7 @@ export async function launchRazorpayIntentCheckout(
     throw new Error("Could not load Razorpay payment gateway. Check your internet and retry.");
   }
 
-  const prefillName = String(customer?.name || user.displayName || "").trim();
-  const prefillContact = String(customer?.contact || user.phoneNumber || "").trim();
-  const prefillEmail = String(customer?.email || user.email || "").trim();
+  const prefill = await resolveCustomerPrefill(user, customer);
 
   const rzp = new window.Razorpay({
     key: keyId,
@@ -282,10 +316,11 @@ export async function launchRazorpayIntentCheckout(
     ...(logoUrl ? { image: logoUrl } : {}),
     order_id: orderId,
     theme: { color: "#C86A37" },
+    ...RAZORPAY_UPI_INTENT_CONFIG,
     prefill: {
-      ...(prefillName ? { name: prefillName } : {}),
-      ...(prefillContact ? { contact: prefillContact } : {}),
-      ...(prefillEmail ? { email: prefillEmail } : {}),
+      name: prefill.name || "",
+      email: prefill.email || "",
+      contact: prefill.contact || "",
     },
     handler: async (resp: {
       razorpay_payment_id: string;

@@ -40,6 +40,12 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() == null) {
             return;
         }
+        WebView webView = getBridge().getWebView();
+        if (webView != null && webView.getSettings() != null) {
+            webView.getSettings().setJavaScriptCanOpenWindowsAutomatically(true);
+            webView.getSettings().setDomStorageEnabled(true);
+            webView.getSettings().setSupportMultipleWindows(false);
+        }
         getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -73,7 +79,12 @@ public class MainActivity extends BridgeActivity {
             "phonepe".equals(scheme) ||
             "paytmmp".equals(scheme) ||
             "bhim".equals(scheme) ||
-            "credpay".equals(scheme)
+            "credpay".equals(scheme) ||
+            "amazonpay".equals(scheme) ||
+            "mobikwik".equals(scheme) ||
+            "freecharge".equals(scheme) ||
+            "payzapp".equals(scheme) ||
+            "superpay".equals(scheme)
         ) {
             try {
                 Intent intent = new Intent(Intent.ACTION_VIEW, uri);
@@ -88,7 +99,15 @@ public class MainActivity extends BridgeActivity {
             try {
                 Intent intent = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME);
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(intent);
+                if (intent.resolveActivity(getPackageManager()) != null) {
+                    startActivity(intent);
+                    return true;
+                }
+                String fallbackUrl = intent.getStringExtra("browser_fallback_url");
+                if (fallbackUrl != null && !fallbackUrl.isEmpty() && getBridge() != null && getBridge().getWebView() != null) {
+                    getBridge().getWebView().loadUrl(fallbackUrl);
+                    return true;
+                }
             } catch (Exception ignored) {
                 // Ignore malformed or unhandled intent URIs cleanly
             }

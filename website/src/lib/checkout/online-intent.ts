@@ -41,6 +41,7 @@ import type { BookingDraft, ServiceDoc, TechnicianDoc } from "@/lib/booking/type
 import { assignPartner } from "@/lib/server/assignment/assignPartner";
 import { sendBookingNotification } from "@/lib/notifications/send";
 import { notifyAdmins } from "@/lib/notifications/admin-notify";
+import { normalizeRazorpayContact } from "@/lib/payments/prefill";
 
 export const CHECKOUT_INTENT_TTL_MS = 30 * 60 * 1000;
 
@@ -205,8 +206,14 @@ export async function buildOnlineCheckoutIntentData(
     ]);
 
   const customerData = (custSnap.data() || {}) as Record<string, unknown>;
-  const customerName = String(params.customerName || customerData.name || "Customer").trim();
-  const customerPhone = String(params.customerPhone || customerData.phone || "").trim();
+  const customerName = String(params.customerName || customerData.name || customerData.displayName || "Customer").trim();
+  const rawPhone =
+    params.customerPhone ||
+    customerData.phone ||
+    customerData.phoneNumber ||
+    customerData.mobile ||
+    "";
+  const customerPhone = normalizeRazorpayContact(rawPhone) || String(rawPhone).trim();
   const customerEmail = String(params.customerEmail || customerData.email || "").trim();
   if (!customerPhone) {
     throw Object.assign(new Error("Add a phone number in your profile before booking."), {
