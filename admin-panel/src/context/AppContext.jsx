@@ -60,7 +60,7 @@ import {
 } from '../services/adminPush'
 import { assignPartner, freezeBookingEconomics, recordPartnerWalletPayout } from '../services/websiteApi'
 import { geocodeAddressString } from '../services/geocode'
-import { playNewBookingSiren, preloadAlertSounds } from '../utils/alertSounds'
+import { playNewBookingSiren, playUrgentRefundAlert, preloadAlertSounds } from '../utils/alertSounds'
 import { formatBookingAddressForDisplay, normalizeBookingAddressForStorage } from '../utils/bookingAddress'
 import { getBookingLatLng, getTechnicianLatLng, haversineDistanceKm, parseCoord, parseCoordLng } from '../utils/geo'
 import {
@@ -363,6 +363,35 @@ export function AppProvider({ children }) {
             markSoundPlayed(alertKey)
             const title = row.title || 'Admin Alert'
             const body = row.body || ''
+            const isRefundHighAlert =
+              row.priority === 'high' ||
+              row.eventType === 'refund_required' ||
+              row.category === 'refund'
+            if (isRefundHighAlert) {
+              const dedupeKey = row.bookingId ? `urgent-refund-${row.bookingId}` : alertKey
+              if (wasSoundPlayed(dedupeKey)) return
+              markSoundPlayed(dedupeKey)
+              toast.error(body ? `${title} — ${body}` : title, {
+                duration: 12000,
+                action: {
+                  label: 'View Refunds',
+                  onClick: () => {
+                    const base = (import.meta.env.BASE_URL || '/').replace(/\/$/, '')
+                    window.location.assign(`${base}/bookings?filter=PendingRefunds`)
+                  },
+                },
+              })
+              if (adminAlertSoundEnabledRef.current) {
+                playUrgentRefundAlert()
+              }
+              void showAdminBrowserNotification({
+                title,
+                body,
+                link: row.link || '/bookings?filter=PendingRefunds',
+                tag: dedupeKey,
+              })
+              return
+            }
             toast.info(body ? `${title}: ${body}` : title)
             if (adminAlertSoundEnabledRef.current) {
               playNotificationBeep()
@@ -610,20 +639,52 @@ export function AppProvider({ children }) {
                 const code = booking.bookingCode || id.slice(-6).toUpperCase()
                 if (change.type === 'modified') {
                   if (String(booking.status || '') === 'Cancelled') {
-                    const cancelKey = `booking-cancelled-${id}`
-                    if (!wasSoundPlayed(cancelKey)) {
-                      markSoundPlayed(cancelKey)
-                      if (adminAlertSoundEnabledRef.current) {
-                        playNotificationBeep()
-                        playFallbackAdminChime()
+                    const needsRefund = String(booking.refundStatus || '').toUpperCase() === 'PENDING'
+                    if (needsRefund) {
+                      const urgentKey = `urgent-refund-${id}`
+                      if (!wasSoundPlayed(urgentKey)) {
+                        markSoundPlayed(urgentKey)
+                        const rupees = Math.round(
+                          Number(booking.refundableAmountPaise || Number(booking.cancellation?.refundAmount || 0) * 100),
+                        ) / 100
+                        if (adminAlertSoundEnabledRef.current) {
+                          playUrgentRefundAlert()
+                        }
+                        toast.error(
+                          `URGENT: Refund Pending — ₹${rupees.toLocaleString('en-IN')} for Booking #${code}`,
+                          {
+                            duration: 12000,
+                            action: {
+                              label: 'View Refunds',
+                              onClick: () => {
+                                window.location.assign('/admin/bookings?filter=PendingRefunds')
+                              },
+                            },
+                          },
+                        )
+                        void showAdminBrowserNotification({
+                          title: `URGENT: Refund Pending (${code})`,
+                          body: `₹${rupees.toLocaleString('en-IN')} refund required for cancelled booking #${code}.`,
+                          link: '/bookings?filter=PendingRefunds',
+                          tag: urgentKey,
+                        })
                       }
-                      toast.warning(`Booking ${code} was cancelled`)
-                      void showAdminBrowserNotification({
-                        title: `Booking Cancelled (${code})`,
-                        body: `${booking.serviceName || 'Booking'} was cancelled.`,
-                        link: '/bookings',
-                        tag: cancelKey,
-                      })
+                    } else {
+                      const cancelKey = `booking-cancelled-${id}`
+                      if (!wasSoundPlayed(cancelKey)) {
+                        markSoundPlayed(cancelKey)
+                        if (adminAlertSoundEnabledRef.current) {
+                          playNotificationBeep()
+                          playFallbackAdminChime()
+                        }
+                        toast.warning(`Booking ${code} was cancelled`)
+                        void showAdminBrowserNotification({
+                          title: `Booking Cancelled (${code})`,
+                          body: `${booking.serviceName || 'Booking'} was cancelled.`,
+                          link: '/bookings',
+                          tag: cancelKey,
+                        })
+                      }
                     }
                   }
                   if (booking.pauseRequest?.status === 'PENDING') {

@@ -239,3 +239,126 @@ export function getBookingTimeline(booking: BookingDoc): TimelineStep[] {
   }
   return steps;
 }
+
+export type CustomerFourStepResult = {
+  cancelled: boolean;
+  isVisitOnly: boolean;
+  stageIndex: number; // 0 = Booked, 1 = Assigned, 2 = In Progress, 3 = Completed
+  steps: Array<{
+    key: "booked" | "assigned" | "in_progress" | "completed";
+    label: string;
+    done: boolean;
+    active: boolean;
+    at?: Date | null;
+  }>;
+};
+
+function toJsDate(raw: unknown): Date | null {
+  if (!raw) return null;
+  if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw;
+  if (typeof (raw as { toDate?: () => Date })?.toDate === "function") {
+    const d = (raw as { toDate: () => Date }).toDate();
+    return d instanceof Date && !Number.isNaN(d.getTime()) ? d : null;
+  }
+  if (typeof raw === "number" || typeof raw === "string") {
+    const d = new Date(raw);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  if (typeof raw === "object" && typeof (raw as { seconds?: number }).seconds === "number") {
+    return new Date((raw as { seconds: number }).seconds * 1000);
+  }
+  return null;
+}
+
+/**
+ * Simplified 4-step customer booking status timeline.
+ * Keeps the backend 19-state lifecycleStatus intact and maps strictly for UI display:
+ * 1. Booked  -> BOOKING_CREATED, FINDING_PARTNER, New, Pending
+ * 2. Assigned -> PARTNER_ASSIGNED, PARTNER_ACCEPTED, PARTNER_ON_THE_WAY, PARTNER_ARRIVED, Assigned
+ * 3. In Progress -> JOB_STARTED, DIAGNOSIS, ADDITIONAL_APPROVAL, WORK_IN_PROGRESS,
+ *                   JOB_PAUSE_REQUESTED, JOB_PAUSED, WORK_COMPLETED, PAYMENT_PENDING,
+ *                   InProgress, Started, Paused
+ * 4. Completed -> COMPLETED, INVOICE_GENERATED, RATED, Completed (or terminal Visit Only badge)
+ */
+export function getCustomerFourStepTimeline(booking: BookingDoc): CustomerFourStepResult {
+  const st = normalizeStatus(booking.status);
+  const lc = normalizeLifecycleStatus(booking);
+  const rec = booking as unknown as Record<string, unknown>;
+
+  const cancelled = st === "cancelled" || st === "canceled" || lc === "CANCELLED";
+  const isVisitOnly = st === "visitonly" || lc === "VISIT_ONLY";
+
+  const completed =
+    isVisitOnly ||
+    st === "completed" ||
+    lc === "COMPLETED" ||
+    lc === "INVOICE_GENERATED" ||
+    lc === "RATED";
+
+  const inProgress =
+    completed ||
+    st === "inprogress" ||
+    st === "started" ||
+    st === "processing" ||
+    st === "paused" ||
+    lc === "JOB_STARTED" ||
+    lc === "DIAGNOSIS" ||
+    lc === "ADDITIONAL_APPROVAL" ||
+    lc === "WORK_IN_PROGRESS" ||
+    lc === "JOB_PAUSE_REQUESTED" ||
+    lc === "JOB_PAUSED" ||
+    lc === "WORK_COMPLETED" ||
+    lc === "PAYMENT_PENDING";
+
+  const assigned =
+    inProgress ||
+    Boolean(booking.technicianId) ||
+    st === "assigned" ||
+    st === "accepted" ||
+    st === "partnerontheway" ||
+    st === "onway" ||
+    st === "arrived" ||
+    st === "partnerarrived" ||
+    lc === "PARTNER_ASSIGNED" ||
+    lc === "PARTNER_ACCEPTED" ||
+    lc === "PARTNER_ON_THE_WAY" ||
+    lc === "PARTNER_ARRIVED";
+
+  const stageIndex = completed ? 3 : inProgress ? 2 : assigned ? 1 : 0;
+
+  return {
+    cancelled,
+    isVisitOnly,
+    stageIndex,
+    steps: [
+      {
+        key: "booked",
+        label: "Booked",
+        done: !cancelled && stageIndex >= 0,
+        active: !cancelled && stageIndex === 0,
+        at: toJsDate(booking.createdAt),
+      },
+      {
+        key: "assigned",
+        label: "Assigned",
+        done: !cancelled && stageIndex >= 1,
+        active: !cancelled && stageIndex === 1,
+        at: toJsDate(booking.assignedAt ?? rec.partnerAcceptedAt),
+      },
+      {
+        key: "in_progress",
+        label: "In Progress",
+        done: !cancelled && stageIndex >= 2,
+        active: !cancelled && stageIndex === 2,
+        at: toJsDate(rec.jobStartedAt ?? booking.serviceStartedAt),
+      },
+      {
+        key: "completed",
+        label: isVisitOnly ? "Visit Only" : "Completed",
+        done: !cancelled && stageIndex >= 3,
+        active: !cancelled && stageIndex === 3,
+        at: toJsDate(booking.completedAt ?? rec.visitOnlyClosedAt),
+      },
+    ],
+  };
+}

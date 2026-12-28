@@ -49,8 +49,19 @@ export function AdminNotificationBell() {
     if (markAdminNotificationRead && !item.read) {
       await markAdminNotificationRead(item.id)
     }
-    navigate(item.link || '/notifications')
+    const isRefundAlert =
+      item.priority === 'high' || item.eventType === 'refund_required' || item.category === 'refund'
+    navigate(item.link || (isRefundAlert ? '/bookings?filter=PendingRefunds' : '/notifications'))
   }
+
+  const sortedNotifications = [...adminNotifications].sort((a, b) => {
+    const aHigh = a.priority === 'high' || a.eventType === 'refund_required' || a.category === 'refund'
+    const bHigh = b.priority === 'high' || b.eventType === 'refund_required' || b.category === 'refund'
+    if (aHigh !== bHigh) return aHigh ? -1 : 1
+    const aMs = typeof a.createdAt?.toDate === 'function' ? a.createdAt.toDate().getTime() : 0
+    const bMs = typeof b.createdAt?.toDate === 'function' ? b.createdAt.toDate().getTime() : 0
+    return bMs - aMs
+  })
 
   return (
     <div ref={ref} className="relative">
@@ -119,42 +130,63 @@ export function AdminNotificationBell() {
           ) : null}
 
           <div className="max-h-96 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
-            {!adminNotifications.length ? (
+            {!sortedNotifications.length ? (
               <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
                 No admin alerts yet. New bookings, KYC submissions, pause requests, payouts & settlements will appear here.
               </div>
             ) : (
-              adminNotifications.slice(0, 20).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => void handleOpenItem(item)}
-                  className={`flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/60 ${
-                    !item.read ? 'bg-orange-50/50 dark:bg-orange-950/20' : ''
-                  }`}
-                >
-                  <span
-                    className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-                      !item.read ? 'bg-orange-600' : 'bg-transparent'
+              sortedNotifications.slice(0, 20).map((item) => {
+                const isHighAlert =
+                  item.priority === 'high' ||
+                  item.eventType === 'refund_required' ||
+                  item.category === 'refund'
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => void handleOpenItem(item)}
+                    className={`flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/60 ${
+                      isHighAlert
+                        ? 'bg-red-50/90 hover:bg-red-100/80 dark:bg-red-950/35 dark:hover:bg-red-950/50'
+                        : !item.read
+                          ? 'bg-orange-50/50 dark:bg-orange-950/20'
+                          : ''
                     }`}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                        {item.title || 'Alert'}
-                      </p>
-                      <span className="shrink-0 text-[10px] text-slate-400">
-                        {formatAgo(item.createdAt)}
-                      </span>
+                  >
+                    <span
+                      className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                        isHighAlert
+                          ? 'bg-red-600'
+                          : !item.read
+                            ? 'bg-orange-600'
+                            : 'bg-transparent'
+                      }`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          {isHighAlert ? (
+                            <span className="shrink-0 rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-white">
+                              HIGH ALERT
+                            </span>
+                          ) : null}
+                          <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                            {item.title || 'Alert'}
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-[10px] text-slate-400">
+                          {formatAgo(item.createdAt)}
+                        </span>
+                      </div>
+                      {item.body ? (
+                        <p className="mt-0.5 line-clamp-2 text-xs text-slate-600 dark:text-slate-300">
+                          {item.body}
+                        </p>
+                      ) : null}
                     </div>
-                    {item.body ? (
-                      <p className="mt-0.5 line-clamp-2 text-xs text-slate-600 dark:text-slate-300">
-                        {item.body}
-                      </p>
-                    ) : null}
-                  </div>
-                </button>
-              ))
+                  </button>
+                )
+              })
             )}
           </div>
 

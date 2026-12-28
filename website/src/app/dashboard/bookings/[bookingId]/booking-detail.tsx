@@ -49,7 +49,7 @@ import {
 } from "@/lib/booking/cancellationPolicy";
 import { downloadOwnInvoicePdf } from "@/lib/invoice/download-client";
 import {
-  getBookingTimeline,
+  getCustomerFourStepTimeline,
   getEffectiveBookingStatusColor,
   getEffectiveBookingStatusLabel,
   normalizeLifecycleStatus,
@@ -377,7 +377,8 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
   }
 
   const bookingRecord = booking as unknown as Record<string, unknown>;
-  const timeline = getBookingTimeline(booking);
+  const fourStep = getCustomerFourStepTimeline(booking);
+  const timeline = fourStep.steps;
   const total = getCustomerTotal(booking);
   const serviceCharge =
     Number(booking.serviceSubtotal ?? booking.serviceAmount ?? bookingRecord.servicePrice ?? booking.amount) || 0;
@@ -673,10 +674,10 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
         </div>
       </section>
 
-      {/* 3. BOOKING STATUS TIMELINE + LIVE TRACKING */}
-      <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs sm:p-6">
+      {/* 3. BOOKING STATUS TIMELINE (4 STEPS) + REFUND TIMELINE + LIVE TRACKING */}
+      <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-extrabold text-[#0a0f1c]">Booking Status Timeline</h2>
+          <h2 className="text-base font-extrabold text-[#0a0f1c]">Booking Status</h2>
           {isCancelled ? (
             <span className="rounded-full bg-red-100 px-3 py-0.5 text-xs font-bold text-red-700">
               Cancelled
@@ -688,40 +689,59 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
           ) : null}
         </div>
 
-        <div className="mt-5 ml-2 space-y-0 border-l-2 border-[#C86A37]/25 pl-6">
-          {timeline.map((step) => (
-            <div key={step.key} className="relative pb-6 last:pb-0">
-              <span
-                className={[
-                  "absolute -left-[31px] top-0 flex size-6 items-center justify-center rounded-full ring-4 ring-white",
-                  step.done
-                    ? "bg-[#25D366] text-white"
-                    : step.active
-                      ? "bg-[#C86A37] text-white"
-                      : "bg-slate-200",
-                ].join(" ")}
-              >
-                {step.done ? <Check className="size-3.5" /> : null}
-              </span>
-              <div
-                className={[
-                  "text-sm font-bold",
-                  step.active ? "text-[#C86A37]" : "text-[#0a0f1c]",
-                ].join(" ")}
-              >
-                {step.label}
-              </div>
-              {step.at ? (
-                <div className="mt-0.5 text-xs text-[#64748b]">
-                  {formatIstDateTime(step.at)}
+        {!isCancelled ? (
+          <div className="mt-5 flex items-start justify-between gap-1 sm:gap-2">
+            {timeline.map((step, idx) => (
+              <div key={step.key} className="flex flex-1 items-start last:flex-none">
+                <div className="flex min-w-[60px] flex-col items-center text-center sm:min-w-[84px]">
+                  <span
+                    className={[
+                      "flex size-7 items-center justify-center rounded-full text-xs font-bold transition-colors",
+                      step.done
+                        ? "bg-[#C86A37] text-white"
+                        : "border border-slate-200 bg-slate-50 text-slate-400",
+                      step.active ? "ring-4 ring-[#C86A37]/20" : "",
+                    ].join(" ")}
+                  >
+                    {step.done ? <Check className="size-3.5 stroke-[3]" /> : idx + 1}
+                  </span>
+                  <div
+                    className={[
+                      "mt-2 text-[11px] font-bold leading-tight sm:text-xs",
+                      step.done || step.active ? "text-[#0a0f1c]" : "text-slate-400",
+                    ].join(" ")}
+                  >
+                    {step.label}
+                  </div>
+                  {step.at ? (
+                    <div className="mt-0.5 text-[10px] leading-tight text-[#64748b]">
+                      {formatIstDateTime(step.at)}
+                    </div>
+                  ) : null}
                 </div>
-              ) : null}
-            </div>
-          ))}
-        </div>
+                {idx < timeline.length - 1 ? (
+                  <div
+                    className={[
+                      "mx-1 mt-3.5 h-0.5 flex-1 rounded-full",
+                      timeline[idx + 1]?.done ? "bg-[#C86A37]" : "bg-slate-200",
+                    ].join(" ")}
+                  />
+                ) : null}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-[#64748b]">
+            This booking has been cancelled.
+            {(() => {
+              const cReason = String(bookingRecord.cancellationReason || "").trim();
+              return cReason ? ` Reason: ${cReason}` : "";
+            })()}
+          </p>
+        )}
 
         {!partnerAssigned && !isTerminal ? (
-          <div className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/70 p-4">
+          <div className="mt-5 flex items-start gap-3 rounded-xl border border-amber-200/80 bg-amber-50/70 p-4">
             <Sparkles className="mt-0.5 size-5 shrink-0 text-[#C86A37]" />
             <div>
               <div className="text-sm font-bold text-[#0a0f1c]">
@@ -734,6 +754,176 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
           </div>
         ) : null}
       </section>
+
+      {/* DEDICATED REFUND TIMELINE (ONLY FOR CANCELLED ONLINE-PAID BOOKINGS) */}
+      {(() => {
+        if (!isCancelled) return null;
+        const rStatus = String(bookingRecord.refundStatus || "").toUpperCase();
+        const payObj = (bookingRecord.payment as Record<string, unknown> | undefined) || {};
+        const hasRzp = Boolean(
+          String(payObj.razorpayPaymentId || bookingRecord.razorpayPaymentId || "").trim(),
+        );
+        const showRefund =
+          hasRzp && ["PENDING", "PROCESSING", "PROCESSED", "FAILED"].includes(rStatus);
+        if (!showRefund) return null;
+
+        const cancelObj = (bookingRecord.cancellation as Record<string, unknown> | undefined) || {};
+        const chargeAmt = Number(cancelObj.chargeAmount || 0);
+        const chargePct = Number(cancelObj.chargePercent || 0);
+        const refundablePaise = Math.round(
+          Number(bookingRecord.refundableAmountPaise || Number(cancelObj.refundAmount || 0) * 100),
+        );
+        const refundedPaise = Math.round(
+          Number(
+            bookingRecord.refundedAmountPaise ||
+              Number(bookingRecord.refundedTotalAmount || 0) * 100 ||
+              (rStatus === "PROCESSED" ? refundablePaise : 0),
+          ),
+        );
+        const displayRefundAmt =
+          (rStatus === "PROCESSED" ? refundedPaise : refundablePaise) / 100;
+        const refundId = String(
+          bookingRecord.refundId ||
+            (bookingRecord.refund as { refundId?: string } | undefined)?.refundId ||
+            "",
+        ).trim();
+        const refundCredited =
+          bookingRecord.refundCredited === true || Boolean(bookingRecord.refundCreditedAt);
+
+        const parseTime = (raw: unknown): string | null => {
+          if (!raw) return null;
+          const d =
+            raw instanceof Date
+              ? raw
+              : typeof (raw as { toDate?: () => Date })?.toDate === "function"
+                ? (raw as { toDate: () => Date }).toDate()
+                : new Date(raw as string | number);
+          return d && !Number.isNaN(d.getTime()) ? formatIstDateTime(d) : null;
+        };
+
+        const cancelledAtStr = parseTime(bookingRecord.cancelledAt || cancelObj.cancelledAt);
+        const processedAtStr = parseTime(
+          bookingRecord.refundProcessedAt ||
+            (bookingRecord.refund as { processedAt?: unknown } | undefined)?.processedAt,
+        );
+        const creditedAtStr = parseTime(bookingRecord.refundCreditedAt);
+
+        const isProcessed = rStatus === "PROCESSED";
+        const isPending = rStatus === "PENDING" || rStatus === "PROCESSING";
+        const isFailed = rStatus === "FAILED";
+
+        const refundSteps = [
+          {
+            key: "cancelled",
+            label: "Booking Cancelled",
+            done: true,
+            active: false,
+            meta: [
+              cancelledAtStr,
+              chargeAmt > 0
+                ? `${chargePct}% fee (₹${chargeAmt.toLocaleString("en-IN")}) deducted`
+                : "Free cancellation policy applied",
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          },
+          {
+            key: "pending",
+            label: "Refund Pending",
+            done: isProcessed,
+            active: isPending || isFailed,
+            meta: isFailed
+              ? "Refund retry queued with admin team"
+              : isPending
+                ? `Refund request sent to admin (₹${displayRefundAmt.toLocaleString("en-IN")})`
+                : `Refund initiated for ₹${displayRefundAmt.toLocaleString("en-IN")}`,
+          },
+          {
+            key: "processed",
+            label: "Refund Processed",
+            done: isProcessed,
+            active: isProcessed && !refundCredited,
+            meta: isProcessed
+              ? [
+                  `₹${displayRefundAmt.toLocaleString("en-IN")} refunded`,
+                  refundId ? `ID: ${refundId}` : "",
+                  processedAtStr || "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : "Waiting for Razorpay refund confirmation",
+          },
+          {
+            key: "credited",
+            label: "Credited to Original Payment Method",
+            done: refundCredited,
+            active: false,
+            meta: refundCredited
+              ? creditedAtStr
+                ? `Credited · ${creditedAtStr}`
+                : "Credited"
+              : isProcessed
+                ? "Usually reflects in 5–7 business days"
+                : "Pending processing",
+          },
+        ];
+
+        return (
+          <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-extrabold text-[#0a0f1c]">Refund Timeline</h2>
+              <span
+                className={[
+                  "rounded-full px-3 py-0.5 text-xs font-bold",
+                  isProcessed
+                    ? "bg-emerald-100 text-emerald-800"
+                    : isFailed
+                      ? "bg-rose-100 text-rose-700"
+                      : "bg-amber-100 text-amber-800",
+                ].join(" ")}
+              >
+                {isProcessed
+                  ? refundCredited
+                    ? "Credited"
+                    : "Refund Processed"
+                  : isFailed
+                    ? "Refund Retrying"
+                    : "Refund Pending"}
+              </span>
+            </div>
+
+            <div className="mt-5 ml-2 space-y-0 border-l-2 border-slate-200 pl-6">
+              {refundSteps.map((step) => (
+                <div key={step.key} className="relative pb-5 last:pb-0">
+                  <span
+                    className={[
+                      "absolute -left-[31px] top-0 flex size-6 items-center justify-center rounded-full ring-4 ring-white",
+                      step.done
+                        ? "bg-emerald-600 text-white"
+                        : step.active
+                          ? "bg-[#C86A37] text-white"
+                          : "bg-slate-200",
+                    ].join(" ")}
+                  >
+                    {step.done ? <Check className="size-3.5" /> : null}
+                  </span>
+                  <div
+                    className={[
+                      "text-sm font-bold",
+                      step.active ? "text-[#C86A37]" : step.done ? "text-[#0a0f1c]" : "text-slate-400",
+                    ].join(" ")}
+                  >
+                    {step.label}
+                  </div>
+                  {step.meta ? (
+                    <div className="mt-0.5 text-xs text-[#64748b]">{step.meta}</div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+      })()}
 
       {technician && !isTerminal ? (
         <LivePartnerTracking booking={booking} technician={technician} />

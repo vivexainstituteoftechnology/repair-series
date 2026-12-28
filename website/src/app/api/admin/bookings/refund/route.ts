@@ -129,19 +129,35 @@ export async function POST(req: NextRequest) {
       throw gwErr;
     }
 
+    const refundPaise = Math.round(refundAmount * 100);
+    const processedIso = new Date().toISOString();
     await bookingRef.update({
       refundStatus: "PROCESSED",
+      refundId: refundResult.refundId,
+      refundedAmountPaise: refundPaise,
       refundedTotalAmount: FieldValue.increment(refundAmount),
+      refundProcessedAt: FieldValue.serverTimestamp(),
+      refundProcessedBy: caller.uid,
+      refundError: FieldValue.delete(),
       "payment.status": "REFUNDED",
       refund: {
         refundId: refundResult.refundId,
         amount: refundAmount,
+        amountPaise: refundPaise,
         currency: "INR",
         status: refundResult.status || "processed",
         processedAt: FieldValue.serverTimestamp(),
         processedBy: caller.uid,
         reason: String(body.reason || "Admin cancellation refund").slice(0, 240),
       },
+      refundTimeline: FieldValue.arrayUnion({
+        key: "refund_processed",
+        label: "Refund Processed",
+        at: processedIso,
+        amountPaise: refundPaise,
+        refundId: refundResult.refundId,
+        note: `₹${refundAmount.toLocaleString("en-IN")} refunded via Razorpay`,
+      }),
       updatedAt: FieldValue.serverTimestamp(),
     });
 
@@ -153,8 +169,8 @@ export async function POST(req: NextRequest) {
         type: "payment",
         bookingId,
         title: "Refund Processed",
-        body: `Your refund of ₹${refundAmount.toLocaleString("en-IN")} for booking ${bookingCode} has been initiated.`,
-        link: `/dashboard/bookings?bookingId=${encodeURIComponent(bookingId)}`,
+        body: `Your refund of ₹${refundAmount.toLocaleString("en-IN")} for booking #${bookingCode} has been processed.`,
+        link: `/dashboard/bookings/${encodeURIComponent(bookingId)}`,
         dedupeKey: `cust_refund_${bookingId}_${refundResult.refundId}`,
       }).catch(() => undefined);
     }

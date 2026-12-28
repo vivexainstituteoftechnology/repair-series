@@ -17,6 +17,7 @@ import { RemoteImage as Image } from "@/components/remote-image";
 import { useAuth } from "@/hooks/use-auth";
 import { bookingDetailHref } from "@/lib/booking/routes";
 import {
+  getCustomerFourStepTimeline,
   getEffectiveBookingStatusColor,
   getEffectiveBookingStatusLabel,
   normalizeLifecycleStatus,
@@ -153,49 +154,33 @@ function matchesFilter(b: BookingDoc, key: BookingFilterKey): boolean {
   );
 }
 
-function getCompactTimeline(b: BookingDoc): {
-  cancelled: boolean;
-  steps: Array<{ label: string; done: boolean; active: boolean }>;
+function getCancelledBadgeInfo(b: BookingDoc): {
+  label: string;
+  className: string;
 } {
-  const st = normalizeStatus(b.status);
-  const lc = normalizeLifecycleStatus(b);
-  const cancelled = st === "cancelled" || st === "canceled" || lc === "CANCELLED";
-  if (cancelled) return { cancelled: true, steps: [] };
-
-  const completed =
-    st === "completed" || st === "visitonly" || lc === "COMPLETED" || lc === "VISIT_ONLY";
-  const inProgress =
-    completed ||
-    st === "inprogress" ||
-    st === "started" ||
-    st === "processing" ||
-    st === "paused" ||
-    lc === "JOB_STARTED" ||
-    lc === "WORK_IN_PROGRESS" ||
-    lc === "PAUSED";
-  const assigned =
-    inProgress ||
-    Boolean(b.technicianId) ||
-    st === "assigned" ||
-    st === "accepted" ||
-    st === "partnerontheway" ||
-    st === "onway" ||
-    st === "arrived" ||
-    st === "partnerarrived" ||
-    lc === "PARTNER_ASSIGNED" ||
-    lc === "PARTNER_ON_THE_WAY" ||
-    lc === "PARTNER_ARRIVED";
-
-  const doneLabel = st === "visitonly" || lc === "VISIT_ONLY" ? "Visit Only" : "Completed";
-
+  const rec = b as unknown as Record<string, unknown>;
+  const rStatus = String(rec.refundStatus || "").toUpperCase();
+  if (rStatus === "PROCESSED") {
+    return {
+      label: "Cancelled · Refunded",
+      className: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    };
+  }
+  if (rStatus === "PENDING" || rStatus === "PROCESSING") {
+    return {
+      label: "Cancelled · Refund Pending",
+      className: "border-amber-200 bg-amber-50 text-amber-800",
+    };
+  }
+  if (rStatus === "FAILED") {
+    return {
+      label: "Cancelled · Refund Initiating",
+      className: "border-rose-200 bg-rose-50 text-rose-700",
+    };
+  }
   return {
-    cancelled: false,
-    steps: [
-      { label: "Booked", done: true, active: !assigned },
-      { label: "Assigned", done: assigned, active: assigned && !inProgress },
-      { label: "In Progress", done: inProgress, active: inProgress && !completed },
-      { label: doneLabel, done: completed, active: completed },
-    ],
+    label: "Booking Cancelled",
+    className: "border-red-100 bg-red-50 text-red-700",
   };
 }
 
@@ -431,7 +416,8 @@ export function MyBookings() {
               ? `${serviceTitle} — ${variationTitle}`
               : serviceTitle;
             const bookedAtLabel = formatBookedAtIST(b.createdAt);
-            const timeline = getCompactTimeline(b);
+            const timeline = getCustomerFourStepTimeline(b);
+            const cancelBadge = timeline.cancelled ? getCancelledBadgeInfo(b) : null;
 
             return (
               <Link
@@ -482,12 +468,14 @@ export function MyBookings() {
                   </div>
                 </div>
 
-                {/* Bottom Section: Compact horizontal Booking Status Timeline */}
+                {/* Bottom Section: Compact 4-step Booking Status Timeline */}
                 <div className="mt-3 border-t border-slate-100 pt-3">
-                  {timeline.cancelled ? (
-                    <div className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-700 border border-red-100">
+                  {timeline.cancelled && cancelBadge ? (
+                    <div
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${cancelBadge.className}`}
+                    >
                       <XCircle className="size-3.5" />
-                      <span>Booking Cancelled</span>
+                      <span>{cancelBadge.label}</span>
                     </div>
                   ) : (
                     <div className="flex items-center justify-between gap-1">

@@ -62,3 +62,40 @@ export function preloadAlertSounds() {
 export function playNewBookingSiren() {
   playMp3Once(SOUND_URL_NEW_BOOKING)
 }
+
+/**
+ * Urgent high-alert chime for pending refunds (Web Audio double-tone + MP3 fallback).
+ * Works reliably even without a separate custom MP3 file.
+ */
+export function playUrgentRefundAlert() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext
+    if (AudioCtx) {
+      const ctx = new AudioCtx()
+      const playTone = (freq, startOffset, duration) => {
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        osc.type = 'sawtooth'
+        osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset)
+        gain.gain.setValueAtTime(0.001, ctx.currentTime + startOffset)
+        gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + startOffset + 0.02)
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + startOffset + duration)
+        osc.connect(gain)
+        gain.connect(ctx.destination)
+        osc.start(ctx.currentTime + startOffset)
+        osc.stop(ctx.currentTime + startOffset + duration)
+      }
+      playTone(880, 0, 0.18)
+      playTone(1175, 0.22, 0.22)
+      playTone(880, 0.5, 0.18)
+      playTone(1175, 0.72, 0.28)
+      setTimeout(() => {
+        ctx.close?.().catch(() => {})
+      }, 1500)
+      return
+    }
+  } catch {
+    // Fallback to MP3 below
+  }
+  playMp3Once(SOUND_URL_NEW_BOOKING)
+}

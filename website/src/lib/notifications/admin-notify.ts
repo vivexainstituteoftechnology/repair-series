@@ -20,7 +20,8 @@ export interface AdminNotifyParams {
   eventType: string;
   title: string;
   body: string;
-  category?: "booking" | "partner" | "payout" | "settlement" | "wall_panel" | "system";
+  priority?: "normal" | "high";
+  category?: "booking" | "partner" | "payout" | "settlement" | "refund" | "wall_panel" | "system";
   bookingId?: string;
   customerId?: string;
   technicianId?: string;
@@ -371,6 +372,7 @@ export async function notifyAdmins(params: AdminNotifyParams) {
 
   const inboxRef = await db.collection("adminNotifications").add({
     eventType: params.eventType,
+    priority: params.priority || "normal",
     category: params.category || "system",
     title: params.title,
     body: params.body,
@@ -417,6 +419,7 @@ export async function notifyAdmins(params: AdminNotifyParams) {
     body: params.body,
     data: {
       eventType: params.eventType,
+      priority: params.priority || "normal",
       category: params.category || "system",
       adminNotificationId: inboxRef.id,
       ...(params.bookingId ? { bookingId: params.bookingId } : {}),

@@ -7,11 +7,13 @@ import {
   bookingPaidAmount,
   cancellationFirestoreFields,
   evaluateCancellation,
+  hasVerifiedRazorpayPayment,
   isBookingOnlinePaid,
   slotStartMsFromBooking,
 } from "@/lib/booking/cancellationPolicy";
 import { releaseBookingBusySlotsTransactional } from "@/lib/server/assignment/busySlots";
 import { sendBookingNotification } from "@/lib/notifications/send";
+import { notifyAdmins } from "@/lib/notifications/admin-notify";
 
 export const runtime = "nodejs";
 
@@ -100,30 +102,41 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const evalResult = evaluateCancellation({
-      slotStartMs: slotStartMsFromBooking(data),
-      paidAmount: bookingPaidAmount(data),
-      alreadyPaid: isBookingOnlinePaid(data),
-    });
-    if (!evalResult.allowed && !isAdmin) {
-      return jsonWithCors(
-        req,
-        { error: "Cancellation is not available at the booking time." },
-        { status: 400 },
-      );
-    }
-
     const trimmedReason = String(body.reason || "").trim().slice(0, 240);
+    let evalResult: ReturnType<typeof evaluateCancellation> | null = null;
+    let refundPendingPaise = 0;
 
     await db.runTransaction(async (tx) => {
       const txSnap = await tx.get(ref);
       if (!txSnap.exists) {
         throw Object.assign(new Error("Booking not found."), { status: 404 });
       }
-      const txStatus = String(txSnap.data()?.status ?? "").trim();
+      const txData = (txSnap.data() || {}) as Record<string, unknown>;
+      const txStatus = String(txData.status ?? "").trim();
       if (!["New", "Assigned", "pending"].includes(txStatus)) {
         throw Object.assign(new Error("This booking can no longer be cancelled."), { status: 409 });
       }
+      const hasRazorpay = hasVerifiedRazorpayPayment(txData);
+      const txEval = evaluateCancellation({
+        slotStartMs: slotStartMsFromBooking(txData),
+        paidAmount: bookingPaidAmount(txData),
+        alreadyPaid: hasRazorpay,
+      });
+      if (!txEval.allowed && !isAdmin) {
+        throw Object.assign(new Error("Cancellation is not available at the booking time."), {
+          status: 400,
+        });
+      }
+      // Only trigger Razorpay refund workflow when booking has a verified online payment
+      const cancelFields = cancellationFirestoreFields(
+        hasRazorpay ? txEval : { ...txEval, refundAmount: 0 },
+      );
+      evalResult = txEval;
+      refundPendingPaise =
+        cancelFields.refundStatus === "PENDING"
+          ? Number((cancelFields as { refundableAmountPaise?: number }).refundableAmountPaise || 0)
+          : 0;
+
       tx.update(ref, {
         status: "Cancelled",
         lifecycleStatus: "CANCELLED",
@@ -131,7 +144,10 @@ export async function POST(req: NextRequest) {
         ...(trimmedReason ? { cancellationReason: trimmedReason } : {}),
         cancelledAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
-        ...cancellationFirestoreFields(evalResult),
+        ...cancelFields,
+        ...(refundPendingPaise > 0
+          ? { refundRequestedAt: FieldValue.serverTimestamp() }
+          : {}),
       });
     });
 
@@ -144,18 +160,51 @@ export async function POST(req: NextRequest) {
       }).catch(() => undefined);
     }
 
+    const bookingCode = String(data.bookingCode || bookingId.slice(-8).toUpperCase());
+    const customerName = String(data.customerName || "Customer").trim();
+    const refundableAmountRupees = Math.round(refundPendingPaise) / 100;
+
+    if (refundPendingPaise > 0) {
+      void notifyAdmins({
+        eventType: "refund_required",
+        priority: "high",
+        category: "refund",
+        bookingId,
+        customerId: ownerId,
+        title: "URGENT: Refund Pending",
+        body: `₹${refundableAmountRupees.toLocaleString("en-IN")} refund required for Booking #${bookingCode} (${customerName}).`,
+        link: "/bookings?filter=PendingRefunds",
+        data: {
+          bookingId,
+          bookingCode,
+          refundableAmountRupees: String(refundableAmountRupees),
+          refundableAmountPaise: String(refundPendingPaise),
+          customerName,
+          priority: "high",
+        },
+        dedupeKey: `admin_refund_req_${bookingId}`,
+      }).catch(() => undefined);
+    }
+
     await sendBookingNotification({
       eventType: "cancelled",
       bookingId,
       customerId: ownerId,
       technicianId: techId,
       serviceName: String(data.serviceName || ""),
-      bookingCode: String(data.bookingCode || ""),
+      bookingCode,
       audience: "both",
       force: true,
     }).catch(() => undefined);
 
-    return jsonWithCors(req, { ok: true, bookingId, status: "Cancelled" });
+    return jsonWithCors(req, {
+      ok: true,
+      bookingId,
+      status: "Cancelled",
+      refundStatus: refundPendingPaise > 0 ? "PENDING" : "NOT_REQUIRED",
+      refundableAmountPaise: refundPendingPaise,
+      cancellation: evalResult,
+    });
   } catch (err) {
     const status = Number((err as { status?: number })?.status) || 500;
     return jsonWithCors(

@@ -128,16 +128,55 @@ export function evaluateReschedule(opts: { slotStartMs: number; nowMs?: number }
   return { allowed: false, reason: "CUTOFF" };
 }
 
+export function hasVerifiedRazorpayPayment(
+  booking: Record<string, unknown> | null | undefined,
+): boolean {
+  if (!booking) return false;
+  const payment = (booking.payment as { razorpayPaymentId?: unknown; status?: unknown; method?: unknown } | undefined) || {};
+  const paymentId = String(payment.razorpayPaymentId ?? booking.razorpayPaymentId ?? "").trim();
+  const status = String(payment.status ?? booking.paymentStatus ?? "").toUpperCase();
+  const method = String(payment.method ?? "").toUpperCase();
+  return Boolean(paymentId) && (status === "PAID" || method === "ONLINE" || status === "REFUNDED");
+}
+
 export function cancellationFirestoreFields(evalResult: CancelEvaluation) {
+  const nowIso = new Date().toISOString();
+  const refundAmount = money(evalResult.refundAmount);
+  const refundableAmountPaise = Math.round(refundAmount * 100);
+  const needsRefund = refundableAmountPaise > 0;
+  const policyNote =
+    evalResult.reason === "LATE_FEE"
+      ? `${evalResult.chargePercent}% cancellation fee (₹${money(evalResult.chargeAmount)}) deducted`
+      : "Free cancellation";
+
   return {
     cancellation: {
-      cancelledAt: new Date().toISOString(),
+      cancelledAt: nowIso,
       cancelledBy: "user",
       reason: evalResult.reason,
       chargePercent: evalResult.chargePercent,
       chargeAmount: evalResult.chargeAmount,
-      refundAmount: evalResult.refundAmount,
+      refundAmount,
     },
-    refundStatus: evalResult.refundAmount > 0 ? "PENDING" : "NOT_REQUIRED",
+    refundStatus: needsRefund ? "PENDING" : "NOT_REQUIRED",
+    ...(needsRefund
+      ? {
+          refundableAmountPaise,
+          refundTimeline: [
+            {
+              key: "cancelled",
+              label: "Booking Cancelled",
+              at: nowIso,
+              note: policyNote,
+            },
+            {
+              key: "refund_pending",
+              label: "Refund Pending",
+              at: nowIso,
+              note: "Refund request sent to admin",
+            },
+          ],
+        }
+      : {}),
   };
 }

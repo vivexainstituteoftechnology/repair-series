@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { jsonWithCors, publicErrorMessage } from "@/lib/server/http";
 import { createRouteLogger } from "@/lib/server/logger";
@@ -40,6 +41,15 @@ type RazorpayWebhookPayload = {
         notes?: Record<string, string>;
       };
     };
+    refund?: {
+      entity?: {
+        id?: string;
+        payment_id?: string;
+        amount?: number;
+        status?: string;
+        notes?: Record<string, string>;
+      };
+    };
   };
 };
 
@@ -58,6 +68,52 @@ export async function POST(req: NextRequest) {
 
     const body = JSON.parse(rawBody) as RazorpayWebhookPayload;
     const event = String(body.event || "");
+    if (event === "refund.processed") {
+      const rEntity = body.payload?.refund?.entity;
+      const refundId = String(rEntity?.id || "").trim();
+      const refundPaymentId = String(rEntity?.payment_id || "").trim();
+      if (!refundId) {
+        return jsonWithCors(req, { ok: true, ignored: true });
+      }
+      const db = getAdminDb();
+      let bookingId = String(rEntity?.notes?.bookingId || "").trim();
+      if (!bookingId) {
+        const byRefund = await db
+          .collection("bookings")
+          .where("refundId", "==", refundId)
+          .limit(1)
+          .get();
+        if (!byRefund.empty) bookingId = byRefund.docs[0]!.id;
+      }
+      if (!bookingId && refundPaymentId) {
+        const byPay = await db
+          .collection("bookings")
+          .where("payment.razorpayPaymentId", "==", refundPaymentId)
+          .limit(1)
+          .get();
+        if (!byPay.empty) bookingId = byPay.docs[0]!.id;
+      }
+      if (!bookingId) {
+        log.warn("Refund webhook not mapped", { meta: { event, refundId, refundPaymentId } });
+        return jsonWithCors(req, { ok: true, ignored: true });
+      }
+      const nowIso = new Date().toISOString();
+      await db.doc(`bookings/${bookingId}`).update({
+        refundCredited: true,
+        refundCreditedAt: FieldValue.serverTimestamp(),
+        refundStatus: "PROCESSED",
+        refundTimeline: FieldValue.arrayUnion({
+          key: "refund_credited",
+          label: "Credited to Original Payment Method",
+          at: nowIso,
+          refundId,
+          note: "Credited",
+        }),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      log.info("Processed refund.processed webhook", { meta: { bookingId, refundId } });
+      return jsonWithCors(req, { ok: true, bookingId, refundId, credited: true });
+    }
     if (!["payment.captured", "payment_link.paid", "qr_code.credited"].includes(event)) {
       return jsonWithCors(req, { ok: true, ignored: true });
     }

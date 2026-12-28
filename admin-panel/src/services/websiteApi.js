@@ -106,3 +106,11 @@ export async function grantHoldPolicyException(bookingId, extendHours = 24, reas
 export async function processBookingRefund({ bookingId, amount, reason }) {
   return postWebsiteApi('/api/admin/bookings/refund', { bookingId, amount, reason }, 25000)
 }
+
+export async function processBulkBookingRefund({ refundAllPending = true, bookingIds, reason }) {
+  return postWebsiteApi(
+    '/api/admin/bookings/refund-bulk',
+    { refundAllPending, bookingIds, reason },
+    60000,
+  )
+}

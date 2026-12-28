@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button, Card, Field, Input, Modal, PageHeader, SearchInput, Select, Textarea, Badge } from '../components/ui'
 import { useApp } from '../context/useApp'
@@ -34,7 +35,7 @@ import { getBookingLatLng, getTechnicianLatLng, haversineDistanceKm, parseCoord,
 import { isTechnicianAssignable } from '../utils/technicianVerification'
 import { BookingWorkProofSection } from '../components/BookingWorkProofSection'
 import { downloadInvoicePdf, regenerateInvoice, resendInvoiceEmail } from '../services/invoiceFunctions'
-import { generateStartFallbackCode, grantHoldPolicyException, processBookingRefund } from '../services/websiteApi'
+import { generateStartFallbackCode, grantHoldPolicyException, processBookingRefund, processBulkBookingRefund } from '../services/websiteApi'
 import { mergeVariationsList } from '../utils/catalogHierarchy'
 
 async function openBookingInvoicePdf(booking) {
@@ -601,7 +602,17 @@ export function BookingsPage() {
     rankingSettings,
   } = useApp()
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
+  const [searchParams] = useSearchParams()
+  const [statusFilter, setStatusFilter] = useState(() => {
+    const f = searchParams.get('filter')
+    return f === 'PendingRefunds' ? 'PendingRefunds' : 'all'
+  })
+  useEffect(() => {
+    const f = searchParams.get('filter')
+    if (f === 'PendingRefunds') {
+      setStatusFilter('PendingRefunds')
+    }
+  }, [searchParams])
   const [modalState, setModalState] = useState({ mode: null, booking: null })
   const [selectedTechnician, setSelectedTechnician] = useState('')
   const [rescheduleAt, setRescheduleAt] = useState('')
@@ -635,6 +646,11 @@ export function BookingsPage() {
   const [refundAmount, setRefundAmount] = useState('')
   const [refundReason, setRefundReason] = useState('')
   const [refundBusy, setRefundBusy] = useState(false)
+  const [bulkRefundModalOpen, setBulkRefundModalOpen] = useState(false)
+  const [bulkRefundReason, setBulkRefundReason] = useState('Admin bulk cancellation refund')
+  const [bulkRefundBusy, setBulkRefundBusy] = useState(false)
+  const [bulkRefundSummary, setBulkRefundSummary] = useState(null)
+  const [bulkRefundTargetIds, setBulkRefundTargetIds] = useState(null)
   const activeModalBookingId = modalState.booking?.id || null
   useEffect(() => {
     setRefundFormOpen(false)
@@ -679,6 +695,34 @@ export function BookingsPage() {
     [bookings],
   )
 
+  const pendingRefundBookings = useMemo(
+    () =>
+      bookings.filter((b) => {
+        if (!isBookingCancelled(b)) return false
+        const rStatus = String(b.refundStatus || '').toUpperCase()
+        const payObj = b.payment && typeof b.payment === 'object' ? b.payment : {}
+        const hasRzp = Boolean(String(payObj.razorpayPaymentId || b.razorpayPaymentId || '').trim())
+        const paise = Math.round(
+          Number(b.refundableAmountPaise || Number(b.cancellation?.refundAmount || 0) * 100),
+        )
+        return rStatus === 'PENDING' && hasRzp && paise > 0
+      }),
+    [bookings],
+  )
+
+  const pendingRefundTotalRupees = useMemo(
+    () =>
+      Math.round(
+        pendingRefundBookings.reduce((sum, b) => {
+          const paise = Math.round(
+            Number(b.refundableAmountPaise || Number(b.cancellation?.refundAmount || 0) * 100),
+          )
+          return sum + paise
+        }, 0),
+      ) / 100,
+    [pendingRefundBookings],
+  )
+
   const sortedBookings = useMemo(
     () =>
       bookings
@@ -691,6 +735,11 @@ export function BookingsPage() {
               if (!isBookingCancelled(booking)) return false
             } else if (statusFilter === 'Overdue') {
               if (getOverdueHoldHours(booking) <= 0) return false
+            } else if (statusFilter === 'PendingRefunds') {
+              const rStatus = String(booking.refundStatus || '').toUpperCase()
+              if (!isBookingCancelled(booking) || !['PENDING', 'FAILED'].includes(rStatus)) {
+                return false
+              }
             } else if (st !== statusFilter) {
               return false
             }
@@ -1010,6 +1059,7 @@ export function BookingsPage() {
               <option value="InProgress">In progress</option>
               <option value="Paused">Paused</option>
               <option value="Overdue">Overdue (48h+)</option>
+              <option value="PendingRefunds">Pending Refunds ({pendingRefundBookings.length})</option>
               <option value="Completed">Completed</option>
               <option value="Cancelled">Cancelled</option>
             </Select>
@@ -1048,6 +1098,46 @@ export function BookingsPage() {
         }
       />
 
+      {pendingRefundBookings.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 dark:border-red-500/40 dark:bg-red-950/35">
+          <div>
+            <p className="text-sm font-bold text-red-800 dark:text-red-200">
+              URGENT: {pendingRefundBookings.length} Pending Refund
+              {pendingRefundBookings.length > 1 ? 's' : ''} (₹
+              {pendingRefundTotalRupees.toLocaleString('en-IN')})
+            </p>
+            <p className="text-xs text-red-700/90 dark:text-red-300">
+              Paid bookings cancelled by customers are waiting for Razorpay refund confirmation.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              className="border border-red-300 bg-white text-xs font-semibold text-red-700 hover:bg-red-100 dark:border-red-500/40 dark:bg-slate-900 dark:text-red-300"
+              onClick={() => setStatusFilter('PendingRefunds')}
+            >
+              View Pending
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              className="text-xs font-bold"
+              disabled={bulkRefundBusy}
+              onClick={() => {
+                setBulkRefundTargetIds(null)
+                setBulkRefundSummary(null)
+                setBulkRefundReason('Admin bulk cancellation refund')
+                setBulkRefundModalOpen(true)
+              }}
+            >
+              Refund All Pending ({pendingRefundBookings.length} · ₹
+              {pendingRefundTotalRupees.toLocaleString('en-IN')})
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-2">
         {[
           { key: 'all', label: `All (${bookings.length})` },
@@ -1056,11 +1146,20 @@ export function BookingsPage() {
           { key: 'InProgress', label: 'In Progress' },
           { key: 'Paused', label: 'Paused' },
           { key: 'Overdue', label: `Overdue 48h+ (${overdueCount})` },
+          {
+            key: 'PendingRefunds',
+            label:
+              pendingRefundBookings.length > 0
+                ? `Pending Refunds (${pendingRefundBookings.length} · ₹${pendingRefundTotalRupees.toLocaleString('en-IN')})`
+                : 'Pending Refunds (0)',
+          },
           { key: 'Completed', label: 'Completed' },
           { key: 'Cancelled', label: `Cancelled (${cancelledCount})` },
         ].map((pill) => {
           const active = statusFilter === pill.key
-          const isAlert = pill.key === 'Overdue' && overdueCount > 0
+          const isAlert =
+            (pill.key === 'Overdue' && overdueCount > 0) ||
+            (pill.key === 'PendingRefunds' && pendingRefundBookings.length > 0)
           return (
             <button
               key={pill.key}
@@ -2281,6 +2380,167 @@ export function BookingsPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={bulkRefundModalOpen}
+        title={bulkRefundSummary ? 'Bulk Refund Summary' : 'Confirm Refund All Pending'}
+        onClose={() => {
+          if (bulkRefundBusy) return
+          setBulkRefundModalOpen(false)
+        }}
+      >
+        {!bulkRefundSummary ? (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-700 dark:text-slate-200">
+              {bulkRefundTargetIds?.length ? (
+                <>
+                  Retry Razorpay refunds for{' '}
+                  <strong>{bulkRefundTargetIds.length} failed booking(s)</strong>?
+                </>
+              ) : (
+                <>
+                  Process Razorpay refunds for all{' '}
+                  <strong>{pendingRefundBookings.length} pending cancelled booking(s)</strong>{' '}
+                  totaling{' '}
+                  <strong>₹{pendingRefundTotalRupees.toLocaleString('en-IN')}</strong>?
+                </>
+              )}
+            </p>
+            <Field label="Refund reason">
+              <Input
+                value={bulkRefundReason}
+                maxLength={200}
+                onChange={(e) => setBulkRefundReason(e.target.value)}
+                disabled={bulkRefundBusy}
+              />
+            </Field>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Each booking is locked atomically before calling Razorpay to prevent double-refunds.
+              One failed booking will not stop the remaining batch.
+            </p>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={bulkRefundBusy}
+                onClick={() => setBulkRefundModalOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                disabled={bulkRefundBusy}
+                onClick={async () => {
+                  setBulkRefundBusy(true)
+                  try {
+                    const summary = await processBulkBookingRefund({
+                      refundAllPending: !bulkRefundTargetIds?.length,
+                      bookingIds: bulkRefundTargetIds?.length ? bulkRefundTargetIds : undefined,
+                      reason: bulkRefundReason.trim() || 'Admin bulk cancellation refund',
+                    })
+                    setBulkRefundSummary(summary)
+                    if (summary.succeeded > 0) {
+                      toast.success(
+                        `${summary.succeeded} refund(s) processed (₹${(
+                          (summary.totalRefundedPaise || 0) / 100
+                        ).toLocaleString('en-IN')}).`,
+                      )
+                    }
+                    if (summary.failed > 0) {
+                      toast.error(`${summary.failed} refund(s) failed. See summary to retry.`)
+                    }
+                  } catch (err) {
+                    toast.error(err.message || 'Bulk refund failed')
+                  } finally {
+                    setBulkRefundBusy(false)
+                  }
+                }}
+              >
+                {bulkRefundBusy
+                  ? 'Processing refunds…'
+                  : bulkRefundTargetIds?.length
+                    ? `Retry ${bulkRefundTargetIds.length} Refund(s)`
+                    : `Confirm Refund All (₹${pendingRefundTotalRupees.toLocaleString('en-IN')})`}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm dark:border-slate-700 dark:bg-slate-800/60">
+              <p className="font-bold text-slate-900 dark:text-white">
+                {bulkRefundSummary.succeeded} refunded successfully, {bulkRefundSummary.failed} failed
+              </p>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                Total refunded: ₹
+                {((bulkRefundSummary.totalRefundedPaise || 0) / 100).toLocaleString('en-IN')} out of{' '}
+                {bulkRefundSummary.total} booking(s).
+              </p>
+            </div>
+            {Array.isArray(bulkRefundSummary.results) && bulkRefundSummary.results.length > 0 ? (
+              <div className="max-h-56 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200 dark:divide-slate-700 dark:border-slate-700">
+                {bulkRefundSummary.results.map((item) => (
+                  <div
+                    key={item.bookingId}
+                    className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-mono font-semibold text-slate-900 dark:text-white">
+                        #{item.bookingCode || item.bookingId.slice(-6)}
+                      </p>
+                      {item.ok ? (
+                        <p className="text-emerald-700 dark:text-emerald-300">
+                          ₹{((item.refundedAmountPaise || 0) / 100).toLocaleString('en-IN')} ·{' '}
+                          {item.refundId}
+                        </p>
+                      ) : (
+                        <p className="text-rose-700 dark:text-rose-300">{item.error}</p>
+                      )}
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        item.ok
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
+                          : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200'
+                      }`}
+                    >
+                      {item.ok ? 'Refunded' : 'Failed'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              {bulkRefundSummary.failed > 0 ? (
+                <Button
+                  type="button"
+                  variant="danger"
+                  onClick={() => {
+                    const failedIds = (bulkRefundSummary.results || [])
+                      .filter((r) => !r.ok)
+                      .map((r) => r.bookingId)
+                    setBulkRefundTargetIds(failedIds)
+                    setBulkRefundSummary(null)
+                  }}
+                >
+                  Retry Failed ({bulkRefundSummary.failed})
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setBulkRefundModalOpen(false)
+                  setBulkRefundSummary(null)
+                  setBulkRefundTargetIds(null)
+                }}
+              >
+                Close
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   )
