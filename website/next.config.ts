@@ -1,8 +1,4 @@
 import type { NextConfig } from "next";
-import path from "path";
-import { fileURLToPath } from "url";
-
-const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
 const nextConfig: NextConfig = {
   // localhost and 127.0.0.1 are different origins. Real Firebase SMS OTP
@@ -29,9 +25,6 @@ const nextConfig: NextConfig = {
     "172.30.*.*",
     "172.31.*.*",
   ],
-  turbopack: {
-    root: rootDir,
-  },
   serverExternalPackages: [
     "firebase-admin",
     "jose",

@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { Open_Sans } from "next/font/google";
 import "./globals.css";
 import { SiteFooter } from "@/components/site-footer";
 import Dock from "@/components/dock";
@@ -16,13 +15,6 @@ import {
   SITE_NAME,
   SITE_URL,
 } from "@/lib/seo/site";
-
-const openSans = Open_Sans({
-  variable: "--font-open-sans",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
-});
 
 const defaultDescription = buildDefaultDescription();
 
@@ -105,9 +97,16 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${openSans.variable} font-sans h-full antialiased`}
+      className="font-sans h-full antialiased"
     >
       <head>
+        <link
+          rel="preload"
+          href="/fonts/open-sans-latin.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
         <meta name="apple-mobile-web-app-title" content={SITE_NAME} />
         <script dangerouslySetInnerHTML={{ __html: SPLASH_BOOT_SCRIPT }} />
       </head>
