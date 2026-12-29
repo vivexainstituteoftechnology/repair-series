@@ -15,6 +15,15 @@ export type AddressForm = {
   lng: number | null;
 };
 
+const PLACEHOLDER_ADDR_RE =
+  /^(current location|select location|address|unknown|gps pin\b)/i;
+
+function isReadableAddressText(raw: unknown): boolean {
+  if (typeof raw !== "string") return false;
+  const t = raw.trim();
+  return t.length >= 3 && !PLACEHOLDER_ADDR_RE.test(t);
+}
+
 export function formatAddressForDisplay(
   address: BookingAddress | string | Record<string, unknown> | null | undefined,
 ): string {
@@ -25,12 +34,12 @@ export function formatAddressForDisplay(
   }
   if (typeof address === "object" && !Array.isArray(address)) {
     const o = address as Record<string, unknown>;
-    if (typeof o.fullAddress === "string" && o.fullAddress.trim()) {
-      return o.fullAddress.trim();
+    if (isReadableAddressText(o.fullAddress)) {
+      return String(o.fullAddress).trim();
     }
-    if (typeof o.line1 === "string" && o.line1.trim()) {
+    if (isReadableAddressText(o.line1)) {
       const parts = [o.line1, o.line2, o.city, o.state, o.pincode]
-        .filter((p) => typeof p === "string" && p.trim())
+        .filter((p) => isReadableAddressText(p))
         .map((p) => String(p).trim());
       if (parts.length) return parts.join(", ");
     }
@@ -45,9 +54,13 @@ export function formatAddressForDisplay(
       o.state,
       o.pincode,
     ]
-      .filter((p) => typeof p === "string" && p.trim())
+      .filter((p) => isReadableAddressText(p))
       .map((p) => String(p).trim());
     if (parts.length) return parts.join(", ");
+    // Final fallback only if nothing structured exists
+    if (typeof o.fullAddress === "string" && o.fullAddress.trim()) {
+      return o.fullAddress.trim();
+    }
   }
   return "—";
 }
@@ -85,7 +98,10 @@ export function buildFullAddress(form: AddressForm): string {
 }
 
 export function addressFormToBookingAddress(form: AddressForm): BookingAddress {
-  const line1 = buildLine1(form) || form.fullAddress.trim() || "Address";
+  const readableFull = isReadableAddressText(form.fullAddress)
+    ? form.fullAddress.trim()
+    : "";
+  const line1 = buildLine1(form) || readableFull || form.city.trim() || "Address";
   return {
     type: form.type || "Home",
     line1,
@@ -95,7 +111,10 @@ export function addressFormToBookingAddress(form: AddressForm): BookingAddress {
     pincode: form.pincode.trim(),
     lat: form.lat ?? 0,
     lng: form.lng ?? 0,
-  };
+    ...(form.area.trim() ? { area: form.area.trim() } : {}),
+    ...(form.street.trim() ? { street: form.street.trim() } : {}),
+    ...(readableFull ? { fullAddress: readableFull } : {}),
+  } as BookingAddress;
 }
 
 export function validateAddressForm(

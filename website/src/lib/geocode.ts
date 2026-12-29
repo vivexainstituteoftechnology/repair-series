@@ -126,7 +126,11 @@ export async function geocodeAddressString(addressText: string) {
 export async function reverseGeocode(lat: number, lng: number): Promise<ReverseGeocodeResult> {
   if (typeof window !== "undefined") {
     try {
-      const res = await fetch(`/api/maps/geocode?lat=${lat}&lng=${lng}`);
+      const ctrl = new AbortController();
+      const timer = window.setTimeout(() => ctrl.abort(), 7000);
+      const res = await fetch(`/api/maps/geocode?lat=${encodeURIComponent(String(lat))}&lng=${encodeURIComponent(String(lng))}`, {
+        signal: ctrl.signal,
+      }).finally(() => window.clearTimeout(timer));
       if (res.ok) {
         const data = await res.json();
         if (data?.fullAddress || data?.city || data?.area) {
@@ -158,5 +162,5 @@ export async function reverseGeocode(lat: number, lng: number): Promise<ReverseG
     }
   }
 
-  throw new Error("Google Maps reverse geocoding unavailable for this location.");
+  throw new Error("Reverse geocoding unavailable for this location.");
 }

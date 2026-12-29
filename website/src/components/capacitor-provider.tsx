@@ -83,7 +83,7 @@ export function CapacitorProvider({ children }: { children: React.ReactNode }) {
     StatusBar.setStyle({ style: Style.Light }).catch(() => {});
     StatusBar.setBackgroundColor({ color: "#FFFFFF" }).catch(() => {});
 
-    SplashScreen.hide({ fadeOutDuration: 150 }).catch(() => {});
+    SplashScreen.hide({ fadeOutDuration: 100 }).catch(() => {});
 
     void initializeNativePushListeners();
 

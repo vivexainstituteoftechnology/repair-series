@@ -53,6 +53,76 @@ function parseAddressComponents(result: GoogleGeocodeResult) {
   };
 }
 
+async function fetchJsonWithTimeout(url: string, init?: RequestInit, timeoutMs = 5000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { ...init, signal: ctrl.signal });
+    const data = await res.json().catch(() => ({}));
+    return { res, data };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function reverseGeocodeWithNominatim(lat: number, lng: number) {
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
+      String(lat),
+    )}&lon=${encodeURIComponent(String(lng))}&addressdetails=1&accept-language=en`;
+    const { res, data } = await fetchJsonWithTimeout(
+      url,
+      {
+        headers: {
+          "User-Agent": "RepairSeries/1.0 (https://www.repairseries.in)",
+          Accept: "application/json",
+        },
+      },
+      5000,
+    );
+    if (!res.ok || !data || data.error) return null;
+    const addr = (data.address || {}) as Record<string, string>;
+    const street = [addr.house_number, addr.road, addr.residential].filter(Boolean).join(" ").trim();
+    const area = (
+      addr.neighbourhood ||
+      addr.suburb ||
+      addr.quarter ||
+      addr.city_district ||
+      addr.hamlet ||
+      addr.village ||
+      addr.town ||
+      addr.county ||
+      ""
+    ).trim();
+    const city = (
+      addr.city ||
+      addr.town ||
+      addr.state_district ||
+      addr.county ||
+      addr.municipality ||
+      ""
+    ).trim();
+    const state = String(addr.state || "").trim();
+    const pincode = String(addr.postcode || "").replace(/\s+/g, "").trim();
+    const fullAddress = String(data.display_name || "").trim() ||
+      [street, area, city, state, pincode].filter(Boolean).join(", ");
+    if (!fullAddress && !area && !city) return null;
+    return {
+      lat,
+      lng,
+      street,
+      area,
+      city,
+      state,
+      pincode,
+      fullAddress,
+      source: "nominatim",
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function resolveWithGoogleMaps(params: {
   placeId?: string;
   address?: string;
@@ -60,7 +130,17 @@ async function resolveWithGoogleMaps(params: {
   lng?: number;
 }) {
   const apiKey = getGoogleMapsKey();
+  const isReverse =
+    typeof params.lat === "number" &&
+    typeof params.lng === "number" &&
+    Number.isFinite(params.lat) &&
+    Number.isFinite(params.lng);
+
   if (!apiKey) {
+    if (isReverse) {
+      const osm = await reverseGeocodeWithNominatim(params.lat!, params.lng!);
+      if (osm) return { status: 200, body: osm };
+    }
     return {
       status: 503,
       body: {
@@ -104,27 +184,40 @@ async function resolveWithGoogleMaps(params: {
     Number.isFinite(params.lat) &&
     Number.isFinite(params.lng)
   ) {
-    const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${params.lat},${params.lng}&key=${apiKey}`;
-    const res = await fetch(url);
-    const data = await res.json();
-    if (data.status === "OK" && data.results?.[0]) {
-      const first = data.results[0] as GoogleGeocodeResult;
-      const loc = first.geometry?.location;
-      return {
-        status: 200,
-        body: {
-          lat: Number(loc?.lat ?? params.lat),
-          lng: Number(loc?.lng ?? params.lng),
-          placeId: first.place_id,
-          ...parseAddressComponents(first),
-        },
-      };
+    try {
+      const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${params.lat},${params.lng}&key=${apiKey}`;
+      const { data } = await fetchJsonWithTimeout(url, undefined, 5000);
+      if (data.status === "OK" && data.results?.[0]) {
+        const first = data.results[0] as GoogleGeocodeResult;
+        const loc = first.geometry?.location;
+        const parsed = parseAddressComponents(first);
+        if (parsed.fullAddress || parsed.area || parsed.city) {
+          return {
+            status: 200,
+            body: {
+              lat: Number(loc?.lat ?? params.lat),
+              lng: Number(loc?.lng ?? params.lng),
+              placeId: first.place_id,
+              ...parsed,
+              source: "google",
+            },
+          };
+        }
+      }
+    } catch {
+      // Fall through to Nominatim reverse-geocode fallback
     }
+
+    const osm = await reverseGeocodeWithNominatim(params.lat, params.lng);
+    if (osm) {
+      return { status: 200, body: osm };
+    }
+
     return {
-      status: data.status === "ZERO_RESULTS" ? 404 : 502,
+      status: 502,
       body: {
-        error: data.error_message || `Google Reverse Geocoding: ${data.status || "error"}`,
-        code: data.status || "MAPS_ERROR",
+        error: "Reverse geocoding unavailable for these coordinates.",
+        code: "REVERSE_GEOCODE_FAILED",
       },
     };
   }

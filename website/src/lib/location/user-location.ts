@@ -53,14 +53,47 @@ export function markLocationOnboardingDone(): void {
   localStorage.setItem(LOCATION_ONBOARDING_KEY, "1");
 }
 
+const PLACEHOLDER_LOCATION_RE =
+  /^(current location|select location|address|unknown|gps pin\b)/i;
+
+export function isReadableLocationLabel(raw: unknown): boolean {
+  const s = String(raw || "").trim();
+  if (s.length < 3) return false;
+  if (PLACEHOLDER_LOCATION_RE.test(s)) return false;
+  return true;
+}
+
+export function formatShortLocationLabel(
+  loc: Partial<StoredUserLocation> | null | undefined,
+): string {
+  if (!loc) return "Select location";
+  const area = String(loc.area || "").trim();
+  const city = String(loc.city || "").trim();
+  const street = String(loc.street || "").trim();
+  if (area && city && !area.toLowerCase().includes(city.toLowerCase())) {
+    return `${area}, ${city}`;
+  }
+  if (isReadableLocationLabel(area)) return area;
+  if (street && city) return `${street}, ${city}`;
+  if (isReadableLocationLabel(city)) return city;
+  if (isReadableLocationLabel(loc.label)) return String(loc.label).trim();
+  if (isReadableLocationLabel(loc.address)) return String(loc.address).trim();
+  return "Select location";
+}
+
 export function storedLocationToAddressForm(stored: StoredUserLocation): Partial<AddressForm> {
+  const readableAddr = isReadableLocationLabel(stored.address)
+    ? stored.address
+    : isReadableLocationLabel(stored.label)
+      ? stored.label
+      : "";
   return {
     street: stored.street || "",
     area: stored.area || "",
     city: stored.city || "",
     state: stored.state || "",
     pincode: stored.pincode || "",
-    fullAddress: stored.address || stored.label || "",
+    fullAddress: readableAddr || "",
     lat: stored.lat,
     lng: stored.lng,
   };

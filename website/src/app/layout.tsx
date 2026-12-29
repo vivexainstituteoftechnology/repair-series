@@ -80,7 +80,6 @@ export const metadata: Metadata = {
 };
 
 const SPLASH_BOOT_SCRIPT = `(function(){try{
-  if(window.Capacitor&&typeof window.Capacitor.isNativePlatform==='function'&&window.Capacitor.isNativePlatform()) return;
   if(/bot|googlebot|crawler|spider|robot|crawling|lighthouse|inspection/i.test(navigator.userAgent)) return;
   var p=location.pathname||'';
   if(p.indexOf('/service-areas')===0||p.indexOf('/wall-panel')===0||p.indexOf('/dev')===0) return;

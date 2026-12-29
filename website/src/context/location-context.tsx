@@ -15,6 +15,8 @@ import { Geolocation } from "@capacitor/geolocation";
 import { reverseGeocode } from "@/lib/geocode";
 import { dispatchLocationChanged } from "@/lib/location/events";
 import {
+  formatShortLocationLabel,
+  isReadableLocationLabel,
   loadStoredUserLocation,
   saveStoredUserLocation,
   type StoredUserLocation,
@@ -69,28 +71,30 @@ async function fetchLocalGpsFix(): Promise<StoredUserLocation | null> {
 
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
 
-    let payload: StoredUserLocation = {
-      lat: latitude,
-      lng: longitude,
-      label: "Current location",
-      cachedAt: Date.now(),
-    };
+    let payload: StoredUserLocation | null = null;
     try {
       const parsed = await reverseGeocode(latitude, longitude);
-      payload = {
-        lat: latitude,
-        lng: longitude,
-        label: parsed.fullAddress || parsed.city || "Current location",
-        address: parsed.fullAddress || "",
-        city: parsed.city,
-        state: parsed.state,
-        pincode: parsed.pincode,
-        street: parsed.street,
-        area: parsed.area,
-        cachedAt: Date.now(),
-      };
+      const shortLabel = [parsed.area, parsed.city].filter(Boolean).join(", ");
+      const readable = shortLabel || parsed.fullAddress || "";
+      if (readable) {
+        payload = {
+          lat: latitude,
+          lng: longitude,
+          label: readable,
+          address: parsed.fullAddress || readable,
+          city: parsed.city,
+          state: parsed.state,
+          pincode: parsed.pincode,
+          street: parsed.street,
+          area: parsed.area,
+          cachedAt: Date.now(),
+        };
+      }
     } catch {
-      /* keep raw coordinates locally */
+      /* never overwrite a valid saved label with a literal placeholder */
+    }
+    if (!payload) {
+      return null;
     }
     return payload;
   } catch {
@@ -127,8 +131,41 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     queueMicrotask(() => {
-      if (!cancelled) {
-        setLocation(loadStoredUserLocation());
+      if (cancelled) return;
+      const existing = loadStoredUserLocation();
+      setLocation(existing);
+      // Self-heal any cached coords that previously stored literal "Current location" / "GPS Pin ("
+      if (
+        existing &&
+        Number.isFinite(existing.lat) &&
+        Number.isFinite(existing.lng) &&
+        !isReadableLocationLabel(existing.area) &&
+        !isReadableLocationLabel(existing.city) &&
+        !isReadableLocationLabel(existing.label)
+      ) {
+        void reverseGeocode(existing.lat, existing.lng)
+          .then((parsed) => {
+            if (cancelled) return;
+            const shortLabel = [parsed.area, parsed.city].filter(Boolean).join(", ");
+            const readable = shortLabel || parsed.fullAddress || "";
+            if (!readable) return;
+            const healed: StoredUserLocation = {
+              lat: existing.lat,
+              lng: existing.lng,
+              label: readable,
+              address: parsed.fullAddress || readable,
+              city: parsed.city,
+              state: parsed.state,
+              pincode: parsed.pincode,
+              street: parsed.street,
+              area: parsed.area,
+              cachedAt: Date.now(),
+            };
+            saveStoredUserLocation(healed);
+            setLocation(healed);
+            dispatchLocationChanged();
+          })
+          .catch(() => undefined);
       }
     });
 
@@ -138,7 +175,16 @@ export function LocationProvider({ children }: { children: ReactNode }) {
       const granted = await isGeolocationPermissionGranted();
       if (!granted || cancelled) return;
       const existing = loadStoredUserLocation();
-      if (existing?.cachedAt && Date.now() - existing.cachedAt < forceIfStaleMs) {
+      const hasReadable =
+        Boolean(existing) &&
+        (isReadableLocationLabel(existing?.area) ||
+          isReadableLocationLabel(existing?.city) ||
+          isReadableLocationLabel(existing?.label));
+      if (
+        hasReadable &&
+        existing?.cachedAt &&
+        Date.now() - existing.cachedAt < forceIfStaleMs
+      ) {
         return;
       }
       bgRefreshingRef.current = true;
@@ -176,28 +222,43 @@ export function LocationProvider({ children }: { children: ReactNode }) {
         });
       });
       const { latitude, longitude } = pos.coords;
-      let payload: StoredUserLocation = {
-        lat: latitude,
-        lng: longitude,
-        label: "Current location",
-        cachedAt: Date.now(),
-      };
+      const prev = loadStoredUserLocation();
+      let payload: StoredUserLocation | null = null;
       try {
         const parsed = await reverseGeocode(latitude, longitude);
-        payload = {
-          lat: latitude,
-          lng: longitude,
-          label: parsed.fullAddress || parsed.city || "Current location",
-          address: parsed.fullAddress || "",
-          city: parsed.city,
-          state: parsed.state,
-          pincode: parsed.pincode,
-          street: parsed.street,
-          area: parsed.area,
-          cachedAt: Date.now(),
-        };
+        const shortLabel = [parsed.area, parsed.city].filter(Boolean).join(", ");
+        const readable = shortLabel || parsed.fullAddress || "";
+        if (readable) {
+          payload = {
+            lat: latitude,
+            lng: longitude,
+            label: readable,
+            address: parsed.fullAddress || readable,
+            city: parsed.city,
+            state: parsed.state,
+            pincode: parsed.pincode,
+            street: parsed.street,
+            area: parsed.area,
+            cachedAt: Date.now(),
+          };
+        }
       } catch {
-        /* keep minimal payload */
+        /* preserve previous valid label instead of replacing with literal "Current location" */
+      }
+      if (!payload) {
+        if (
+          prev &&
+          (isReadableLocationLabel(prev.area) ||
+            isReadableLocationLabel(prev.city) ||
+            isReadableLocationLabel(prev.label))
+        ) {
+          const updated = { ...prev, lat: latitude, lng: longitude, cachedAt: Date.now() };
+          saveStoredUserLocation(updated);
+          setLocation(updated);
+          dispatchLocationChanged();
+          return;
+        }
+        throw new Error("Could not resolve your area name. Please try again or pick manually.");
       }
       saveStoredUserLocation(payload);
       setLocation(payload);
@@ -247,14 +308,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     [location],
   );
 
-  const label = useMemo(() => {
-    if (!location) return "Select location";
-    const city = location.city?.trim();
-    const area = location.area?.trim();
-    if (city && area) return `${area}, ${city}`;
-    if (city) return city;
-    return location.label || "Current location";
-  }, [location]);
+  const label = useMemo(() => formatShortLocationLabel(location), [location]);
 
   const value = useMemo(
     () => ({

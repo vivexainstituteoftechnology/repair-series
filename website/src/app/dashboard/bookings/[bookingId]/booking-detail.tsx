@@ -38,6 +38,8 @@ import {
 } from "@/hooks/use-server-call-gate";
 import { useRegisterOverlay } from "@/lib/navigation/overlay-stack";
 import { formatAddressForDisplay } from "@/lib/booking/address";
+import { reverseGeocode } from "@/lib/geocode";
+import { isReadableLocationLabel } from "@/lib/location/user-location";
 import { getCustomerTotal } from "@/lib/booking/finance";
 import { BookingExtrasApproval } from "@/components/booking-extras-approval";
 import { BookingPauseApproval } from "@/components/booking-pause-approval";
@@ -190,6 +192,36 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
   const booking = bookingSnap?.key === currentKey ? bookingSnap.booking : null;
   const callGate = useServerCallGate(booking);
   const [callLockedNotice, setCallLockedNotice] = useState<string | null>(null);
+  const [resolvedBookingAddress, setResolvedBookingAddress] = useState<string | null>(null);
+
+  const rawFormattedAddress = booking ? formatAddressForDisplay(booking.address) : "";
+  const rawAddrObj = (booking?.address || {}) as Record<string, unknown>;
+  const rawAddrLat = Number(rawAddrObj.lat ?? booking?.latitude);
+  const rawAddrLng = Number(rawAddrObj.lng ?? booking?.longitude);
+
+  useEffect(() => {
+    if (!booking) return;
+    if (isReadableLocationLabel(rawFormattedAddress)) return;
+    if (!Number.isFinite(rawAddrLat) || !Number.isFinite(rawAddrLng)) return;
+    if (rawAddrLat === 0 && rawAddrLng === 0) return;
+
+    let cancelled = false;
+    void reverseGeocode(rawAddrLat, rawAddrLng)
+      .then((res) => {
+        if (cancelled) return;
+        const readable =
+          (isReadableLocationLabel(res.fullAddress) ? res.fullAddress : "") ||
+          [res.area, res.city].filter(Boolean).join(", ");
+        if (readable) {
+          setResolvedBookingAddress(readable);
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [booking, rawFormattedAddress, rawAddrLat, rawAddrLng]);
   const error =
     !authLoading && !db
       ? "Firebase is not configured."
@@ -635,7 +667,9 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
                 ) : null}
               </div>
               <p className="mt-0.5 text-sm font-medium leading-relaxed text-[#0a0f1c]">
-                {formatAddressForDisplay(booking.address)}
+                {isReadableLocationLabel(rawFormattedAddress)
+                  ? rawFormattedAddress
+                  : resolvedBookingAddress || rawFormattedAddress}
               </p>
               {hasAddressCoords ? (
                 <a

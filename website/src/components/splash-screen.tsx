@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Capacitor } from "@capacitor/core";
 import { BrandLogo } from "@/components/ui/brand-logo";
 import { reverseGeocode } from "@/lib/geocode";
 import { dispatchLocationChanged } from "@/lib/location/events";
@@ -54,12 +53,6 @@ export function SplashScreen() {
     const raf = window.requestAnimationFrame(() => {
       if (cancelled) return;
 
-      // Skip web animated splash inside the native Capacitor app (native splash already shown)
-      if (Capacitor.isNativePlatform()) {
-        finishImmediately();
-        return;
-      }
-
       if (typeof navigator !== "undefined" && CRAWLER_RE.test(navigator.userAgent)) {
         finishImmediately();
         return;
@@ -95,52 +88,59 @@ export function SplashScreen() {
         navigator.geolocation.getCurrentPosition(
           async (pos) => {
             const { latitude, longitude } = pos.coords;
-            let areaLabel = "Gurugram, Haryana";
+            const prev = loadStoredUserLocation();
             try {
               const parsed = (await Promise.race([
                 reverseGeocode(latitude, longitude),
-                new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 1400)),
-              ])) as Record<string, string> | null;
-              if (parsed && (parsed.area || parsed.city)) {
-                areaLabel = [parsed.area, parsed.city].filter(Boolean).join(", ");
+                new Promise<null>((_, rej) => setTimeout(() => rej(new Error("timeout")), 4000)),
+              ])) as {
+                street?: string;
+                area?: string;
+                city?: string;
+                state?: string;
+                pincode?: string;
+                fullAddress?: string;
+              } | null;
+              const shortLabel = [parsed?.area, parsed?.city].filter(Boolean).join(", ");
+              const readable = shortLabel || parsed?.fullAddress || "";
+              if (readable) {
+                saveStoredUserLocation({
+                  lat: latitude,
+                  lng: longitude,
+                  label: readable,
+                  address: parsed?.fullAddress || readable,
+                  city: parsed?.city || "",
+                  state: parsed?.state || "",
+                  pincode: parsed?.pincode || "",
+                  street: parsed?.street || "",
+                  area: parsed?.area || "",
+                  cachedAt: Date.now(),
+                });
+                dispatchLocationChanged();
+              } else if (!prev) {
+                saveStoredUserLocation({
+                  lat: latitude,
+                  lng: longitude,
+                  label: "",
+                  cachedAt: Date.now(),
+                });
               }
-              saveStoredUserLocation({
-                lat: latitude,
-                lng: longitude,
-                label: areaLabel,
-                address: parsed?.fullAddress || areaLabel,
-                city: parsed?.city || "Gurugram",
-                state: parsed?.state || "Haryana",
-                pincode: parsed?.pincode || "122001",
-                street: parsed?.street || "",
-                area: parsed?.area || "",
-                cachedAt: Date.now(),
-              });
             } catch {
-              saveStoredUserLocation({
-                lat: latitude,
-                lng: longitude,
-                label: "Gurugram, Haryana",
-                cachedAt: Date.now(),
-              });
+              // Never overwrite a valid saved location label with a placeholder
+              if (!prev) {
+                saveStoredUserLocation({
+                  lat: latitude,
+                  lng: longitude,
+                  label: "",
+                  cachedAt: Date.now(),
+                });
+              }
             }
-            dispatchLocationChanged();
           },
           () => {
-            if (!loadStoredUserLocation()) {
-              saveStoredUserLocation({
-                lat: 28.4595,
-                lng: 77.0266,
-                label: "Gurugram, Haryana",
-                city: "Gurugram",
-                state: "Haryana",
-                pincode: "122001",
-                cachedAt: Date.now(),
-              });
-              dispatchLocationChanged();
-            }
+            /* keep existing saved location; show "Select location" if none */
           },
-          { enableHighAccuracy: false, timeout: 2200 },
+          { enableHighAccuracy: false, timeout: 4000 },
         );
       }
 

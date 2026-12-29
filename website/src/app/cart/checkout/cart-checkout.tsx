@@ -64,7 +64,11 @@ import { saveCustomerAddresses } from "@/lib/firebase/customer";
 import { getDb } from "@/lib/firebase/firestore";
 import { reverseGeocode, geocodeAddressString } from "@/lib/geocode";
 import { requestDeviceGpsCoordinates } from "@/lib/location/device-gps";
-import { isStoredLocationFresh, loadStoredUserLocation } from "@/lib/location/user-location";
+import {
+  isReadableLocationLabel,
+  isStoredLocationFresh,
+  loadStoredUserLocation,
+} from "@/lib/location/user-location";
 import { useRegisterOverlay } from "@/lib/navigation/overlay-stack";
 import { requireOnlineForBooking } from "@/lib/network/online-check";
 import {
@@ -381,8 +385,24 @@ export function CartCheckoutClient() {
         return stored && isStoredLocationFresh(stored, 5 * 60 * 1000) ? stored : null;
       })();
 
-    // Instant switch when pre-warmed local GPS fix is <= 5 minutes old
-    if (localFresh && Number.isFinite(localFresh.lat) && Number.isFinite(localFresh.lng)) {
+    // Instant switch when pre-warmed local GPS fix is <= 5 minutes old AND already has a readable place name
+    const localHasReadable = Boolean(
+      localFresh &&
+        (isReadableLocationLabel(localFresh.address) ||
+          isReadableLocationLabel(localFresh.area) ||
+          isReadableLocationLabel(localFresh.city) ||
+          isReadableLocationLabel(localFresh.label)),
+    );
+    if (
+      localFresh &&
+      localHasReadable &&
+      Number.isFinite(localFresh.lat) &&
+      Number.isFinite(localFresh.lng)
+    ) {
+      const readableLabel =
+        (isReadableLocationLabel(localFresh.address) ? localFresh.address : "") ||
+        [localFresh.area, localFresh.city].filter(Boolean).join(", ") ||
+        (isReadableLocationLabel(localFresh.label) ? localFresh.label : "");
       const instantAddress: AddressForm = {
         ...address,
         lat: localFresh.lat,
@@ -392,10 +412,7 @@ export function CartCheckoutClient() {
         city: localFresh.city || address.city || "Gurugram",
         state: localFresh.state || address.state || "Haryana",
         pincode: localFresh.pincode || address.pincode || "",
-        fullAddress:
-          localFresh.address ||
-          localFresh.label ||
-          `GPS Pin (${localFresh.lat.toFixed(5)}, ${localFresh.lng.toFixed(5)})`,
+        fullAddress: readableLabel,
       };
       setAddress(instantAddress);
       setAddressMode("current");
@@ -409,10 +426,20 @@ export function CartCheckoutClient() {
     setLocating(true);
     try {
       await requireOnlineForBooking();
-      const { lat, lng } = await requestDeviceGpsCoordinates();
+      // Reuse fresh coords if available so we only run reverseGeocode without waiting for GPS again
+      const coords =
+        localFresh && Number.isFinite(localFresh.lat) && Number.isFinite(localFresh.lng)
+          ? { lat: localFresh.lat, lng: localFresh.lng }
+          : await requestDeviceGpsCoordinates();
+      const { lat, lng } = coords;
       const rev = await reverseGeocode(lat, lng).catch(() => null);
+      const shortLabel = [rev?.area, rev?.city].filter(Boolean).join(", ");
       const fullAddress =
-        rev?.fullAddress || `GPS Pin (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
+        (rev?.fullAddress && isReadableLocationLabel(rev.fullAddress)
+          ? rev.fullAddress
+          : "") ||
+        shortLabel ||
+        `GPS Pin (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
       const detectedAddress: AddressForm = {
         ...address,
         lat,
@@ -424,18 +451,20 @@ export function CartCheckoutClient() {
         pincode: rev?.pincode || address.pincode || "",
         fullAddress,
       };
-      setManualLocation({
-        lat,
-        lng,
-        label: fullAddress,
-        address: fullAddress,
-        street: detectedAddress.street,
-        area: detectedAddress.area,
-        city: detectedAddress.city,
-        state: detectedAddress.state,
-        pincode: detectedAddress.pincode,
-        cachedAt: Date.now(),
-      });
+      if (isReadableLocationLabel(fullAddress)) {
+        setManualLocation({
+          lat,
+          lng,
+          label: shortLabel || fullAddress,
+          address: fullAddress,
+          street: detectedAddress.street,
+          area: detectedAddress.area,
+          city: detectedAddress.city,
+          state: detectedAddress.state,
+          pincode: detectedAddress.pincode,
+          cachedAt: Date.now(),
+        });
+      }
       setAddress(detectedAddress);
       setAddressMode("current");
       setDateKey(dateOptions[0]?.key || "");
