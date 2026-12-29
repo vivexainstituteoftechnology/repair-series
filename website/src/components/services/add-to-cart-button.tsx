@@ -8,6 +8,7 @@ import { useCart } from "@/context/cart-context";
 import { useServiceModal } from "@/context/service-modal-context";
 import { buildLineId } from "@/lib/cart/storage";
 import { getServicePath } from "@/lib/catalog/slug";
+import { isEntityComingSoon } from "@/lib/catalog/coming-soon";
 import {
   getActiveVariations,
   serviceHasVariations,
@@ -39,6 +40,7 @@ export function AddToCartButton({
 
   const hasVar = serviceHasVariations(service);
   const variations = getActiveVariations(service);
+  const isComingSoon = isEntityComingSoon(service);
 
   // If service has variations and no specific variation is passed, we check if any variation of this service is in cart
   const targetVariationId = variationId ?? (hasVar && variations.length === 1 ? variations[0]?.id : undefined);
@@ -67,6 +69,11 @@ export function AddToCartButton({
     e.preventDefault();
     e.stopPropagation();
     setError("");
+
+    if (isComingSoon) {
+      openServiceModal(service);
+      return;
+    }
 
     // If service has multiple selectable variations and none specified, open bottom-sheet modal
     if (hasVar && !variationId && variations.length > 1) {
@@ -126,6 +133,24 @@ export function AddToCartButton({
   };
 
   const isSmall = size === "sm";
+
+  if (isComingSoon) {
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openServiceModal(service);
+        }}
+        className={`inline-flex items-center justify-center rounded-lg border border-amber-200 bg-amber-50 px-3 font-bold text-amber-800 ${
+          isSmall ? "h-8 text-xs" : "h-[34px] text-xs"
+        } ${className}`}
+      >
+        Coming Soon
+      </button>
+    );
+  }
 
   // If service has multiple variations and user is on a card (not detail page with variation selected)
   if (hasVar && !variationId && variations.length > 1 && (showViewOptionsOnly || quantity === 0)) {

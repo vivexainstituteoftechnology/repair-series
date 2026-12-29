@@ -1,4 +1,5 @@
 import { WallPanelDesignStudio } from '../components/WallPanelDesignStudio'
+import { WallPanelComingSoonCard } from '../components/LiveStatusToggle'
 
 export function WallPanelDesignsPage() {
   return (
@@ -9,6 +10,7 @@ export function WallPanelDesignsPage() {
           Manage wall panel catalog designs, photos (upload files or add image URLs), descriptions, and published status.
         </p>
       </div>
+      <WallPanelComingSoonCard />
       <WallPanelDesignStudio />
     </div>
   )

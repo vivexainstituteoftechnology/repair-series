@@ -26,12 +26,15 @@ const DEFAULT_FLAGS: Record<string, boolean> = {
 };
 
 let memoryFlags: Record<string, boolean> = { ...DEFAULT_FLAGS };
+let memoryWallPanelComingSoon = false;
 const listeners = new Set<(flags: Record<string, boolean>) => void>();
+const wallPanelComingSoonListeners = new Set<(val: boolean) => void>();
 let firestoreUnsub: (() => void) | null = null;
 let subscriberCount = 0;
 
 function notify() {
   for (const fn of listeners) fn(memoryFlags);
+  for (const fn of wallPanelComingSoonListeners) fn(memoryWallPanelComingSoon);
 }
 
 function ensureSubscription() {
@@ -54,10 +57,13 @@ function ensureSubscription() {
     doc(db, "settings", "featureFlags"),
     (snap) => {
       if (snap.exists()) {
+        const raw = (snap.data() || {}) as Record<string, unknown>;
         const next: Record<string, boolean> = { ...DEFAULT_FLAGS };
-        for (const [k, v] of Object.entries(snap.data() || {})) {
+        for (const [k, v] of Object.entries(raw)) {
           if (typeof v === "boolean") next[k] = v;
         }
+        const verticals = (raw.verticals || {}) as Record<string, unknown>;
+        memoryWallPanelComingSoon = verticals.wallPanelComingSoon === true;
         memoryFlags = next;
         void setPublicCache(CACHE_KEY, next);
         notify();
@@ -93,4 +99,19 @@ export function useFeatureFlags(): Record<string, boolean> {
 export function useFeatureFlag(key: FeatureFlagKey, defaultValue = true): boolean {
   const flags = useFeatureFlags();
   return typeof flags[key] === "boolean" ? flags[key] : defaultValue;
+}
+
+export function useWallPanelComingSoon(): boolean {
+  const [comingSoon, setComingSoon] = useState<boolean>(() => memoryWallPanelComingSoon);
+
+  useEffect(() => {
+    wallPanelComingSoonListeners.add(setComingSoon);
+    ensureSubscription();
+    return () => {
+      wallPanelComingSoonListeners.delete(setComingSoon);
+      releaseSubscription();
+    };
+  }, []);
+
+  return comingSoon;
 }

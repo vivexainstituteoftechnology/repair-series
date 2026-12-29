@@ -25,8 +25,11 @@ import {
 } from "@/lib/wall-panel/seed-data";
 import { WallPanelDynamicSections } from "@/components/wall-panel/dynamic-sections";
 import { BookConsultationModal } from "@/components/wall-panel/book-consultation-modal";
+import { ComingSoonNotice } from "@/components/coming-soon-notice";
+import { useWallPanelComingSoon } from "@/hooks/use-feature-flag";
 
 export default function WallPanelPage() {
+  const wallPanelComingSoon = useWallPanelComingSoon();
   const [banners, setBanners] = useState<WallPanelBanner[]>(DEFAULT_WALL_PANEL_BANNERS);
   const [categories, setCategories] = useState<WallPanelCategory[]>(DEFAULT_WALL_PANEL_CATEGORIES);
   const [products, setProducts] = useState<WallPanelProduct[]>(DEFAULT_WALL_PANEL_PRODUCTS);
@@ -117,6 +120,27 @@ export default function WallPanelPage() {
       unsubSections();
     };
   }, []);
+
+  if (wallPanelComingSoon) {
+    return (
+      <div className="min-h-screen bg-[#F8F6F4] px-4 pb-24 pt-6 text-slate-900">
+        <div className="mx-auto max-w-xl">
+          <Link
+            href="/"
+            className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+          >
+            <Home className="size-3.5" />
+            <span>Home</span>
+          </Link>
+          <ComingSoonNotice
+            name="Wall Panels Studio"
+            browseHref="/services"
+            browseLabel="Browse Available Services"
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#FDFBF7] text-slate-900 pb-28 selection:bg-[#C45508] selection:text-white">

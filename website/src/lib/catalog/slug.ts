@@ -8,7 +8,11 @@ export function slugify(value: string): string {
 }
 
 /** True when service is marked Coming Soon in Firestore. */
-export function isComingSoonService(service: { status?: string | null }): boolean {
+export function isComingSoonService(service: {
+  comingSoon?: boolean | null;
+  status?: string | null;
+}): boolean {
+  if (service.comingSoon === true) return true;
   return String(service.status ?? "").trim() === "Coming Soon";
 }
 

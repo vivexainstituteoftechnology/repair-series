@@ -33,6 +33,7 @@ import {
 } from "@/lib/services/helpers";
 import type { BookingDraft, ServiceDoc } from "@/lib/booking/types";
 import { assignPartner } from "@/lib/server/assignment/assignPartner";
+import { assertServicesNotComingSoon } from "@/lib/server/comingSoonGuard";
 import { sendBookingNotification } from "@/lib/notifications/send";
 
 export const runtime = "nodejs";
@@ -101,6 +102,7 @@ export async function POST(req: NextRequest) {
     if (!svcSnap.exists) {
       return jsonWithCors(req, { error: "Service not found." }, { status: 404 });
     }
+    await assertServicesNotComingSoon(db, [serviceId]);
 
     const rawSvcData = (svcSnap.data() || {}) as Record<string, unknown>;
     const service = { id: svcSnap.id, ...rawSvcData } as ServiceDoc;
@@ -677,9 +679,10 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     const status = Number((err as { status?: number })?.status) || 500;
+    const code = (err as { code?: string })?.code;
     return jsonWithCors(
       req,
-      { error: publicErrorMessage(err, "Could not create booking.") },
+      { error: publicErrorMessage(err, "Could not create booking."), ...(code ? { code } : {}) },
       { status },
     );
   }

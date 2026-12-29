@@ -4,6 +4,7 @@ import { Button, Card, Field, Input, PageHeader } from '../components/ui'
 import { BrandLogoSettingsCard } from '../components/BrandLogoSettingsCard'
 import { LauncherIconsSettingsCard } from '../components/LauncherIconsSettingsCard'
 import { FeatureFlagsCard } from '../components/FeatureFlagsCard'
+import { WallPanelComingSoonCard } from '../components/LiveStatusToggle'
 import { useApp } from '../context/useApp'
 import { DEFAULT_ADDON_FEE_PERCENT } from '../utils/bookingFinance'
 import { DEFAULT_PLATFORM_COMMISSION_PERCENT, formatDateTime } from '../utils/helpers'
@@ -235,6 +236,7 @@ export function PlatformSettingsPage() {
 
       <BrandLogoSettingsCard />
       <LauncherIconsSettingsCard />
+      <WallPanelComingSoonCard />
       <FeatureFlagsCard />
     </div>
   )

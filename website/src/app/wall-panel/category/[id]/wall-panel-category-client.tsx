@@ -23,8 +23,11 @@ import {
 } from "@/lib/wall-panel/seed-data";
 import { WallPanelProductCard } from "@/components/wall-panel/cards";
 import { BookConsultationModal } from "@/components/wall-panel/book-consultation-modal";
+import { ComingSoonNotice } from "@/components/coming-soon-notice";
+import { useWallPanelComingSoon } from "@/hooks/use-feature-flag";
 
 export default function WallPanelCategoryPage() {
+  const wallPanelComingSoon = useWallPanelComingSoon();
   const params = useParams();
   const categoryId = String(params?.id || "");
   const router = useRouter();
@@ -84,6 +87,18 @@ export default function WallPanelCategoryPage() {
     if (selectedTag === "All") return categoryProducts;
     return categoryProducts.filter((p) => (p.tags || []).includes(selectedTag));
   }, [categoryProducts, selectedTag]);
+
+  if (wallPanelComingSoon) {
+    return (
+      <div className="min-h-screen bg-[#F8F6F4] px-4 pb-24 pt-6 text-slate-900">
+        <ComingSoonNotice
+          name="Wall Panels Studio"
+          browseHref="/services"
+          browseLabel="Browse Available Services"
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#FDFBF7] text-slate-900 pb-28 selection:bg-[#C45508] selection:text-white">

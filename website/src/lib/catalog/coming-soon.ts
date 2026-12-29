@@ -8,6 +8,15 @@ export function normalizeComingSoonCategory(value: unknown): "main" | "commercia
   return "main";
 }
 
+/** Returns true when a category or service is marked Coming Soon in Firestore. */
+export function isEntityComingSoon(
+  entity: { comingSoon?: unknown; status?: unknown } | null | undefined,
+): boolean {
+  if (!entity) return false;
+  if (entity.comingSoon === true) return true;
+  return String(entity.status ?? "").trim() === "Coming Soon";
+}
+
 export function splitComingSoonByCategory<T extends { comingSoonCategory?: unknown }>(
   list: T[] | null | undefined,
 ) {

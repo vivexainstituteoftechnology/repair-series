@@ -8,6 +8,7 @@ import type { ServiceDoc } from "@/lib/booking/types";
 import { getBookPath, getServicePath } from "@/lib/catalog/slug";
 import { serviceHasVariations, getServicePrice } from "@/lib/services/pricing";
 import { getServiceImage, getServiceName } from "@/lib/services/helpers";
+import { isEntityComingSoon } from "@/lib/catalog/coming-soon";
 import { CAROUSEL_CARD_WIDTH } from "@/components/services/service-carousel";
 import { useServiceModal } from "@/context/service-modal-context";
 
@@ -30,6 +31,7 @@ export function UrbanServiceCard({
 }: UrbanServiceCardProps) {
   const name = getServiceName(service);
   const img = getServiceImage(service);
+  const isComingSoon = isEntityComingSoon(service);
   const targetHref =
     href || (serviceHasVariations(service) ? getServicePath(service) : getBookPath(service));
 
@@ -111,18 +113,24 @@ export function UrbanServiceCard({
             )}
           </Link>
 
-          {/* Optional Badge */}
-          {badge ? (
+          {/* Optional Badge / Coming Soon Pill */}
+          {isComingSoon ? (
+            <span className="absolute top-2.5 left-2.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold text-amber-800">
+              Coming Soon
+            </span>
+          ) : badge ? (
             <span className="absolute top-2.5 left-2.5 rounded-full bg-[#C86A37] px-2.5 py-0.5 text-[10px] font-bold text-white shadow-xs">
               {badge}
             </span>
           ) : null}
         </div>
 
-        {/* Floating "Add" Button overlapping bottom-right edge exactly like Urban Company */}
-        <div className="absolute -bottom-3.5 right-1 z-10">
-          <AddToCartButton service={service} variant="urbanFloating" />
-        </div>
+        {/* Floating "Add" Button overlapping bottom-right edge (hidden when Coming Soon) */}
+        {!isComingSoon ? (
+          <div className="absolute -bottom-3.5 right-1 z-10">
+            <AddToCartButton service={service} variant="urbanFloating" />
+          </div>
+        ) : null}
       </div>
 
       {/* 2. Service Details */}

@@ -30,6 +30,8 @@ import type {
 } from "@/lib/wall-panel/models";
 import { DEFAULT_WALL_PANEL_PRODUCTS } from "@/lib/wall-panel/seed-data";
 import { BookConsultationModal } from "@/components/wall-panel/book-consultation-modal";
+import { ComingSoonNotice } from "@/components/coming-soon-notice";
+import { useWallPanelComingSoon } from "@/hooks/use-feature-flag";
 
 const COMPONENT_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   layers: Layers,
@@ -42,6 +44,7 @@ const COMPONENT_ICON_MAP: Record<string, React.ComponentType<{ className?: strin
 };
 
 export default function WallPanelProductDetailPage() {
+  const wallPanelComingSoon = useWallPanelComingSoon();
   const params = useParams();
   const productId = String(params?.productId || "");
   const router = useRouter();
@@ -171,6 +174,18 @@ export default function WallPanelProductDetailPage() {
       }
     }
   };
+
+  if (wallPanelComingSoon) {
+    return (
+      <div className="min-h-screen bg-[#F8F6F4] px-4 pb-24 pt-6 text-slate-900">
+        <ComingSoonNotice
+          name="Wall Panels Studio"
+          browseHref="/services"
+          browseLabel="Browse Available Services"
+        />
+      </div>
+    );
+  }
 
   if (!product) {
     return (

@@ -8,10 +8,8 @@ import {
 } from "@/lib/server/finance";
 import { resolveCatalogServicePriceFromData } from "@/lib/server/finance/catalogPrice";
 import { evaluateCouponData } from "@/lib/server/finance/loadCoupon";
-import {
-  getDocumentWithUserToken,
-  queryFirstByCodeWithUserToken,
-} from "@/lib/server/userFirestore";
+import { getDocumentWithUserToken, queryFirstByCodeWithUserToken } from "@/lib/server/userFirestore";
+import { isEntityComingSoon } from "@/lib/catalog/coming-soon";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -87,6 +85,24 @@ export async function POST(req: NextRequest) {
           serviceDocs.set(serviceId, doc);
         }
         const doc = serviceDocs.get(serviceId)!;
+        if (isEntityComingSoon(doc)) {
+          return jsonWithCors(
+            req,
+            { ok: false, error: "This service is coming soon", code: "SERVICE_COMING_SOON" },
+            { status: 400 },
+          );
+        }
+        const catId = String(doc.categoryId ?? doc.category_id ?? "").trim();
+        if (catId) {
+          const catDoc = await getDocumentWithUserToken(idToken, `categories/${catId}`);
+          if (catDoc && isEntityComingSoon(catDoc)) {
+            return jsonWithCors(
+              req,
+              { ok: false, error: "This service is coming soon", code: "SERVICE_COMING_SOON" },
+              { status: 400 },
+            );
+          }
+        }
         const catalog = resolveCatalogServicePriceFromData(serviceId, doc, {
           variationId,
           quantity: line.quantity,

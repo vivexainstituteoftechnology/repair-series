@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import { PromoBannerSection } from "@/components/home/promo-banner";
 import { CategoryVideo } from "@/components/category-video";
+import { ComingSoonNotice } from "@/components/coming-soon-notice";
+import { isEntityComingSoon } from "@/lib/catalog/coming-soon";
 import { resolveBannerSectionsForCategory } from "@/lib/banners/sections";
 import { Skeleton, SkeletonText } from "@/components/ui/skeleton";
 
@@ -35,6 +37,8 @@ type CategoryDoc = {
   description?: string;
   videoUrl?: string;
   videoEnabled?: boolean;
+  comingSoon?: boolean;
+  status?: string;
 };
 
 function getCategoryName(c: CategoryDoc) {
@@ -150,6 +154,18 @@ export function CategoryDetail({
   const name = getCategoryName(category);
   const img = getCategoryImage(category);
   const bannerSections = resolveBannerSectionsForCategory(category, ["category"]);
+
+  if (isEntityComingSoon(category)) {
+    return (
+      <div className="animate-in fade-in duration-300 py-4">
+        <ComingSoonNotice
+          name={name}
+          browseHref="/services"
+          browseLabel="Browse Available Services"
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">

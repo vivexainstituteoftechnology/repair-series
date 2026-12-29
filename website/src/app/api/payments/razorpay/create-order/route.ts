@@ -5,10 +5,8 @@ import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http"
 import { assertBookingAccess, requireApiCaller } from "@/lib/server/auth";
 import { createRouteLogger } from "@/lib/server/logger";
 import { bookingPayableAmount } from "@/lib/payments/bookingAmount";
-import {
-  assertRazorpayApiConfigured,
-  createRazorpayOrder,
-} from "@/lib/payments/razorpay";
+import { assertRazorpayApiConfigured, createRazorpayOrder } from "@/lib/payments/razorpay";
+import { assertServicesNotComingSoon } from "@/lib/server/comingSoonGuard";
 import { normalizeRazorpayContact } from "@/lib/payments/prefill";
 
 export const runtime = "nodejs";
@@ -41,6 +39,9 @@ export async function POST(req: NextRequest) {
     const statusLower = String(booking.status || "").toLowerCase();
     if (statusLower === "cancelled" || statusLower === "canceled") {
       return jsonWithCors(req, { error: "Cannot create payment order for a cancelled booking." }, { status: 409 });
+    }
+    if (booking.serviceId) {
+      await assertServicesNotComingSoon(db, [String(booking.serviceId)]);
     }
 
     const payment = (booking.payment as Record<string, unknown> | undefined) || {};

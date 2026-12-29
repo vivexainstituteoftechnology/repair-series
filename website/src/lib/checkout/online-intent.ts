@@ -42,6 +42,8 @@ import { assignPartner } from "@/lib/server/assignment/assignPartner";
 import { sendBookingNotification } from "@/lib/notifications/send";
 import { notifyAdmins } from "@/lib/notifications/admin-notify";
 import { normalizeRazorpayContact } from "@/lib/payments/prefill";
+import { throwComingSoonError } from "@/lib/server/comingSoonGuard";
+import { isEntityComingSoon } from "@/lib/catalog/coming-soon";
 
 export const CHECKOUT_INTENT_TTL_MS = 30 * 60 * 1000;
 
@@ -263,7 +265,16 @@ export async function buildOnlineCheckoutIntentData(
   for (let i = 0; i < categoryIds.length; i += 1) {
     const c = catSnaps[i];
     if (c?.exists) {
-      catNameById.set(categoryIds[i]!, String(c.data()?.name || "Category").trim());
+      const catData = (c.data() || {}) as Record<string, unknown>;
+      if (isEntityComingSoon(catData)) {
+        throwComingSoonError();
+      }
+      catNameById.set(categoryIds[i]!, String(catData.name || "Category").trim());
+    }
+  }
+  for (const entry of serviceById.values()) {
+    if (isEntityComingSoon(entry.raw)) {
+      throwComingSoonError();
     }
   }
 

@@ -22,6 +22,10 @@ import { useCart } from "@/context/cart-context";
 import { RemoteImage } from "@/components/remote-image";
 import { AddToCartButton } from "@/components/services/add-to-cart-button";
 import { ServiceReviewsSection } from "@/components/reviews/service-reviews-section";
+import { ComingSoonNotice } from "@/components/coming-soon-notice";
+import { isEntityComingSoon } from "@/lib/catalog/coming-soon";
+import { doc, getDoc } from "firebase/firestore";
+import { getDb } from "@/lib/firebase/firestore";
 import { buildLineId } from "@/lib/cart/storage";
 import { parseDurationMinutes } from "@/lib/booking/duration";
 import { useRegisterOverlay } from "@/lib/navigation/overlay-stack";
@@ -112,6 +116,30 @@ function ServiceDetailModalBody({ service, closeServiceModal }: ModalBodyProps) 
   });
   const [selectionError, setSelectionError] = useState<string | null>(null);
   const [bookingBusy, setBookingBusy] = useState(false);
+  const [parentCatComingSoon, setParentCatComingSoon] = useState(false);
+
+  const serviceComingSoon = isEntityComingSoon(service);
+  const parentCatId = String(service.categoryId ?? service.category_id ?? "").trim();
+
+  useEffect(() => {
+    if (serviceComingSoon || !parentCatId) return;
+    const db = getDb();
+    if (!db) return;
+    let active = true;
+    void getDoc(doc(db, "categories", parentCatId))
+      .then((snap) => {
+        if (!active || !snap.exists()) return;
+        if (isEntityComingSoon(snap.data() as { comingSoon?: unknown; status?: unknown })) {
+          setParentCatComingSoon(true);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [serviceComingSoon, parentCatId]);
+
+  const isComingSoon = serviceComingSoon || parentCatComingSoon;
 
   // Swipe-to-dismiss states for mobile
   const [touchStartY, setTouchStartY] = useState<number | null>(null);
@@ -313,6 +341,16 @@ function ServiceDetailModalBody({ service, closeServiceModal }: ModalBodyProps) 
         ref={contentScrollRef}
         className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-6"
       >
+        {isComingSoon ? (
+          <ComingSoonNotice
+            compact
+            name={name}
+            browseHref="/services"
+            browseLabel="Browse Available Services"
+            onClose={closeServiceModal}
+          />
+        ) : (
+          <>
         {/* 1. SERVICE IMAGE */}
         <div className="relative aspect-[16/10] sm:aspect-[16/9] w-full overflow-hidden rounded-2xl bg-slate-100 shadow-[0_2px_12px_rgba(0,0,0,0.04)] border border-slate-100">
           {img ? (
@@ -662,13 +700,15 @@ function ServiceDetailModalBody({ service, closeServiceModal }: ModalBodyProps) 
             }
           />
         </div>
+          </>
+        )}
       </div>
 
       {/* Dynamic Bottom Action Panel — ONLY visible once user selects or adds to cart */}
       <div
-        aria-hidden={!showBottomPanel}
+        aria-hidden={isComingSoon || !showBottomPanel}
         className={`grid transition-all duration-300 ease-out motion-reduce:transition-none ${
-          showBottomPanel
+          !isComingSoon && showBottomPanel
             ? "grid-rows-[1fr] opacity-100 translate-y-0"
             : "grid-rows-[0fr] opacity-0 translate-y-3 pointer-events-none"
         }`}

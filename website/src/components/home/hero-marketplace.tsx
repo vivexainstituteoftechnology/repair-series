@@ -4,7 +4,8 @@ import Link from "next/link";
 import { RemoteImage } from "@/components/remote-image";
 import React, { useEffect, useMemo, useState } from "react";
 import { getCloudinaryImageUrl } from "@/lib/branding/logo";
-import { useFeatureFlag } from "@/hooks/use-feature-flag";
+import { useFeatureFlag, useWallPanelComingSoon } from "@/hooks/use-feature-flag";
+import { isEntityComingSoon } from "@/lib/catalog/coming-soon";
 import {
   ShieldCheck,
   Zap,
@@ -37,6 +38,8 @@ type CategoryDoc = {
   desc?: string;
   active?: boolean;
   isActive?: boolean;
+  comingSoon?: boolean;
+  status?: string;
   serviceTypeId?: string;
 };
 
@@ -60,6 +63,8 @@ type HeroServiceDoc = Record<string, unknown> & {
   imageUrl?: string;
   homeImage?: string;
   price?: number;
+  comingSoon?: boolean;
+  status?: string;
 };
 
 type HeroMarketplaceItemView = {
@@ -213,6 +218,7 @@ export function HeroMarketplace({
 }: HeroMarketplaceProps) {
   const { openServiceModal } = useServiceModal();
   const promoBannersEnabled = useFeatureFlag("promoBanners", true);
+  const wallPanelComingSoon = useWallPanelComingSoon();
   const [currentSlide, setCurrentSlide] = useState(0);
 
   // If customItems configured from Hero Marketplace editor, resolve them dynamically
@@ -236,24 +242,27 @@ export function HeroMarketplace({
         dbService = (services || []).find((s) => s.id === it.targetId);
         resolvedTitle = it.title || dbService?.name || dbService?.title || "Service";
         resolvedImage = it.image || dbService?.image || dbService?.imageUrl || dbService?.homeImage || "";
-        resolvedBadge = it.badge || "45 mins";
+        resolvedBadge = isEntityComingSoon(dbService) ? "Coming Soon" : it.badge || "45 mins";
       } else if (it.itemType === "category") {
         const cat = (categories || []).find((c) => c.id === it.targetId);
         resolvedTitle = it.title || cat?.name || cat?.title || "Category";
         resolvedImage = it.image || cat?.homeImage || cat?.imageUrl || cat?.image || cat?.icon || "";
-        resolvedBadge = it.badge || "30 mins";
+        resolvedBadge = isEntityComingSoon(cat) ? "Coming Soon" : it.badge || "30 mins";
         resolvedHref = `/categories/${it.targetId}`;
       } else if (it.itemType === "serviceType") {
         const st = (serviceTypes || []).find((t) => t.id === it.targetId);
         resolvedTitle = it.title || st?.title || st?.name || "Service Type";
         resolvedImage = it.image || st?.homeImage || st?.imageUrl || st?.image || st?.icon || "";
-        resolvedBadge = it.badge || "25 mins";
+        resolvedBadge =
+          wallPanelComingSoon && /wall\s*panel/i.test(resolvedTitle)
+            ? "Coming Soon"
+            : it.badge || "25 mins";
         resolvedHref = "#";
       } else if (it.itemType === "serviceCategory") {
         const sc = (serviceCategories || []).find((c) => c.id === it.targetId);
         resolvedTitle = it.title || sc?.title || sc?.name || "Category";
         resolvedImage = it.image || sc?.homeImage || sc?.imageUrl || sc?.image || sc?.icon || "";
-        resolvedBadge = it.badge || "30 mins";
+        resolvedBadge = isEntityComingSoon(sc) ? "Coming Soon" : it.badge || "30 mins";
         resolvedHref = `/categories/${it.targetId}`;
       }
 
@@ -280,7 +289,7 @@ export function HeroMarketplace({
         serviceObj: dbService || { id: it.targetId, name: resolvedTitle, title: resolvedTitle, image: resolvedImage },
       };
     });
-  }, [customItems, services, categories, serviceTypes, serviceCategories]);
+  }, [customItems, services, categories, serviceTypes, serviceCategories, wallPanelComingSoon]);
 
   // Match Firestore categories with curated items or fallback to real categories
   const displayCategories = useMemo<HeroMarketplaceItemView[]>(() => {
@@ -307,16 +316,21 @@ export function HeroMarketplace({
           id: match.id,
           uniqueKey: `cat-${match.id}-${tplIdx}`,
           name: match.name ?? match.title ?? tpl.name,
+          badge: isEntityComingSoon(match) ? "Coming Soon" : tpl.badge,
           href: tpl.href || getCategoryPath(match),
           img: match.homeImage || match.imageUrl || match.image || match.icon || tpl.img,
         };
       }
       return {
         ...tpl,
+        badge:
+          tpl.id === "wall-panels" && wallPanelComingSoon
+            ? "Coming Soon"
+            : tpl.badge,
         uniqueKey: `tpl-${tpl.id}-${tplIdx}`,
       };
     });
-  }, [categories]);
+  }, [categories, wallPanelComingSoon]);
 
   const itemsToRender = dynamicItems || displayCategories;
 
@@ -381,9 +395,15 @@ export function HeroMarketplace({
                     onClick={handleClick}
                     className="group relative flex flex-col items-center text-center p-2.5 sm:p-3.5 rounded-2xl border border-slate-200/80 lg:border-slate-100 bg-white hover:border-slate-300 hover:shadow-md transition-all duration-200 active:scale-[0.97]"
                   >
-                    {/* Time / Speed Badge — Always on top (z-10) across all views */}
+                    {/* Time / Speed or Coming Soon Badge — Always on top (z-10) across all views */}
                     {item.badge ? (
-                      <span className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 z-10 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[9px] sm:text-[10px] font-black text-emerald-700 border border-emerald-200 shadow-2xs">
+                      <span
+                        className={`absolute top-1.5 right-1.5 sm:top-2 sm:right-2 z-10 rounded-full border px-1.5 py-0.5 text-[9px] sm:text-[10px] font-black shadow-2xs ${
+                          item.badge === "Coming Soon"
+                            ? "bg-amber-50 text-amber-800 border-amber-200"
+                            : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        }`}
+                      >
                         {item.badge}
                       </span>
                     ) : null}

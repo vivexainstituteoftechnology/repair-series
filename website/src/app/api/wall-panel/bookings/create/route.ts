@@ -5,6 +5,7 @@ import { apiOptions, jsonWithCors, publicErrorMessage } from "@/lib/server/http"
 import { requireApiCaller } from "@/lib/server/auth";
 import type { WallPanelAddress } from "@/lib/wall-panel/types";
 import { notifyAdmins, notifyUser } from "@/lib/notifications/admin-notify";
+import { assertWallPanelNotComingSoon } from "@/lib/server/comingSoonGuard";
 
 export const runtime = "nodejs";
 
@@ -45,6 +46,7 @@ export async function POST(req: NextRequest) {
       : [];
 
     const db = getAdminDb();
+    await assertWallPanelNotComingSoon(db);
     const ref = db.collection("wallPanelBookings").doc();
     const payload = {
       bookingCode: bookingCode(),

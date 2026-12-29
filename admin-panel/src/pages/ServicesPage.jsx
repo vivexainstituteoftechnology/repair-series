@@ -26,6 +26,10 @@ import { catalogImage, catalogTitle, isCatalogActive, mergeVariationsList, sortB
 import { emptyServiceTypeThemeForm, normalizeServiceTypeTheme } from '../utils/serviceTypeTheme'
 import { ServiceTypeThemeEditor } from '../components/ServiceTypeThemeEditor'
 import { WallPanelDesignStudio } from '../components/WallPanelDesignStudio'
+import { LiveComingSoonSwitch, WallPanelComingSoonCard } from '../components/LiveStatusToggle'
+import { ComingSoonConfirmModal } from '../components/ComingSoonToggleModal'
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore'
+import { db as firestoreDb } from '../firebase/config'
 
 const initialNode = {
   id: '',
@@ -98,9 +102,25 @@ function statusTone(status) {
   return isCatalogActive({ status }) ? 'success' : 'warning'
 }
 
-function HierarchyCard({ item, onOpen, onEdit, onMove, onConvert, onToggleStatus, onDelete, subtitle, priceLabel, selectable = false, selected = false, onSelect }) {
+function HierarchyCard({
+  item,
+  onOpen,
+  onEdit,
+  onMove,
+  onConvert,
+  onToggleStatus,
+  onToggleComingSoon,
+  comingSoonBusy = false,
+  onDelete,
+  subtitle,
+  priceLabel,
+  selectable = false,
+  selected = false,
+  onSelect,
+}) {
   const img = catalogImage(item)
   const active = isCatalogActive(item)
+  const isComingSoon = item.comingSoon === true || String(item.status || '').trim() === 'Coming Soon'
   return (
     <Card className={`overflow-hidden p-0 transition-all ${selected ? 'ring-2 ring-[var(--primary)] shadow-md' : ''}`}>
       <div className="relative">
@@ -133,7 +153,17 @@ function HierarchyCard({ item, onOpen, onEdit, onMove, onConvert, onToggleStatus
             {subtitle ? <p className="mt-1 text-sm font-medium text-slate-700 dark:text-slate-300">{subtitle}</p> : null}
             {priceLabel ? <p className="mt-2 text-sm font-bold text-slate-900 dark:text-white">{priceLabel}</p> : null}
           </button>
-          <Badge tone={statusTone(item.status)}>{item.status || 'Active'}</Badge>
+          {onToggleComingSoon ? (
+            <LiveComingSoonSwitch
+              compact
+              isLive={!isComingSoon}
+              disabled={comingSoonBusy}
+              onToggle={onToggleComingSoon}
+              label={`Toggle Live or Coming Soon for ${catalogTitle(item)}`}
+            />
+          ) : (
+            <Badge tone={statusTone(item.status)}>{item.status || 'Active'}</Badge>
+          )}
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button variant="ghost" onClick={onOpen}>
@@ -215,6 +245,8 @@ export function ServicesPage() {
   const [faqOpen, setFaqOpen] = useState(false)
   const [moveTarget, setMoveTarget] = useState(null)
   const [selectedIds, setSelectedIds] = useState(() => new Set())
+  const [comingSoonTarget, setComingSoonTarget] = useState(null)
+  const [comingSoonBusy, setComingSoonBusy] = useState(false)
 
   // Convert Variation to Service state
   const [convertModalOpen, setConvertModalOpen] = useState(false)
@@ -613,6 +645,39 @@ export function ServicesPage() {
     }
   }
 
+  const updateComingSoonFlag = async (collectionName, item, nextComingSoon) => {
+    if (!firestoreDb || !item?.id) return
+    setComingSoonBusy(true)
+    try {
+      await setDoc(
+        doc(firestoreDb, collectionName, item.id),
+        {
+          comingSoon: nextComingSoon,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      )
+      setComingSoonTarget(null)
+      toast.success(
+        `${catalogTitle(item)} marked as ${nextComingSoon ? 'Coming Soon' : 'Live'}.`,
+      )
+    } catch (err) {
+      toast.error(err?.message || 'Could not update Coming Soon status.')
+    } finally {
+      setComingSoonBusy(false)
+    }
+  }
+
+  const handleToggleComingSoon = (collectionName, item) => {
+    const currentlyComingSoon =
+      item?.comingSoon === true || String(item?.status || '').trim() === 'Coming Soon'
+    if (!currentlyComingSoon) {
+      setComingSoonTarget({ collectionName, item })
+    } else {
+      void updateComingSoonFlag(collectionName, item, false)
+    }
+  }
+
   const confirmMove = async (parentId) => {
     if (!moveTarget) return
     const targetItems = moveTarget.items || (moveTarget.item ? [moveTarget.item] : [])
@@ -798,7 +863,12 @@ export function ServicesPage() {
             </div>
           ) : null}
 
-          {wallPanelOpen ? <WallPanelDesignStudio /> : null}
+          {wallPanelOpen ? (
+            <div className="space-y-4">
+              <WallPanelComingSoonCard />
+              <WallPanelDesignStudio />
+            </div>
+          ) : null}
 
           {level === 'categories' && !wallPanelOpen ? (
             <div className="grid gap-4 xl:grid-cols-2">
@@ -811,6 +881,8 @@ export function ServicesPage() {
                   onEdit={() => openNode('category', item)}
                   onMove={() => setMoveTarget({ kind: 'category', item })}
                   onToggleStatus={() => toggleStatus('category', item)}
+                  onToggleComingSoon={() => handleToggleComingSoon('categories', item)}
+                  comingSoonBusy={comingSoonBusy && comingSoonTarget?.item?.id === item.id}
                   onDelete={() => confirmDelete('category', () => deleteCategory(item.id))}
                 />
               ))}
@@ -948,6 +1020,8 @@ export function ServicesPage() {
                       onEdit={() => openServiceForm(item)}
                       onMove={() => setMoveTarget({ kind: 'service', item })}
                       onToggleStatus={() => toggleStatus('service', item)}
+                      onToggleComingSoon={() => handleToggleComingSoon('services', item)}
+                      comingSoonBusy={comingSoonBusy && comingSoonTarget?.item?.id === item.id}
                       onDelete={() => confirmDelete('service', () => deleteService(item.id))}
                     />
                   )
@@ -975,7 +1049,16 @@ export function ServicesPage() {
                       <p><span className="font-semibold text-slate-900 dark:text-white">Revisit: </span>{selectedService.revisitDays || 0} days</p>
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <LiveComingSoonSwitch
+                      isLive={
+                        selectedService.comingSoon !== true &&
+                        String(selectedService.status || '').trim() !== 'Coming Soon'
+                      }
+                      disabled={comingSoonBusy}
+                      onToggle={() => handleToggleComingSoon('services', selectedService)}
+                      label={`Toggle Live or Coming Soon for ${catalogTitle(selectedService)}`}
+                    />
                     <Button variant="ghost" onClick={() => openServiceForm(selectedService)}>
                       Edit
                     </Button>
@@ -1646,6 +1729,21 @@ export function ServicesPage() {
           <Button type="submit">Save FAQ</Button>
         </form>
       </Modal>
+
+      <ComingSoonConfirmModal
+        open={Boolean(comingSoonTarget)}
+        targetName={comingSoonTarget ? catalogTitle(comingSoonTarget.item) : ''}
+        busy={comingSoonBusy}
+        onCancel={() => setComingSoonTarget(null)}
+        onConfirm={() => {
+          if (!comingSoonTarget) return
+          void updateComingSoonFlag(
+            comingSoonTarget.collectionName,
+            comingSoonTarget.item,
+            true,
+          )
+        }}
+      />
     </div>
   )
 }
