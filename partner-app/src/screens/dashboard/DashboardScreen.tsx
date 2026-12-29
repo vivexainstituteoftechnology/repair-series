@@ -10,15 +10,16 @@ import {
   StatusBar as RNStatusBar,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../../context/AuthContext";
 import { useBookings } from "../../context/BookingContext";
+import { useWallet } from "../../context/WalletContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { getLanguageMeta } from "../../i18n";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { TopBarActions } from "../../components/common/TopBarActions";
 import { IncomingRequestBanner } from "../../components/dashboard/IncomingRequestBanner";
-import { BookingCard } from "../../components/booking/BookingCard";
+import { AvailabilityToggle } from "../../components/dashboard/AvailabilityToggle";
 import { navigateToRoute } from "../../navigation/navigationRef";
 import {
   BusySlotRecord,
@@ -26,11 +27,11 @@ import {
   hasCustomerBookingInSlot,
   subscribePartnerBusySlots,
 } from "../../services/calendarService";
-import { computePartnerTargetReport } from "../../services/partnerMetrics";
 import { BookingDoc } from "../../types/booking";
 import {
   extractBookingDateKey,
   extractBookingStartMinutes,
+  formatProminentBookingTime,
 } from "../../utils/bookingDisplay";
 
 function getFormattedToday(localeTag: string): string {
@@ -48,8 +49,8 @@ function getFormattedToday(localeTag: string): string {
 
 export const DashboardScreen = ({ navigation }: any) => {
   const insets = useSafeAreaInsets();
-  const { partnerDoc, verificationStatus, refreshPartnerDoc } =
-    useAuth();
+  const { partnerDoc, verificationStatus, refreshPartnerDoc } = useAuth();
+  const { todayEarnings, refreshWallet } = useWallet();
   const { language, t } = useLanguage();
   const localeTag = getLanguageMeta(language).localeTag;
   const {
@@ -59,6 +60,7 @@ export const DashboardScreen = ({ navigation }: any) => {
     pausedJobs,
     incomingRequests,
     completedJobs,
+    cancelledJobs,
     acceptBooking,
     declineBooking,
     refreshBookings,
@@ -74,19 +76,9 @@ export const DashboardScreen = ({ navigation }: any) => {
     return subscribePartnerBusySlots(partnerDoc.id, setBusySlotsByDate);
   }, [partnerDoc?.id]);
 
-  const targetReport = useMemo(
-    () =>
-      computePartnerTargetReport({
-        partnerDoc,
-        bookings,
-        busySlotsByDate,
-      }),
-    [partnerDoc, bookings, busySlotsByDate],
-  );
-
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([refreshPartnerDoc(), refreshBookings()]);
+    await Promise.all([refreshPartnerDoc(), refreshBookings(), refreshWallet()]);
     setRefreshing(false);
   };
 
@@ -95,14 +87,6 @@ export const DashboardScreen = ({ navigation }: any) => {
   const todayBlockedCount = Object.values(todayBusySlots).filter(
     (s) => !hasCustomerBookingInSlot(s),
   ).length;
-  const availableSlotsToday = Math.max(0, 10 - Object.keys(todayBusySlots).length);
-
-  const partnerCoords = useMemo(() => {
-    const raw = (partnerDoc || {}) as Record<string, any>;
-    const lat = Number(raw.location?.latitude ?? raw.location?.lat ?? raw.latitude ?? raw.lat);
-    const lng = Number(raw.location?.longitude ?? raw.location?.lng ?? raw.longitude ?? raw.lng);
-    return Number.isFinite(lat) && Number.isFinite(lng) ? { latitude: lat, longitude: lng } : null;
-  }, [partnerDoc]);
 
   const todaysBookings = useMemo(() => {
     const activeIds = new Set(activeJobs.map((b) => b.id));
@@ -111,7 +95,7 @@ export const DashboardScreen = ({ navigation }: any) => {
     const priorityRank = (b: BookingDoc): number => {
       const st = String(b.status || "").toLowerCase();
       const lc = String(b.lifecycleStatus || "").toUpperCase();
-      if (st === "completed" || lc === "COMPLETED") return 4;
+      if (st === "completed" || lc === "COMPLETED" || lc === "VISIT_ONLY") return 4;
       if (activeIds.has(b.id)) return 0;
       if (pausedIds.has(b.id)) return 1;
       if (incomingIds.has(b.id)) return 2;
@@ -140,23 +124,6 @@ export const DashboardScreen = ({ navigation }: any) => {
     });
   }, [bookings, activeJobs, pausedJobs, incomingRequests, todayKey]);
 
-  const nextFutureJob = useMemo(() => {
-    const todayIds = new Set(todaysBookings.map((b) => b.id));
-    return (
-      activeJobs.find((b) => !todayIds.has(b.id)) ||
-      pausedJobs.find((b) => !todayIds.has(b.id)) ||
-      upcomingJobs.find((b) => !todayIds.has(b.id)) ||
-      null
-    );
-  }, [todaysBookings, activeJobs, pausedJobs, upcomingJobs]);
-  const completedCount = Math.max(
-    completedJobs.length,
-    Number(partnerDoc?.completedBookings || 0),
-  );
-  const hasRatings =
-    Number(partnerDoc?.ratingCount || 0) > 0 && Number(partnerDoc?.rating || 0) > 0;
-  const ratingText = hasRatings ? Number(partnerDoc?.rating).toFixed(1) : t("home.new");
-
   const hr = new Date().getHours();
   const greetingText =
     hr < 12
@@ -165,15 +132,7 @@ export const DashboardScreen = ({ navigation }: any) => {
         ? t("home.goodAfternoon")
         : t("home.goodEvening");
 
-  const localizedRankName =
-    targetReport.currentRank === "Gold"
-      ? t("target.goldRank")
-      : targetReport.currentRank === "Silver"
-        ? t("target.silverRank")
-        : targetReport.currentRank === "Bronze"
-          ? t("target.bronzeRank")
-          : t("target.starterRank");
-
+  const firstName = (partnerDoc?.name || t("home.partner")).split(" ")[0];
   const topInset = Math.max(
     insets.top,
     Platform.OS === "android" ? RNStatusBar.currentHeight || 0 : 0,
@@ -186,7 +145,7 @@ export const DashboardScreen = ({ navigation }: any) => {
         <View style={{ flex: 1, paddingRight: SPACING.sm }}>
           <Text style={styles.dateText}>{getFormattedToday(localeTag)}</Text>
           <Text style={styles.greeting} numberOfLines={1}>
-            {greetingText}, {(partnerDoc?.name || t("home.partner")).split(" ")[0]}
+            {greetingText}, {firstName}
           </Text>
           <View style={styles.statusRow}>
             <View style={styles.kycPill}>
@@ -234,63 +193,42 @@ export const DashboardScreen = ({ navigation }: any) => {
           </View>
         ) : null}
 
-        {/* Partner Status, Rank & Schedule Overview Hero Card (Wallet-Free Home) */}
-        <View style={styles.heroCard}>
-          <View style={styles.heroTopRow}>
-            <View>
-              <Text style={styles.heroCaption}>{t("home.performance")}</Text>
-              <View style={styles.rankRow}>
-                <MaterialCommunityIcons
-                  name="medal-outline"
-                  size={22}
-                  color={
-                    targetReport.currentRank === "Gold"
-                      ? "#FACC15"
-                      : targetReport.currentRank === "Silver"
-                        ? "#E2E8F0"
-                        : "#FDBA74"
-                  }
-                />
-                <Text style={styles.rankTitle}>
-                  {t("target.partnerRankTitle", { rank: localizedRankName })}
-                </Text>
-              </View>
-              <Text style={styles.heroSub}>
-                {t("home.cycle", { label: targetReport.cycleLabel })}
+        {/* Clean Modern Operational Header Card */}
+        <View style={styles.opsCard}>
+          <View style={styles.opsTopRow}>
+            <View style={{ flex: 1, paddingRight: SPACING.sm }}>
+              <Text style={styles.opsLabel}>Partner Status</Text>
+              <Text style={styles.opsGreeting} numberOfLines={1}>
+                {greetingText}, {firstName}
               </Text>
             </View>
-            <TouchableOpacity
-              onPress={() => navigateToRoute("Target", undefined, navigation)}
-              style={styles.heroPillBtn}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.heroPillBtnText}>{t("home.viewTargets")}</Text>
-              <Ionicons name="arrow-forward" size={13} color="#FFFFFF" />
-            </TouchableOpacity>
+            <AvailabilityToggle compact />
           </View>
 
-          <View style={styles.heroGrid}>
-            <View style={styles.heroMetric}>
-              <Text style={styles.metricLabel}>{t("home.completed")}</Text>
-              <Text style={styles.metricVal}>{completedCount}</Text>
-            </View>
-            <View style={styles.metricDivider} />
-            <View style={styles.heroMetric}>
-              <Text style={styles.metricLabel}>{t("home.rating")}</Text>
-              <Text style={styles.metricVal}>{ratingText}</Text>
-            </View>
-            <View style={styles.metricDivider} />
-            <View style={styles.heroMetric}>
-              <Text style={styles.metricLabel}>{t("home.openSlots")}</Text>
-              <Text style={styles.metricVal}>{availableSlotsToday}/10</Text>
-            </View>
-            <View style={styles.metricDivider} />
-            <View style={styles.heroMetric}>
-              <Text style={styles.metricLabel}>{t("home.activeNext")}</Text>
-              <Text style={styles.metricVal}>
-                {activeJobs.length + upcomingJobs.length}
+          <View style={styles.opsDivider} />
+
+          <View style={styles.opsStatsRow}>
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => navigation.navigate("Jobs", { initialTab: "AaneWala" })}
+              style={styles.opsStatBox}
+            >
+              <Text style={styles.opsStatLabel}>Today&apos;s Jobs</Text>
+              <Text style={styles.opsStatValue}>{todaysBookings.length}</Text>
+            </TouchableOpacity>
+
+            <View style={styles.opsStatSeparator} />
+
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => navigateToRoute("Earnings", undefined, navigation)}
+              style={styles.opsStatBox}
+            >
+              <Text style={styles.opsStatLabel}>Today&apos;s Earnings</Text>
+              <Text style={[styles.opsStatValue, { color: COLORS.primary }]}>
+                ₹{Math.round(todayEarnings || 0).toLocaleString("en-IN")}
               </Text>
-            </View>
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -299,15 +237,8 @@ export const DashboardScreen = ({ navigation }: any) => {
         <View style={styles.countsGrid}>
           {[
             {
-              label: t("home.new"),
-              count: incomingRequests.length,
-              tab: "AaneWala",
-              color: COLORS.warningDark,
-              bg: COLORS.warningLight,
-            },
-            {
               label: t("home.upcoming"),
-              count: upcomingJobs.length,
+              count: incomingRequests.length + upcomingJobs.length,
               tab: "AaneWala",
               color: COLORS.primaryDark,
               bg: COLORS.primaryLight,
@@ -332,6 +263,13 @@ export const DashboardScreen = ({ navigation }: any) => {
               tab: "PuraHua",
               color: COLORS.successDark,
               bg: COLORS.successLight,
+            },
+            {
+              label: "Cancelled",
+              count: cancelledJobs.length,
+              tab: "Cancelled",
+              color: COLORS.dangerDark,
+              bg: COLORS.dangerLight,
             },
           ].map((tile) => (
             <TouchableOpacity
@@ -393,7 +331,7 @@ export const DashboardScreen = ({ navigation }: any) => {
           ))}
         </View>
 
-        {/* All Today's Bookings */}
+        {/* Today's Bookings (Minimal JobsScreen-matching cards: time slot + customer name only) */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>
             {t("home.todaysBookings", { count: todaysBookings.length })}
@@ -405,14 +343,22 @@ export const DashboardScreen = ({ navigation }: any) => {
 
         {todaysBookings.length > 0 ? (
           todaysBookings.map((job) => (
-            <BookingCard
+            <TouchableOpacity
               key={job.id}
-              booking={job}
-              partnerCoords={partnerCoords}
+              activeOpacity={0.82}
               onPress={() => navigation.navigate("JobDetail", { bookingId: job.id })}
-              onAccept={() => void acceptBooking(job.id)}
-              onDecline={() => void declineBooking(job.id)}
-            />
+              style={styles.minimalBookingCard}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={styles.bookingTimeText} numberOfLines={1}>
+                  {formatProminentBookingTime(job)}
+                </Text>
+                <Text style={styles.bookingCustomerName} numberOfLines={1}>
+                  {job.customerName || t("common.customer")}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+            </TouchableOpacity>
           ))
         ) : (
           <View style={styles.emptyJobCard}>
@@ -425,19 +371,6 @@ export const DashboardScreen = ({ navigation }: any) => {
             </Text>
           </View>
         )}
-
-        {todaysBookings.length === 0 && nextFutureJob ? (
-          <>
-            <View style={[styles.sectionHeader, { marginTop: SPACING.md }]}>
-              <Text style={styles.sectionTitle}>{t("home.nextUpcoming")}</Text>
-            </View>
-            <BookingCard
-              booking={nextFutureJob}
-              partnerCoords={partnerCoords}
-              onPress={() => navigation.navigate("JobDetail", { bookingId: nextFutureJob.id })}
-            />
-          </>
-        ) : null}
       </ScrollView>
     </View>
   );
@@ -501,91 +434,63 @@ const styles = StyleSheet.create({
     padding: SPACING.md,
     paddingBottom: SPACING.xxxl,
   },
-  heroCard: {
-    backgroundColor: COLORS.primaryDark,
-    borderRadius: RADIUS.xl,
+  opsCard: {
+    backgroundColor: COLORS.card,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     padding: SPACING.md,
     marginBottom: SPACING.md,
-    shadowColor: COLORS.primaryDark,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    elevation: 5,
   },
-  heroTopRow: {
+  opsTopRow: {
     flexDirection: "row",
+    alignItems: "center",
     justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: SPACING.md,
   },
-  heroCaption: {
-    ...TYPOGRAPHY.small,
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 1,
-    color: COLORS.primaryLight,
-  },
-  rankRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 3,
-  },
-  rankTitle: {
-    ...TYPOGRAPHY.h2,
-    fontSize: 21,
-    color: "#FFFFFF",
-    fontWeight: "800",
-  },
-  heroSub: {
+  opsLabel: {
     ...TYPOGRAPHY.small,
     fontSize: 11,
-    color: COLORS.primaryLight,
-    marginTop: 2,
+    fontWeight: "600",
+    color: COLORS.textSecondary,
   },
-  heroPillBtn: {
+  opsGreeting: {
+    ...TYPOGRAPHY.h3,
+    fontSize: 17,
+    fontWeight: "800",
+    color: COLORS.text,
+    marginTop: 1,
+  },
+  opsDivider: {
+    height: 1,
+    backgroundColor: COLORS.border,
+    marginVertical: SPACING.md,
+  },
+  opsStatsRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: RADIUS.full,
-    borderWidth: 1,
-    borderColor: COLORS.primarySoft,
   },
-  heroPillBtnText: {
-    ...TYPOGRAPHY.small,
-    fontWeight: "700",
-    color: "#FFFFFF",
-  },
-  heroGrid: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.12)",
-    borderRadius: RADIUS.lg,
-    paddingVertical: SPACING.sm,
-    paddingHorizontal: SPACING.xs,
-  },
-  heroMetric: {
+  opsStatBox: {
     flex: 1,
-    alignItems: "center",
+    paddingVertical: 2,
   },
-  metricDivider: {
+  opsStatSeparator: {
     width: 1,
-    height: 24,
-    backgroundColor: "rgba(255,255,255,0.2)",
+    height: 36,
+    backgroundColor: COLORS.border,
+    marginHorizontal: SPACING.md,
   },
-  metricLabel: {
+  opsStatLabel: {
     ...TYPOGRAPHY.small,
-    fontSize: 10,
-    color: COLORS.primaryLight,
+    fontSize: 11,
+    fontWeight: "600",
+    color: COLORS.textSecondary,
   },
-  metricVal: {
-    ...TYPOGRAPHY.bodyBold,
-    fontSize: 14,
-    color: "#FFFFFF",
+  opsStatValue: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: COLORS.text,
     marginTop: 2,
+    letterSpacing: -0.4,
   },
   sectionHeader: {
     flexDirection: "row",
@@ -667,6 +572,31 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "700",
     color: COLORS.text,
+  },
+  minimalBookingCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: COLORS.card,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 14,
+    marginBottom: SPACING.sm,
+  },
+  bookingTimeText: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: COLORS.text,
+    letterSpacing: -0.3,
+  },
+  bookingCustomerName: {
+    ...TYPOGRAPHY.body,
+    fontSize: 14,
+    color: COLORS.textSecondary,
+    marginTop: 2,
+    fontWeight: "500",
   },
   emptyJobCard: {
     backgroundColor: COLORS.card,

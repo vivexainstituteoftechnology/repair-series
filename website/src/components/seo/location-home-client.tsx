@@ -388,8 +388,8 @@ export function LocationHomeClient({
                 </h1>
                 <p className="mt-1.5 text-xs sm:text-sm text-slate-600 font-medium max-w-2xl leading-relaxed">
                   {appliance
-                    ? `Looking for reliable ${appliance.shortName} repair in ${location.name}? RepairSeries provides certified doorstep repair solutions with genuine parts and 30-day warranty.`
-                    : `Looking for reliable home appliance repair services in ${location.name}? RepairSeries provides professional doorstep repair solutions for your household appliances.`}
+                    ? `Looking for reliable ${appliance.shortName} repair in ${location.name}? Repair Series provides certified doorstep repair solutions with genuine parts and 30-day warranty.`
+                    : `Looking for reliable home appliance repair services in ${location.name}? Repair Series provides professional doorstep repair solutions for your household appliances.`}
                 </p>
               </div>
             </div>
@@ -628,7 +628,7 @@ export function LocationHomeClient({
             <div className="relative z-10 max-w-xl">
               <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-[#FDBA74] backdrop-blur-md mb-3 border border-white/15">
                 <Sparkles className="size-3.5 text-[#FB923C]" />
-                <span>RepairSeries Studio · Designer Wall Panels</span>
+                <span>Repair Series Studio · Designer Wall Panels</span>
               </div>
               <h2 className="text-2xl sm:text-4xl font-black tracking-tight leading-tight">
                 Transform your home in {location.name} with luxury wall panels & louvers
@@ -655,14 +655,14 @@ export function LocationHomeClient({
             </div>
           </section>
 
-          {/* SECTION 5: Why Choose RepairSeries ("The RepairSeries Promise") */}
+          {/* SECTION 5: Why Choose Repair Series ("The Repair Series Promise") */}
           <section className="py-12 border-t border-slate-200/80">
             <div className="text-center max-w-2xl mx-auto mb-10">
               <span className="rounded-full bg-[#FFF7ED] text-[#C86A37] border border-[#FED7AA] px-3 py-1 text-xs font-black uppercase tracking-wider">
-                The RepairSeries Standard
+                The Repair Series Standard
               </span>
               <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight mt-3">
-                Why households in {location.name} trust RepairSeries
+                Why households in {location.name} trust Repair Series
               </h2>
               <p className="text-xs sm:text-sm text-slate-500 font-semibold mt-1.5">
                 Professionalism, standardized pricing, and guaranteed accountability on every job.

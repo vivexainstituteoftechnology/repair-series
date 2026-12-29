@@ -60,6 +60,8 @@ export type AssignPartnerInput = {
   userLat?: number;
   userLng?: number;
   excludeTechnicianIds?: string[];
+  /** Optional pre-matched candidates prioritized for instant atomic lock (fallback to full pool). */
+  preferredTechnicianIds?: string[];
 };
 
 export type AssignPartnerResult = {
@@ -444,7 +446,7 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
   const excluded = new Set(
     (input.excludeTechnicianIds || []).map((id) => String(id || "").trim()).filter(Boolean),
   );
-  const eligible = rankPartnersByDistance(
+  const rawEligible = rankPartnersByDistance(
     fetchTechniciansMatchingCategory(
       technicians,
       categoryId,
@@ -454,6 +456,17 @@ export async function assignPartner(input: AssignPartnerInput): Promise<AssignPa
     userLat,
     userLng,
   ).filter((tech) => !excluded.has(tech.id));
+  const preferredOrder = (input.preferredTechnicianIds || [])
+    .map((id) => String(id || "").trim())
+    .filter(Boolean);
+  const eligible = preferredOrder.length
+    ? [
+        ...preferredOrder
+          .map((pid) => rawEligible.find((t) => t.id === pid))
+          .filter((t): t is TechnicianDoc => Boolean(t)),
+        ...rawEligible.filter((t) => !preferredOrder.includes(t.id)),
+      ]
+    : rawEligible;
   if (!eligible.length) {
     logAssignmentFailure({
       stage: "eligible-empty",

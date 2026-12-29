@@ -42,7 +42,7 @@ export function SiteHeader() {
             <div className="flex size-10 items-center justify-center rounded-2xl bg-white p-1 border border-slate-200 shadow-xs">
               <BrandLogo
                 variant="header"
-                alt="RepairSeries Logo"
+                alt="Repair Series Logo"
                 priority
                 className="size-8 object-contain"
               />

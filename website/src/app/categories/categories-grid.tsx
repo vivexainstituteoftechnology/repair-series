@@ -171,7 +171,7 @@ export function CategoriesGrid() {
                 />
               ) : (
                 <div className="absolute inset-0 grid place-items-center text-xs font-semibold text-slate-400">
-                  RepairSeries
+                  Repair Series
                 </div>
               )}
               <span className="absolute top-2 right-2 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-black text-emerald-700 border border-emerald-200 shadow-2xs">

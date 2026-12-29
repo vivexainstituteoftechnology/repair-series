@@ -39,6 +39,7 @@ export async function POST(req: NextRequest) {
       draft?: BookingDraft;
       promoCode?: string;
       notes?: string;
+      preferredTechnicianIds?: string[];
       customerName?: string;
       customerPhone?: string;
       customerEmail?: string;
@@ -74,6 +75,10 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    const preferredTechnicianIds = Array.isArray(body.preferredTechnicianIds)
+      ? body.preferredTechnicianIds.map((id) => String(id || "").trim()).filter(Boolean).slice(0, 5)
+      : [];
+
     const expiresAt = Timestamp.fromMillis(Date.now() + CHECKOUT_INTENT_TTL_MS);
     await intentRef.set({
       intentId,
@@ -90,6 +95,7 @@ export async function POST(req: NextRequest) {
       scheduledTime: built.scheduledTime,
       savedAddress: built.savedAddress,
       promoCode: built.promoCode,
+      ...(preferredTechnicianIds.length ? { preferredTechnicianIds } : {}),
       lines: built.lines,
       expiresAt,
       createdAt: FieldValue.serverTimestamp(),

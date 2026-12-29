@@ -22,8 +22,9 @@ import { navigateToRoute } from "../navigation/navigationRef";
 
 export interface PartnerInboxItem {
   id: string;
-  source: "inbox" | "broadcast";
-  type: "booking" | "payment" | "system";
+  source: "inbox" | "broadcast" | "admin";
+  type: "booking" | "payment" | "system" | "broadcast";
+  eventType?: string;
   title: string;
   message: string;
   timestamp: string;
@@ -57,8 +58,11 @@ function formatTimeAgo(ms: number): string {
   return new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
-function classifyType(eventType: string): "booking" | "payment" | "system" {
+function classifyType(eventType: string): "booking" | "payment" | "system" | "broadcast" {
   const lower = eventType.toLowerCase();
+  if (lower === "broadcast" || lower === "announcement" || lower === "admin_broadcast") {
+    return "broadcast";
+  }
   if (/payout|settlement|cash|payment|earning|wallet/.test(lower)) return "payment";
   if (/booking|assign|otp|pause|addon|add_on|job|start|complete|cancel|reschedule/.test(lower)) {
     return "booking";
@@ -268,10 +272,13 @@ export function usePartnerNotifications() {
         const list: PartnerInboxItem[] = snap.docs.map((d) => {
           const data = d.data() || {};
           const createdAtMs = parseTimestampMs(data.createdAt);
+          const rawEventType = String(data.eventType || data.type || "system");
+          const rawSource = String(data.source || "").toLowerCase();
           return {
             id: d.id,
-            source: "inbox",
-            type: classifyType(String(data.eventType || data.type || "system")),
+            source: rawSource === "admin" ? "admin" : rawEventType.toLowerCase() === "broadcast" ? "broadcast" : "inbox",
+            type: classifyType(rawEventType),
+            eventType: rawEventType,
             title: String(data.title || "Notification"),
             message: String(data.body || data.message || ""),
             timestamp: formatTimeAgo(createdAtMs),
@@ -339,7 +346,8 @@ export function usePartnerNotifications() {
             return {
               id: `bc_${d.id}`,
               source: "broadcast",
-              type: "system",
+              type: "broadcast",
+              eventType: "broadcast",
               title: String(data.title || "Announcement"),
               message: String(data.body || ""),
               timestamp: formatTimeAgo(createdAtMs),
@@ -381,7 +389,7 @@ export function usePartnerNotifications() {
   const markRead = useCallback(
     async (item: PartnerInboxItem) => {
       if (!user?.uid || item.read) return;
-      if (item.source === "broadcast") {
+      if (item.source === "broadcast" && item.id.startsWith("bc_")) {
         setReadBroadcastIds((prev) => {
           const next = new Set(prev);
           next.add(item.id);

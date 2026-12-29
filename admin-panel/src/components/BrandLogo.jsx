@@ -28,7 +28,7 @@ function optimizeLogo(rawUrl, size = 128, version) {
 export function BrandLogo({
   size = 128,
   className = 'size-8 object-contain',
-  alt = 'RepairSeries Admin Logo',
+  alt = 'Repair Series Admin Logo',
 }) {
   const [logo, setLogo] = useState(() => {
     try {

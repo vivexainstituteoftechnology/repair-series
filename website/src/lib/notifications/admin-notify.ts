@@ -244,7 +244,7 @@ export async function sendChunkedMulticast(params: {
           android: {
             priority: "high",
             notification: {
-              channelId: params.channelId || "booking-updates",
+              channelId: params.channelId || "booking-updates-v2",
               sound: params.sound || "default",
             },
           },
@@ -293,7 +293,7 @@ export async function sendChunkedMulticast(params: {
         params.title,
         params.body,
         payloadData,
-        params.channelId || "booking-updates",
+        params.channelId || "booking-updates-v2",
         params.sound || "default",
       );
       expoSent = expoRes.sent;

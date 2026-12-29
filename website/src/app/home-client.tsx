@@ -330,12 +330,6 @@ export function HomePageClient() {
     },
   ];
 
-  const coverageAreas = [
-    "DLF Phase 1-5", "Sushant Lok", "Golf Course Road", "Sohna Road",
-    "Cyber City", "MG Road", "Palam Vihar", "New Gurugram",
-    "Gachibowli", "Madhapur", "Banjara Hills", "Aligarh City",
-  ];
-
   const cityLabel = SERVICE_CITIES.join(", ");
 
   const brands = [
@@ -523,14 +517,14 @@ export function HomePageClient() {
           {/* How It Works — 3-Step Booking Process */}
           <HowItWorksSection />
 
-          {/* SECTION 5: Why Choose RepairSeries ("The RepairSeries Promise") */}
+          {/* SECTION 5: Why Choose Repair Series ("The Repair Series Promise") */}
           <section className="py-12 border-t border-slate-200/80">
             <div className="text-center max-w-2xl mx-auto mb-10">
               <span className="rounded-full bg-[#FFF7ED] text-[#C86A37] border border-[#FED7AA] px-3 py-1 text-xs font-black uppercase tracking-wider">
-                The RepairSeries Standard
+                The Repair Series Standard
               </span>
               <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight mt-3">
-                Why households trust RepairSeries over local mechanics
+                Why households trust Repair Series over local mechanics
               </h2>
               <p className="text-xs sm:text-sm text-slate-500 font-semibold mt-1.5">
                 Professionalism, standardized pricing, and guaranteed accountability on every job.
@@ -624,33 +618,6 @@ export function HomePageClient() {
 
           {/* Frequently Asked Questions (synced from Admin FAQs) */}
           <HomeFaqSection faqs={dynamicFaqs.length > 0 ? dynamicFaqs : faqs} />
-
-          {/* SECTION 7: Coverage & Cities */}
-          <section className="my-10 rounded-3xl bg-slate-900 p-8 sm:p-12 text-center text-white relative overflow-hidden">
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(200,106,55,0.15)_0%,transparent_70%)] pointer-events-none" />
-            <div className="relative z-10 max-w-2xl mx-auto">
-              <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-white/80 border border-white/15">
-                Multi-City Operations
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-black mt-3">
-                Doorstep service guaranteed across Gurugram, Hyderabad & Aligarh
-              </h2>
-              <p className="mt-2 text-xs sm:text-sm text-slate-400 font-semibold">
-                Average technician arrival time: <strong className="text-white">60-90 minutes</strong>
-              </p>
-              <div className="mt-6 flex flex-wrap justify-center gap-2">
-                {coverageAreas.map((area) => (
-                  <span
-                    key={area}
-                    className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-300"
-                  >
-                    {area}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </section>
-
 
         </Container>
       </div>

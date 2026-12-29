@@ -6,9 +6,12 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
+import { Capacitor } from "@capacitor/core";
+import { Geolocation } from "@capacitor/geolocation";
 import { reverseGeocode } from "@/lib/geocode";
 import { dispatchLocationChanged } from "@/lib/location/events";
 import {
@@ -16,6 +19,84 @@ import {
   saveStoredUserLocation,
   type StoredUserLocation,
 } from "@/lib/location/user-location";
+
+const BACKGROUND_GPS_INTERVAL_MS = 2 * 60 * 1000; // 2 minutes (local-only, zero DB writes)
+
+async function isGeolocationPermissionGranted(): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  try {
+    if (Capacitor.isNativePlatform()) {
+      const perm = await Geolocation.checkPermissions();
+      return perm.location === "granted" || perm.coarseLocation === "granted";
+    }
+    if (navigator.permissions && typeof navigator.permissions.query === "function") {
+      const status = await navigator.permissions.query({
+        name: "geolocation" as PermissionName,
+      });
+      return status.state === "granted";
+    }
+  } catch {
+    /* ignore unsupported permissions API */
+  }
+  return false;
+}
+
+async function fetchLocalGpsFix(): Promise<StoredUserLocation | null> {
+  try {
+    let latitude: number;
+    let longitude: number;
+    if (Capacitor.isNativePlatform()) {
+      const pos = await Geolocation.getCurrentPosition({
+        enableHighAccuracy: false,
+        timeout: 10000,
+        maximumAge: 60_000,
+      });
+      latitude = pos.coords.latitude;
+      longitude = pos.coords.longitude;
+    } else if (typeof navigator !== "undefined" && navigator.geolocation) {
+      const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: false,
+          timeout: 10000,
+          maximumAge: 60_000,
+        });
+      });
+      latitude = pos.coords.latitude;
+      longitude = pos.coords.longitude;
+    } else {
+      return null;
+    }
+
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+
+    let payload: StoredUserLocation = {
+      lat: latitude,
+      lng: longitude,
+      label: "Current location",
+      cachedAt: Date.now(),
+    };
+    try {
+      const parsed = await reverseGeocode(latitude, longitude);
+      payload = {
+        lat: latitude,
+        lng: longitude,
+        label: parsed.fullAddress || parsed.city || "Current location",
+        address: parsed.fullAddress || "",
+        city: parsed.city,
+        state: parsed.state,
+        pincode: parsed.pincode,
+        street: parsed.street,
+        area: parsed.area,
+        cachedAt: Date.now(),
+      };
+    } catch {
+      /* keep raw coordinates locally */
+    }
+    return payload;
+  } catch {
+    return null;
+  }
+}
 
 type LocationContextValue = {
   location: StoredUserLocation | null;
@@ -41,6 +122,7 @@ const LocationContext = createContext<LocationContextValue | null>(null);
 export function LocationProvider({ children }: { children: ReactNode }) {
   const [location, setLocation] = useState<StoredUserLocation | null>(null);
   const [loading, setLoading] = useState(false);
+  const bgRefreshingRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -49,8 +131,37 @@ export function LocationProvider({ children }: { children: ReactNode }) {
         setLocation(loadStoredUserLocation());
       }
     });
+
+    // Local-only background GPS refresher (every 2 mins; ZERO Firestore/backend DB writes)
+    const runBackgroundRefresh = async (forceIfStaleMs: number) => {
+      if (cancelled || bgRefreshingRef.current) return;
+      const granted = await isGeolocationPermissionGranted();
+      if (!granted || cancelled) return;
+      const existing = loadStoredUserLocation();
+      if (existing?.cachedAt && Date.now() - existing.cachedAt < forceIfStaleMs) {
+        return;
+      }
+      bgRefreshingRef.current = true;
+      try {
+        const fresh = await fetchLocalGpsFix();
+        if (!cancelled && fresh) {
+          saveStoredUserLocation(fresh);
+          setLocation(fresh);
+          dispatchLocationChanged();
+        }
+      } finally {
+        bgRefreshingRef.current = false;
+      }
+    };
+
+    void runBackgroundRefresh(BACKGROUND_GPS_INTERVAL_MS);
+    const intervalId = window.setInterval(() => {
+      void runBackgroundRefresh(BACKGROUND_GPS_INTERVAL_MS - 10_000);
+    }, BACKGROUND_GPS_INTERVAL_MS);
+
     return () => {
       cancelled = true;
+      window.clearInterval(intervalId);
     };
   }, []);
 

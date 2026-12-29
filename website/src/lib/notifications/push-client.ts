@@ -21,7 +21,7 @@ import { getDb } from "@/lib/firebase/firestore";
 
 const TOKEN_PREF_KEY = "rs_device_fcm_token";
 const PENDING_NAV_PREF_KEY = "rs_pending_push_nav_href";
-const ANDROID_CHANNEL_ID = "booking-updates";
+const ANDROID_CHANNEL_ID = "booking-updates-v2";
 
 export type ForegroundPushDetail = {
   title: string;

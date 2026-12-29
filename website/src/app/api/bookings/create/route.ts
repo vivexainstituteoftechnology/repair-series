@@ -66,6 +66,7 @@ export async function POST(req: NextRequest) {
       revisitFromBookingId?: string;
       promoCode?: string;
       preferredTechnicianId?: string;
+      preferredTechnicianIds?: string[];
       quantity?: number;
       paymentPreference?: PaymentPreference;
       cartContextLines?: Array<{
@@ -557,11 +558,15 @@ export async function POST(req: NextRequest) {
     let finalStatus = "New";
     try {
       const preferred = revisitTechnicianId || String(body.preferredTechnicianId || "").trim();
+      const preferredIds = Array.isArray(body.preferredTechnicianIds)
+        ? body.preferredTechnicianIds.map((id) => String(id || "").trim()).filter(Boolean)
+        : [];
       const assignRes = await assignPartner({
         bookingId,
         mode: preferred ? "specific" : "nearest",
         caller: { uid: "internal", role: "internal" },
         technicianId: preferred || undefined,
+        preferredTechnicianIds: preferredIds.length ? preferredIds : undefined,
         dateStr: draft.dateKey,
         slotIndex: slot.slotIndex,
         slotLabel,
@@ -622,30 +627,32 @@ export async function POST(req: NextRequest) {
       // Transient failure — booking remains in queue for retry
     }
 
-    // Update customer counters & saved addresses (best-effort)
-    try {
-      const savedAddress = {
-        ...bookingAddressFromForm(draft.address as AddressForm),
-        ...bookingAddress,
-        fullAddress,
-      };
-      const existingAddrs = Array.isArray(customerData.addresses) ? customerData.addresses : [];
-      const nextAddresses = upsertSavedAddress(
-        existingAddrs as Parameters<typeof upsertSavedAddress>[0],
-        savedAddress,
-      );
-      await db.doc(`customers/${customerId}`).set(
-        {
-          totalBookings: FieldValue.increment(1),
-          lastUsedAddress: savedAddress,
-          addresses: nextAddresses,
-          updatedAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true },
-      );
-    } catch {
-      /* non-fatal */
-    }
+    // Update customer counters & saved addresses asynchronously (non-blocking)
+    void (async () => {
+      try {
+        const savedAddress = {
+          ...bookingAddressFromForm(draft.address as AddressForm),
+          ...bookingAddress,
+          fullAddress,
+        };
+        const existingAddrs = Array.isArray(customerData.addresses) ? customerData.addresses : [];
+        const nextAddresses = upsertSavedAddress(
+          existingAddrs as Parameters<typeof upsertSavedAddress>[0],
+          savedAddress,
+        );
+        await db.doc(`customers/${customerId}`).set(
+          {
+            totalBookings: FieldValue.increment(1),
+            lastUsedAddress: savedAddress,
+            addresses: nextAddresses,
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true },
+        );
+      } catch {
+        /* non-fatal */
+      }
+    })();
 
     void sendBookingNotification({
       eventType: "created",

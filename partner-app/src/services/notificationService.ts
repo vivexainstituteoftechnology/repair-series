@@ -1,8 +1,16 @@
 import * as Notifications from "expo-notifications";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Platform, Vibration } from "react-native";
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio";
 import { doc, updateDoc, arrayUnion, serverTimestamp } from "firebase/firestore";
 import { db } from "./firebase";
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const BOOKING_ALERT_ASSET = require("../../assets/booking_alert.wav");
+const INCOMING_RING_MAX_MS = 40_000;
+
+let activeRingPlayer: AudioPlayer | null = null;
+let activeRingTimeout: ReturnType<typeof setTimeout> | null = null;
 
 export const NEW_BOOKING_CHANNEL_ID = "new-booking-v2";
 export const UPDATES_CHANNEL_ID = "booking-updates";
@@ -213,6 +221,61 @@ export function stopIncomingJobVibration(): void {
     Vibration.cancel();
   } catch {
     /* ignore */
+  }
+}
+
+export function startIncomingJobRing(maxDurationMs: number = INCOMING_RING_MAX_MS): void {
+  stopIncomingJobRing();
+  startIncomingJobVibration();
+
+  if (Platform.OS !== "web") {
+    void (async () => {
+      try {
+        await setAudioModeAsync({
+          playsInSilentMode: true,
+          shouldPlayInBackground: false,
+          interruptionMode: "duckOthers",
+        });
+      } catch {
+        /* continue even if audio mode adjustment is unsupported */
+      }
+
+      try {
+        const player = createAudioPlayer(BOOKING_ALERT_ASSET);
+        player.loop = true;
+        player.volume = 1.0;
+        activeRingPlayer = player;
+        player.play();
+      } catch (err) {
+        console.warn("[partner-ring] Audio playback unavailable:", err);
+      }
+    })();
+  }
+
+  activeRingTimeout = setTimeout(() => {
+    stopIncomingJobRing();
+  }, maxDurationMs);
+}
+
+export function stopIncomingJobRing(): void {
+  if (activeRingTimeout) {
+    clearTimeout(activeRingTimeout);
+    activeRingTimeout = null;
+  }
+  stopIncomingJobVibration();
+  if (activeRingPlayer) {
+    const player = activeRingPlayer;
+    activeRingPlayer = null;
+    try {
+      player.pause();
+    } catch {
+      /* ignore */
+    }
+    try {
+      player.remove();
+    } catch {
+      /* ignore */
+    }
   }
 }
 

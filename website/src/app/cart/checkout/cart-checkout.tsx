@@ -24,6 +24,7 @@ import { Container } from "@/components/container";
 import { MapPinPicker } from "@/components/map-pin-picker";
 import { useAuth } from "@/hooks/use-auth";
 import { useCart } from "@/context/cart-context";
+import { useLocation } from "@/context/location-context";
 import {
   EMPTY_ADDRESS_FORM,
   addressFormToBookingAddress,
@@ -63,6 +64,7 @@ import { saveCustomerAddresses } from "@/lib/firebase/customer";
 import { getDb } from "@/lib/firebase/firestore";
 import { reverseGeocode, geocodeAddressString } from "@/lib/geocode";
 import { requestDeviceGpsCoordinates } from "@/lib/location/device-gps";
+import { isStoredLocationFresh, loadStoredUserLocation } from "@/lib/location/user-location";
 import { useRegisterOverlay } from "@/lib/navigation/overlay-stack";
 import { requireOnlineForBooking } from "@/lib/network/online-check";
 import {
@@ -87,6 +89,7 @@ export function CartCheckoutClient() {
   const searchParams = useSearchParams();
   const { user, customer, loading: authLoading } = useAuth();
   const { items, clearCart } = useCart();
+  const { location: cachedLocation, setManualLocation } = useLocation();
   const db = useMemo(() => getDb(), []);
 
   useEffect(() => {
@@ -123,6 +126,7 @@ export function CartCheckoutClient() {
   const [paymentRetryReady, setPaymentRetryReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successData, setSuccessData] = useState<BookingSuccessData | null>(null);
+  const [prematchedTechnicianIds, setPrematchedTechnicianIds] = useState<string[]>([]);
   const confirmLockRef = useRef(false);
   const promoRestoredRef = useRef(false);
 
@@ -238,6 +242,68 @@ export function CartCheckoutClient() {
     return selectedSlot;
   }, [selectedSlot, step, slotsLoading, availableSlots]);
 
+  // Background read-only partner pre-match when customer picks a Date & Time Slot
+  useEffect(() => {
+    if (!effectiveSelectedSlot || !effectiveDate || !user || items.length === 0) {
+      return;
+    }
+    const primaryCat = requiredCategoryGroups[0];
+    if (!primaryCat?.categoryId) return;
+    const ctrl = new AbortController();
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const token = await getAuthClient()?.currentUser?.getIdToken().catch(() => null);
+        if (!token || cancelled) return;
+        const startMin =
+          effectiveSelectedSlot.startMin ??
+          effectiveSelectedSlot.startHour * 60 + (effectiveSelectedSlot.startMinute ?? 0);
+        const endMin = effectiveSelectedSlot.endMin ?? startMin + totalBookingDurationMinutes;
+        const res = await fetch("/api/bookings/prematch-partner", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            dateKey: effectiveDate,
+            startMin,
+            endMin,
+            durationMinutes: totalBookingDurationMinutes,
+            categoryId: primaryCat.categoryId,
+            serviceTypeId: primaryCat.serviceTypeId,
+            serviceCategoryId: primaryCat.serviceCategoryId,
+            userLat: address.lat ?? undefined,
+            userLng: address.lng ?? undefined,
+          }),
+          signal: ctrl.signal,
+        });
+        if (!res.ok || cancelled) return;
+        const json = (await res.json().catch(() => ({}))) as { technicianIds?: string[] };
+        if (!cancelled && Array.isArray(json.technicianIds)) {
+          setPrematchedTechnicianIds(json.technicianIds);
+        }
+      } catch {
+        /* non-fatal best-effort pre-match */
+      }
+    }, 150);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [
+    effectiveSelectedSlot,
+    effectiveDate,
+    user,
+    items.length,
+    requiredCategoryGroups,
+    totalBookingDurationMinutes,
+    address.lat,
+    address.lng,
+  ]);
+
   useEffect(() => {
     if (!db || items.length === 0) return;
     let cancelled = false;
@@ -306,11 +372,47 @@ export function CartCheckoutClient() {
 
   const handleUseCurrentLocation = async () => {
     setError(null);
+    const localFresh =
+      (cachedLocation && isStoredLocationFresh(cachedLocation, 5 * 60 * 1000)
+        ? cachedLocation
+        : null) ||
+      (() => {
+        const stored = loadStoredUserLocation();
+        return stored && isStoredLocationFresh(stored, 5 * 60 * 1000) ? stored : null;
+      })();
+
+    // Instant switch when pre-warmed local GPS fix is <= 5 minutes old
+    if (localFresh && Number.isFinite(localFresh.lat) && Number.isFinite(localFresh.lng)) {
+      const instantAddress: AddressForm = {
+        ...address,
+        lat: localFresh.lat,
+        lng: localFresh.lng,
+        street: localFresh.street || address.street,
+        area: localFresh.area || address.area,
+        city: localFresh.city || address.city || "Gurugram",
+        state: localFresh.state || address.state || "Haryana",
+        pincode: localFresh.pincode || address.pincode || "",
+        fullAddress:
+          localFresh.address ||
+          localFresh.label ||
+          `GPS Pin (${localFresh.lat.toFixed(5)}, ${localFresh.lng.toFixed(5)})`,
+      };
+      setAddress(instantAddress);
+      setAddressMode("current");
+      setDateKey(dateOptions[0]?.key || "");
+      setSelectedSlot(null);
+      setPrematchedTechnicianIds([]);
+      setStep("slot");
+      return;
+    }
+
     setLocating(true);
     try {
       await requireOnlineForBooking();
       const { lat, lng } = await requestDeviceGpsCoordinates();
       const rev = await reverseGeocode(lat, lng).catch(() => null);
+      const fullAddress =
+        rev?.fullAddress || `GPS Pin (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
       const detectedAddress: AddressForm = {
         ...address,
         lat,
@@ -320,14 +422,25 @@ export function CartCheckoutClient() {
         city: rev?.city || address.city || "Gurugram",
         state: rev?.state || address.state || "Haryana",
         pincode: rev?.pincode || address.pincode || "",
-        fullAddress:
-          rev?.fullAddress ||
-          `GPS Pin (${lat.toFixed(5)}, ${lng.toFixed(5)})`,
+        fullAddress,
       };
+      setManualLocation({
+        lat,
+        lng,
+        label: fullAddress,
+        address: fullAddress,
+        street: detectedAddress.street,
+        area: detectedAddress.area,
+        city: detectedAddress.city,
+        state: detectedAddress.state,
+        pincode: detectedAddress.pincode,
+        cachedAt: Date.now(),
+      });
       setAddress(detectedAddress);
       setAddressMode("current");
       setDateKey(dateOptions[0]?.key || "");
       setSelectedSlot(null);
+      setPrematchedTechnicianIds([]);
       setStep("slot");
     } catch (err) {
       setAddressMode("current");
@@ -511,6 +624,9 @@ export function CartCheckoutClient() {
               reservedSlotIndices: confirmedSlot.touchedSlotIndices,
             },
             promoCode: appliedCoupon?.valid ? appliedCoupon.code : undefined,
+            preferredTechnicianIds: prematchedTechnicianIds.length
+              ? prematchedTechnicianIds
+              : undefined,
           }),
           signal: ctrl.signal,
         }).finally(() => window.clearTimeout(timer));
@@ -645,6 +761,9 @@ export function CartCheckoutClient() {
             quoteLine,
             quantity: line.quantity,
             preferredTechnicianId: groupTech || undefined,
+            preferredTechnicianIds: !groupTech && prematchedTechnicianIds.length
+              ? prematchedTechnicianIds
+              : undefined,
             paymentPreference: preference,
             cartContextLines: items.map((item) => ({
               lineId: item.lineId,

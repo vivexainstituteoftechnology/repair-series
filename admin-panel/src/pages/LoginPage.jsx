@@ -56,11 +56,11 @@ export function LoginPage() {
           <div>
             <div className="flex items-center gap-3">
               <div className="flex size-11 items-center justify-center rounded-xl bg-white p-1.5">
-                <BrandLogo size={128} alt="RepairSeries Logo" className="size-8 object-contain" />
+                <BrandLogo size={128} alt="Repair Series Logo" className="size-8 object-contain" />
               </div>
               <div>
                 <span className="text-lg font-bold tracking-tight">
-                  Repair<span className="text-[#C86A37]">Series</span>
+                  Repair<span className="text-[#C86A37]"> Series</span>
                 </span>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   Operations Portal
@@ -95,7 +95,7 @@ export function LoginPage() {
           <div className="mb-8">
             <div className="flex items-center gap-3.5 mb-6">
               <div className="flex size-14 items-center justify-center rounded-2xl bg-white p-2 shadow-md border border-slate-200 dark:border-slate-800 dark:bg-slate-900">
-                <BrandLogo size={128} alt="RepairSeries Logo" className="size-10 object-contain" />
+                <BrandLogo size={128} alt="Repair Series Logo" className="size-10 object-contain" />
               </div>
               <div>
                 <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">

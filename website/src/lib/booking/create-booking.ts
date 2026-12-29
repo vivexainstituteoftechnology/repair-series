@@ -18,6 +18,7 @@ export async function createCustomerBooking(
     promoCode?: string;
     discountAmount?: number;
     preferredTechnicianId?: string;
+    preferredTechnicianIds?: string[];
     quoteLine?: CheckoutQuoteLine;
     quantity?: number;
     paymentPreference?: PaymentPreference;
@@ -60,6 +61,7 @@ export async function createCustomerBooking(
       revisitFromBookingId: params.revisitFromBookingId,
       promoCode: params.promoCode,
       preferredTechnicianId: params.preferredTechnicianId,
+      preferredTechnicianIds: params.preferredTechnicianIds,
       quantity: params.quantity,
       paymentPreference: params.paymentPreference,
       cartContextLines: params.cartContextLines,

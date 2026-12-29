@@ -828,6 +828,9 @@ export async function confirmCheckoutIntent(
 
   // Post-commit side effects run ONLY once (the winning transaction commits)
   if (!alreadyCompleted && lines.length > 0) {
+    const preferredIds = Array.isArray(data.preferredTechnicianIds)
+      ? data.preferredTechnicianIds.map((id) => String(id || "").trim()).filter(Boolean)
+      : [];
     const techByGroup = new Map<string, string>();
     for (const line of lines) {
       const preferred = techByGroup.get(line.sharedTechnicianGroupKey) || "";
@@ -837,6 +840,7 @@ export async function confirmCheckoutIntent(
           mode: preferred ? "specific" : "nearest",
           caller: { uid: "internal", role: "internal" },
           technicianId: preferred || undefined,
+          preferredTechnicianIds: !preferred && preferredIds.length ? preferredIds : undefined,
           dateStr: line.queueMeta.dateStr,
           slotIndex: line.queueMeta.slotIndex,
           slotLabel: line.queueMeta.slotLabel,
@@ -865,28 +869,30 @@ export async function confirmCheckoutIntent(
       }
     }
 
-    // Update customer counters & saved addresses (best-effort)
+    // Update customer counters & saved addresses asynchronously (non-blocking)
     if (customerId) {
-      try {
-        const custRef = db.doc(`customers/${customerId}`);
-        const custSnap = await custRef.get();
-        const custData = (custSnap.data() || {}) as Record<string, unknown>;
-        const existingAddrs = Array.isArray(custData.addresses) ? custData.addresses : [];
-        const savedAddr = data.savedAddress as Parameters<typeof upsertSavedAddress>[1] | undefined;
-        const nextAddresses = savedAddr
-          ? upsertSavedAddress(existingAddrs as Parameters<typeof upsertSavedAddress>[0], savedAddr)
-          : existingAddrs;
-        await custRef.set(
-          {
-            totalBookings: FieldValue.increment(lines.length),
-            ...(savedAddr ? { lastUsedAddress: savedAddr, addresses: nextAddresses } : {}),
-            updatedAt: FieldValue.serverTimestamp(),
-          },
-          { merge: true },
-        );
-      } catch {
-        /* non-fatal */
-      }
+      void (async () => {
+        try {
+          const custRef = db.doc(`customers/${customerId}`);
+          const custSnap = await custRef.get();
+          const custData = (custSnap.data() || {}) as Record<string, unknown>;
+          const existingAddrs = Array.isArray(custData.addresses) ? custData.addresses : [];
+          const savedAddr = data.savedAddress as Parameters<typeof upsertSavedAddress>[1] | undefined;
+          const nextAddresses = savedAddr
+            ? upsertSavedAddress(existingAddrs as Parameters<typeof upsertSavedAddress>[0], savedAddr)
+            : existingAddrs;
+          await custRef.set(
+            {
+              totalBookings: FieldValue.increment(lines.length),
+              ...(savedAddr ? { lastUsedAddress: savedAddr, addresses: nextAddresses } : {}),
+              updatedAt: FieldValue.serverTimestamp(),
+            },
+            { merge: true },
+          );
+        } catch {
+          /* non-fatal */
+        }
+      })();
     }
 
     // Customer & Admin notifications (non-blocking)

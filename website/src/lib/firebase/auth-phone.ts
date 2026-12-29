@@ -419,12 +419,27 @@ export async function completeCustomerProfileName(fullName: string): Promise<str
     {
       uid,
       name: cleaned,
+      displayName: cleaned,
       profileCompleted: true,
       ...(phone ? { phone, phoneNormalized: phone, phoneVerified: true } : {}),
       updatedAt: serverTimestamp(),
     },
     { merge: true },
   );
+
+  // Persist local completion flag keyed by uid and update live AuthContext immediately
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(`rs_profile_name_done_${uid}`, cleaned);
+    } catch {
+      /* ignore storage errors */
+    }
+    window.dispatchEvent(
+      new CustomEvent("rs-customer-profile-updated", {
+        detail: { uid, name: cleaned },
+      }),
+    );
+  }
 
   // Sync display name to backend identity best-effort
   try {

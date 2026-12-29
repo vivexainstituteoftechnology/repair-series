@@ -230,13 +230,13 @@ export function AdminLayout({ children }) {
                 )}
                 title={collapsed ? 'Click to expand sidebar' : undefined}
               >
-                <BrandLogo size={128} alt="RepairSeries Logo" className="size-8 object-contain" />
+                <BrandLogo size={128} alt="Repair Series Logo" className="size-8 object-contain" />
               </div>
               {!collapsed ? (
                 <div className="min-w-0 animate-fade-in">
                   <div className="flex items-center gap-1.5">
                     <span className="font-extrabold text-lg tracking-tight text-[#171717] dark:text-white truncate">
-                      Repair<span className="text-primary-600 dark:text-primary-400">Series</span>
+                      Repair<span className="text-primary-600 dark:text-primary-400"> Series</span>
                     </span>
                     <span className="rounded-md bg-primary-50 px-1.5 py-0.2 text-[10px] font-bold text-primary-700 dark:bg-primary-950 dark:text-primary-300 border border-primary-200 dark:border-primary-800 shrink-0">
                       PRO

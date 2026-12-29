@@ -223,11 +223,11 @@ export default function CartPageClient() {
                 </div>
               ))}
 
-              {/* RepairSeries Promise Strip */}
+              {/* Repair Series Promise Strip */}
               <div className="rounded-2xl border border-gray-100 bg-white p-3.5 sm:p-4 shadow-xs">
                 <div className="flex items-center gap-2 text-xs font-bold text-[#0a0f1c]">
                   <span className="flex size-4 items-center justify-center rounded-full bg-emerald-100 text-[10px] text-emerald-800 font-black">✓</span>
-                  RepairSeries Promise
+                  Repair Series Promise
                 </div>
                 <div className="mt-2.5 grid grid-cols-3 gap-2 text-center text-[11px] font-medium text-[#64748b]">
                   <div className="flex flex-col items-center gap-1 rounded-xl bg-slate-50 px-1.5 py-2">
@@ -360,26 +360,18 @@ export default function CartPageClient() {
         )}
       </Container>
 
-      {/* Mobile Sticky Checkout Action Bar (Single primary CTA on < md) */}
+      {/* Mobile Sticky Checkout Action Bar (Single full-width primary CTA on < md) */}
       {items.length > 0 ? (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] shadow-[0_-4px_20px_rgba(0,0,0,0.08)] backdrop-blur-md md:hidden">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <div className="text-[11px] font-medium text-[#64748b]">Total to pay</div>
-              <div className="text-xl font-black text-[#C86A37]">
-                ₹{(quote?.cart.customerTotal ?? charges.customerTotal).toLocaleString("en-IN")}
-              </div>
-            </div>
-            <button
-              type="button"
-              disabled={checkoutBusy}
-              onClick={checkout}
-              className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-[#C86A37] hover:bg-[#9A4206] px-6 text-sm font-bold text-white shadow-sm transition-transform active:scale-95 disabled:opacity-60"
-            >
-              {checkoutBusy ? <Loader2 className="size-4 animate-spin" /> : null}
-              <span>{checkoutBusy ? "Proceeding..." : "Proceed to Checkout"}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={checkoutBusy}
+            onClick={checkout}
+            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#C86A37] hover:bg-[#9A4206] px-6 text-sm font-bold text-white shadow-sm transition-transform active:scale-[0.99] disabled:opacity-60"
+          >
+            {checkoutBusy ? <Loader2 className="size-4 animate-spin" /> : null}
+            <span>{checkoutBusy ? "Proceeding..." : "Proceed to Checkout"}</span>
+          </button>
         </div>
       ) : null}
     </div>

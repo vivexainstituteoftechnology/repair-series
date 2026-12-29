@@ -3,6 +3,7 @@ import {
   Alert,
   Linking,
   RefreshControl,
+  ScrollView,
   SectionList,
   StyleSheet,
   Text,
@@ -32,13 +33,19 @@ import {
   formatProminentBookingTime,
 } from "../../utils/bookingDisplay";
 
-export type MyJobsSectionKey = "AaneWala" | "BaakiHai" | "FollowUp" | "PuraHua";
+export type MyJobsSectionKey =
+  | "AaneWala"
+  | "BaakiHai"
+  | "FollowUp"
+  | "PuraHua"
+  | "Cancelled";
 
 function resolveInitialSection(rawParam: unknown): MyJobsSectionKey {
   const s = String(rawParam || "").toLowerCase();
   if (s === "baakihai" || s === "active") return "BaakiHai";
   if (s === "followup" || s === "paused") return "FollowUp";
-  if (s === "purahua" || s === "history" || s === "cancelled") return "PuraHua";
+  if (s === "cancelled" || s === "canceled") return "Cancelled";
+  if (s === "purahua" || s === "history" || s === "completed") return "PuraHua";
   return "AaneWala";
 }
 
@@ -102,10 +109,16 @@ export const JobsScreen = ({ navigation, route }: any) => {
       }
     }
 
-    // 4. Pura Hua: Completed (and cancelled history)
+    // 4. Pura Hua: Completed / Visit Only ONLY (never Cancelled)
     const puraMap = new Map<string, BookingDoc>();
-    for (const item of [...completedJobs, ...cancelledJobs]) {
+    for (const item of completedJobs) {
       puraMap.set(item.id, item);
+    }
+
+    // 5. Cancelled: Strictly cancelled / declined history
+    const cancelMap = new Map<string, BookingDoc>();
+    for (const item of cancelledJobs) {
+      cancelMap.set(item.id, item);
     }
 
     return {
@@ -113,6 +126,7 @@ export const JobsScreen = ({ navigation, route }: any) => {
       BaakiHai: Array.from(baakiMap.values()),
       FollowUp: Array.from(followMap.values()),
       PuraHua: Array.from(puraMap.values()),
+      Cancelled: Array.from(cancelMap.values()),
     };
   }, [bookings, activeJobs, incomingRequests, upcomingJobs, pausedJobs, completedJobs, cancelledJobs]);
 
@@ -122,6 +136,7 @@ export const JobsScreen = ({ navigation, route }: any) => {
       { key: "BaakiHai", label: t("jobs.sectionBaakiHai"), count: sectionBuckets.BaakiHai.length },
       { key: "FollowUp", label: t("jobs.sectionFollowUp"), count: sectionBuckets.FollowUp.length },
       { key: "PuraHua", label: t("jobs.sectionPuraHua"), count: sectionBuckets.PuraHua.length },
+      { key: "Cancelled", label: "Cancelled", count: sectionBuckets.Cancelled.length },
     ],
     [t, sectionBuckets],
   );
@@ -142,10 +157,18 @@ export const JobsScreen = ({ navigation, route }: any) => {
       byDate.set(dk, list);
     }
 
-    const descending = selectedSection === "PuraHua";
-    const sortedDateKeys = Array.from(byDate.keys()).sort((a, b) =>
-      descending ? b.localeCompare(a) : a.localeCompare(b),
-    );
+    const descending = selectedSection === "PuraHua" || selectedSection === "Cancelled";
+    const sortedDateKeys = Array.from(byDate.keys()).sort((a, b) => {
+      if (descending) return b.localeCompare(a);
+      // Active lists: Today ALWAYS at the very top, then upcoming ascending, then past
+      if (a === todayKey && b !== todayKey) return -1;
+      if (b === todayKey && a !== todayKey) return 1;
+      const aFuture = a > todayKey;
+      const bFuture = b > todayKey;
+      if (aFuture && !bFuture) return -1;
+      if (!aFuture && bFuture) return 1;
+      return aFuture ? a.localeCompare(b) : b.localeCompare(a);
+    });
 
     return sortedDateKeys.map((dk) => {
       const dayItems = (byDate.get(dk) || []).sort((a, b) => {
@@ -258,6 +281,10 @@ export const JobsScreen = ({ navigation, route }: any) => {
           ? "jobs.emptyFollowUp"
           : "jobs.emptyPuraHua";
   const currentTabLabel = TABS.find((x) => x.key === selectedSection)?.label || "";
+  const emptySubtitle =
+    selectedSection === "Cancelled"
+      ? "No cancelled bookings found."
+      : t(emptyMessageKey);
 
   return (
     <View style={styles.container}>
@@ -267,8 +294,13 @@ export const JobsScreen = ({ navigation, route }: any) => {
         rightAction={<TopBarActions showCalendar showAlerts />}
       />
 
-      {/* Top Section Underline Tabs: Aane Wala | Baaki Hai | Follow Up | Pura Hua */}
+      {/* Top Section Underline Tabs: Aane Wala | Baaki Hai | Follow Up | Pura Hua | Cancelled */}
       <View style={styles.tabBarContainer}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabBarScrollContent}
+        >
         {TABS.map((tab) => {
           const active = selectedSection === tab.key;
           return (
@@ -297,6 +329,7 @@ export const JobsScreen = ({ navigation, route }: any) => {
             </TouchableOpacity>
           );
         })}
+        </ScrollView>
       </View>
 
       {/* Date-Grouped Bookings List (Aaj, Kal, Upcoming dates) */}
@@ -325,7 +358,7 @@ export const JobsScreen = ({ navigation, route }: any) => {
           <EmptyState
             icon="briefcase-outline"
             title={t("jobs.emptyTitle", { section: currentTabLabel })}
-            subtitle={t(emptyMessageKey)}
+            subtitle={emptySubtitle}
           />
         }
       />
@@ -349,15 +382,19 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   tabBarContainer: {
-    flexDirection: "row",
     backgroundColor: COLORS.card,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
   },
+  tabBarScrollContent: {
+    flexDirection: "row",
+    paddingHorizontal: SPACING.xs,
+    minWidth: "100%",
+  },
   tabItem: {
-    flex: 1,
     alignItems: "center",
     paddingTop: 12,
+    paddingHorizontal: 12,
   },
   tabLabelRow: {
     flexDirection: "row",

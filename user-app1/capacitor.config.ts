@@ -4,7 +4,7 @@ const LIVE_URL = (process.env.CAPACITOR_SERVER_URL || "https://www.repairseries.
 
 const config: CapacitorConfig = {
   appId: "com.repairseries.app",
-  appName: "RepairSeries",
+  appName: "Repair Series",
   webDir: "out",
   server: {
     url: LIVE_URL,
@@ -29,8 +29,8 @@ const config: CapacitorConfig = {
       providers: ["phone"],
     },
     SplashScreen: {
-      launchShowDuration: 1800,
-      launchAutoHide: true,
+      launchShowDuration: 0,
+      launchAutoHide: false,
       backgroundColor: "#C45508",
       androidSplashResourceName: "splash",
       androidScaleType: "CENTER_CROP",

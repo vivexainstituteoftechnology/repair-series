@@ -6,7 +6,25 @@ import { usePartnerNotifications, type PartnerInboxItem } from "../../hooks/useP
 import { navigateToRoute } from "../../navigation/navigationRef";
 
 export const PartnerLiveNotificationsList: React.FC = () => {
-  const { notifications, unreadCount, loading, markRead, markAllRead } = usePartnerNotifications();
+  const { notifications, loading, markRead, markAllRead } = usePartnerNotifications();
+
+  // In-app inbox displays ONLY announcements/broadcasts sent from the Admin Panel.
+  // Routine booking/payment/system alerts continue delivering as device push notifications.
+  const adminNotifications = React.useMemo(
+    () =>
+      notifications.filter(
+        (n) =>
+          n.source === "broadcast" ||
+          n.source === "admin" ||
+          n.type === "broadcast" ||
+          String(n.eventType || "").toLowerCase() === "broadcast",
+      ),
+    [notifications],
+  );
+  const unreadCount = React.useMemo(
+    () => adminNotifications.filter((n) => !n.read).length,
+    [adminNotifications],
+  );
 
   const handlePress = async (item: PartnerInboxItem) => {
     await markRead(item);
@@ -17,21 +35,21 @@ export const PartnerLiveNotificationsList: React.FC = () => {
     }
   };
 
-  if (loading && !notifications.length) {
+  if (loading && !adminNotifications.length) {
     return (
       <View style={styles.emptyBox}>
-        <Text style={styles.emptySubtitle}>Loading notifications...</Text>
+        <Text style={styles.emptySubtitle}>Loading announcements...</Text>
       </View>
     );
   }
 
-  if (!notifications.length) {
+  if (!adminNotifications.length) {
     return (
       <View style={styles.emptyBox}>
-        <Ionicons name="notifications-off-outline" size={32} color={COLORS.textMuted} />
-        <Text style={styles.emptyTitle}>No Notifications Yet</Text>
+        <Ionicons name="megaphone-outline" size={32} color={COLORS.textMuted} />
+        <Text style={styles.emptyTitle}>No Admin Announcements</Text>
         <Text style={styles.emptySubtitle}>
-          New job assignments, KYC approvals, payout updates, and announcements will appear here.
+          Important announcements and updates sent by the Repair Series Admin team will appear here.
         </Text>
       </View>
     );
@@ -41,7 +59,7 @@ export const PartnerLiveNotificationsList: React.FC = () => {
     <View style={styles.wrapper}>
       <View style={styles.headerRow}>
         <Text style={styles.sectionTitle}>
-          Inbox Alerts {unreadCount > 0 ? `(${unreadCount} unread)` : ""}
+          Admin Announcements {unreadCount > 0 ? `(${unreadCount} unread)` : ""}
         </Text>
         {unreadCount > 0 ? (
           <TouchableOpacity onPress={() => void markAllRead()} activeOpacity={0.75}>
@@ -50,9 +68,7 @@ export const PartnerLiveNotificationsList: React.FC = () => {
         ) : null}
       </View>
 
-      {notifications.map((item) => {
-        const isBooking = item.type === "booking";
-        const isPayment = item.type === "payment";
+      {adminNotifications.map((item) => {
         return (
           <TouchableOpacity
             key={item.id}
@@ -63,21 +79,13 @@ export const PartnerLiveNotificationsList: React.FC = () => {
             <View
               style={[
                 styles.iconBox,
-                {
-                  backgroundColor: isBooking
-                    ? "#FFF3EB"
-                    : isPayment
-                      ? "#ECFDF5"
-                      : COLORS.backgroundSecondary,
-                },
+                { backgroundColor: "#FFF3EB" },
               ]}
             >
               <Ionicons
-                name={isBooking ? "briefcase" : isPayment ? "cash" : "information-circle"}
+                name="megaphone"
                 size={20}
-                color={
-                  isBooking ? COLORS.primary : isPayment ? COLORS.success : COLORS.textSecondary
-                }
+                color={COLORS.primary}
               />
             </View>
             <View style={styles.content}>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { Capacitor } from "@capacitor/core";
 import { BrandLogo } from "@/components/ui/brand-logo";
 import { reverseGeocode } from "@/lib/geocode";
 import { dispatchLocationChanged } from "@/lib/location/events";
@@ -52,6 +53,12 @@ export function SplashScreen() {
 
     const raf = window.requestAnimationFrame(() => {
       if (cancelled) return;
+
+      // Skip web animated splash inside the native Capacitor app (native splash already shown)
+      if (Capacitor.isNativePlatform()) {
+        finishImmediately();
+        return;
+      }
 
       if (typeof navigator !== "undefined" && CRAWLER_RE.test(navigator.userAgent)) {
         finishImmediately();

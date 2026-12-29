@@ -24,7 +24,7 @@ import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 
 public class MainActivity extends BridgeActivity {
-    public static final String BOOKING_UPDATES_CHANNEL_ID = "booking-updates";
+    public static final String BOOKING_UPDATES_CHANNEL_ID = "booking-updates-v2";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {

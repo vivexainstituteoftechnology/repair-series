@@ -312,8 +312,16 @@ export const BookingProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const completedJobs = useMemo(() => {
     return bookings.filter((b) => {
-      const st = String(b.status || "").toLowerCase();
-      return st === "completed";
+      const st = String(b.status || "").toLowerCase().trim();
+      const lc = String(b.lifecycleStatus || "").toUpperCase().trim();
+      if (st === "cancelled" || st === "canceled" || lc === "CANCELLED") return false;
+      return (
+        st === "completed" ||
+        st === "visit only" ||
+        st === "visitonly" ||
+        lc === "COMPLETED" ||
+        lc === "VISIT_ONLY"
+      );
     });
   }, [bookings]);
 

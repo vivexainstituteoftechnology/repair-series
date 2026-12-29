@@ -158,8 +158,10 @@ export function isNewBookingEvent(eventType: string): boolean {
 export const ANDROID_NEW_BOOKING_CHANNEL = "new-booking-v2";
 export const BOOKING_ALERT_SOUND = "booking_alert";
 
+export const ANDROID_BOOKING_UPDATES_CHANNEL = "booking-updates-v2";
+
 export function channelFor(eventType: string): string {
-  return isNewBookingEvent(eventType) ? ANDROID_NEW_BOOKING_CHANNEL : "booking-updates";
+  return isNewBookingEvent(eventType) ? ANDROID_NEW_BOOKING_CHANNEL : ANDROID_BOOKING_UPDATES_CHANNEL;
 }
 
 export function soundFor(eventType: string): string {

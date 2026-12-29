@@ -35,6 +35,22 @@ export function useAuth() {
     let cancelled = false;
     let triedNativeSync = false;
 
+    const onProfileUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ uid?: string; name?: string }>).detail;
+      if (!detail?.uid || !detail?.name) return;
+      setCustomer((prev) => {
+        if (!prev && auth.currentUser?.uid !== detail.uid) return prev;
+        if (prev && prev.id && prev.id !== detail.uid) return prev;
+        return {
+          ...(prev || { id: detail.uid }),
+          name: detail.name,
+          displayName: detail.name,
+          profileCompleted: true,
+        } as CustomerDoc;
+      });
+    };
+    window.addEventListener("rs-customer-profile-updated", onProfileUpdated);
+
     const authUnsub = onAuthStateChanged(auth, async (u) => {
       if (cancelled) return;
 
@@ -55,6 +71,9 @@ export function useAuth() {
         setLoading(false);
         return;
       }
+
+      // Keep loading=true until the new user's Firestore customer doc resolves
+      setLoading(true);
 
       if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
         void ensureNativePushRegistered(u.uid);
@@ -87,6 +106,7 @@ export function useAuth() {
 
     return () => {
       cancelled = true;
+      window.removeEventListener("rs-customer-profile-updated", onProfileUpdated);
       authUnsub();
       customerUnsub?.();
     };

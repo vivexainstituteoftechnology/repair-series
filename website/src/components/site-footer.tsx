@@ -1,10 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useSyncExternalStore } from "react";
+import { Capacitor } from "@capacitor/core";
 import { BrandLogo } from "@/components/ui/brand-logo";
 import { usePathname } from "next/navigation";
 import { Container } from "@/components/container";
 import { getCityPath, SERVICE_CITIES } from "@/lib/seo/site";
+
+const subscribeNoop = () => () => {};
 
 // Inline SVG for the Instagram icon
 function InstagramIcon(props: React.SVGProps<SVGSVGElement>) {
@@ -43,6 +47,12 @@ function PlayStoreIcon(props: React.SVGProps<SVGSVGElement>) {
 
 export function SiteFooter() {
   const pathname = usePathname() || "/";
+  const isNativeApp = useSyncExternalStore(
+    subscribeNoop,
+    () => Capacitor.isNativePlatform(),
+    () => false,
+  );
+  if (isNativeApp) return null;
   if (pathname.startsWith("/wall-panel") || pathname.startsWith("/auth")) return null;
   const isHome = pathname === "/";
 
@@ -60,10 +70,10 @@ export function SiteFooter() {
             className="inline-flex items-center gap-2.5 text-xl font-extrabold text-slate-900 transition-opacity hover:opacity-90 md:gap-3 md:text-2xl"
           >
             <div className="flex size-9 items-center justify-center rounded-2xl border border-slate-200 bg-white p-1 shadow-xs md:size-10">
-              <BrandLogo variant="header" alt="RepairSeries" className="size-7 object-contain md:size-8" />
+              <BrandLogo variant="header" alt="Repair Series" className="size-7 object-contain md:size-8" />
             </div>
             <span>
-              Repair<span className="text-[#C86A37]">Series</span>
+              Repair<span className="text-[#C86A37]"> Series</span>
             </span>
           </Link>
         </div>

@@ -13,8 +13,8 @@ import { BookingDoc } from "../../types/booking";
 import { useLanguage } from "../../context/LanguageContext";
 import { Button } from "../common/Button";
 import {
-  startIncomingJobVibration,
-  stopIncomingJobVibration,
+  startIncomingJobRing,
+  stopIncomingJobRing,
 } from "../../services/notificationService";
 
 interface IncomingJobAlertModalProps {
@@ -40,11 +40,11 @@ export const IncomingJobAlertModal: React.FC<IncomingJobAlertModalProps> = ({
 
   useEffect(() => {
     if (!visible || !booking) {
-      stopIncomingJobVibration();
+      stopIncomingJobRing();
       return;
     }
 
-    startIncomingJobVibration();
+    startIncomingJobRing(40_000);
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, {
@@ -63,7 +63,7 @@ export const IncomingJobAlertModal: React.FC<IncomingJobAlertModalProps> = ({
 
     return () => {
       loop.stop();
-      stopIncomingJobVibration();
+      stopIncomingJobRing();
     };
   }, [visible, booking?.id, pulseAnim]);
 
@@ -79,7 +79,7 @@ export const IncomingJobAlertModal: React.FC<IncomingJobAlertModalProps> = ({
 
   const handleAccept = async () => {
     setSubmitting("accept");
-    stopIncomingJobVibration();
+    stopIncomingJobRing();
     try {
       const ok = await onAccept(booking.id);
       if (ok) {
@@ -93,7 +93,7 @@ export const IncomingJobAlertModal: React.FC<IncomingJobAlertModalProps> = ({
 
   const handleDecline = async () => {
     setSubmitting("decline");
-    stopIncomingJobVibration();
+    stopIncomingJobRing();
     try {
       await onDecline(booking.id);
       onDismiss();
@@ -166,7 +166,7 @@ export const IncomingJobAlertModal: React.FC<IncomingJobAlertModalProps> = ({
                   size="md"
                   disabled={submitting !== null}
                   onPress={() => {
-                    stopIncomingJobVibration();
+                    stopIncomingJobRing();
                     onDismiss();
                     onViewDetails(booking.id);
                   }}
@@ -185,7 +185,7 @@ export const IncomingJobAlertModal: React.FC<IncomingJobAlertModalProps> = ({
 
               <TouchableOpacity
                 onPress={() => {
-                  stopIncomingJobVibration();
+                  stopIncomingJobRing();
                   onDismiss();
                 }}
                 style={styles.muteLink}

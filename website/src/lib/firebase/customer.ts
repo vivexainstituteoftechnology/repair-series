@@ -14,6 +14,8 @@ export type CustomerDoc = {
   id: string;
   uid?: string;
   name?: string;
+  displayName?: string;
+  profileCompleted?: boolean;
   email?: string;
   phone?: string;
   address?: string;
