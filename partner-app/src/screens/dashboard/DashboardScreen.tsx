@@ -13,7 +13,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../../context/AuthContext";
 import { useBookings } from "../../context/BookingContext";
-import { useWallet } from "../../context/WalletContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { getLanguageMeta } from "../../i18n";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
@@ -50,7 +49,6 @@ function getFormattedToday(localeTag: string): string {
 export const DashboardScreen = ({ navigation }: any) => {
   const insets = useSafeAreaInsets();
   const { partnerDoc, verificationStatus, refreshPartnerDoc } = useAuth();
-  const { todayEarnings, refreshWallet } = useWallet();
   const { language, t } = useLanguage();
   const localeTag = getLanguageMeta(language).localeTag;
   const {
@@ -78,7 +76,7 @@ export const DashboardScreen = ({ navigation }: any) => {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([refreshPartnerDoc(), refreshBookings(), refreshWallet()]);
+    await Promise.all([refreshPartnerDoc(), refreshBookings()]);
     setRefreshing(false);
   };
 
@@ -221,12 +219,12 @@ export const DashboardScreen = ({ navigation }: any) => {
 
             <TouchableOpacity
               activeOpacity={0.75}
-              onPress={() => navigateToRoute("Earnings", undefined, navigation)}
+              onPress={() => navigation.navigate("Jobs", { initialTab: "AaneWala" })}
               style={styles.opsStatBox}
             >
-              <Text style={styles.opsStatLabel}>Today&apos;s Earnings</Text>
+              <Text style={styles.opsStatLabel}>Upcoming Jobs</Text>
               <Text style={[styles.opsStatValue, { color: COLORS.primary }]}>
-                ₹{Math.round(todayEarnings || 0).toLocaleString("en-IN")}
+                {incomingRequests.length + upcomingJobs.length}
               </Text>
             </TouchableOpacity>
           </View>
