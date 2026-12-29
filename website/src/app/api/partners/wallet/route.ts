@@ -35,6 +35,8 @@ export async function GET(req: NextRequest) {
     const partnerId = String(caller.uid || "").trim();
     const { searchParams } = new URL(req.url);
     const limit = Math.min(100, Math.max(10, Number(searchParams.get("limit")) || 40));
+    const rawMonth = String(searchParams.get("month") || "").trim();
+    const requestedMonth = /^\d{4}-\d{2}$/.test(rawMonth) ? rawMonth : null;
 
     const db = getAdminDb();
     const today = istDateKey();
@@ -75,9 +77,16 @@ export async function GET(req: NextRequest) {
       db
         .collection("bookings")
         .where("technicianId", "==", partnerId)
-        .where("status", "==", "Completed")
+        .where("status", "in", ["Completed", "Visit Only"])
         .get()
-        .catch(() => null),
+        .catch(async () =>
+          db
+            .collection("bookings")
+            .where("technicianId", "==", partnerId)
+            .where("status", "==", "Completed")
+            .get()
+            .catch(() => null),
+        ),
       db.doc("settings/general").get().catch(() => null),
     ]);
 
@@ -148,12 +157,25 @@ export async function GET(req: NextRequest) {
       bookingId: string;
       bookingCode: string;
       serviceName: string;
+      variationName?: string;
       customerName: string;
       completedAtMs: number;
+      dateKey: string;
       customerTotalRupees: number;
       partnerEarningRupees: number;
       paymentMethod: string;
+      paymentMode: "CASH" | "ONLINE" | "VISIT_ONLY";
     }> = [];
+
+    const dayGroupsMap = new Map<
+      string,
+      {
+        dateKey: string;
+        totalEarningsRupees: number;
+        jobsCount: number;
+        bookings: typeof jobEarnings;
+      }
+    >();
 
     completedBookingsSnap?.forEach((d) => {
       const b = (d.data() || {}) as Record<string, unknown>;
@@ -172,12 +194,24 @@ export async function GET(req: NextRequest) {
       sparePartsEarningsRupees += spareEarn;
       commissionDeductedRupees += comm;
 
+      const statusLower = String(b.status || "").toLowerCase().trim();
+      const lifecycleUpper = String(b.lifecycleStatus || "").toUpperCase().trim();
+      const isVisitOnly =
+        statusLower === "visit only" ||
+        statusLower === "visitonly" ||
+        lifecycleUpper === "VISIT_ONLY";
+
       const payMethod = String(
         (b.payment as { method?: string; status?: string } | undefined)?.method ||
           b.paymentMethod ||
           b.paymentStatus ||
           "",
       ).toUpperCase();
+      const paymentMode: "CASH" | "ONLINE" | "VISIT_ONLY" = isVisitOnly
+        ? "VISIT_ONLY"
+        : payMethod.includes("CASH")
+          ? "CASH"
+          : "ONLINE";
       if (payMethod.includes("CASH")) cashCollectedCount += 1;
       else onlinePaidCount += 1;
 
@@ -186,12 +220,12 @@ export async function GET(req: NextRequest) {
         toDateMillis(b.economicsSnapshotAt) ||
         toDateMillis(b.updatedAt) ||
         toDateMillis(b.createdAt);
+      const dateKey = completedMs > 0 ? istDateKey(new Date(completedMs)) : "";
       if (completedMs > 0) {
-        const key = istDateKey(new Date(completedMs));
-        if (key === today) todayEarningsRupees += earn;
+        if (dateKey === today) todayEarningsRupees += earn;
         if (completedMs >= weekAgoMs) thisWeekEarningsRupees += earn;
-        if (key.startsWith(monthPrefix)) thisMonthEarningsRupees += earn;
-        const mKey = key.slice(0, 7);
+        if (dateKey.startsWith(monthPrefix)) thisMonthEarningsRupees += earn;
+        const mKey = dateKey.slice(0, 7);
         const bucket = monthBuckets.get(mKey);
         if (bucket) {
           bucket.amountRupees = Math.round((bucket.amountRupees + earn) * 100) / 100;
@@ -207,20 +241,62 @@ export async function GET(req: NextRequest) {
           b.amount ??
           0,
       );
-      jobEarnings.push({
+      const variationName = String(
+        b.variationName || b.serviceVariationTitle || "",
+      ).trim();
+
+      const entry = {
         bookingId: d.id,
         bookingCode: String(b.bookingCode || d.id.slice(-6).toUpperCase()),
         serviceName: String(b.serviceName || "Service"),
+        ...(variationName ? { variationName } : {}),
         customerName: String(b.customerName || "Customer"),
         completedAtMs: completedMs,
+        dateKey,
         customerTotalRupees: Math.round(customerBill * 100) / 100,
         partnerEarningRupees: Math.round(earn * 100) / 100,
-        paymentMethod: payMethod.includes("CASH") ? "CASH" : "ONLINE",
-      });
+        paymentMethod: paymentMode === "CASH" ? "CASH" : "ONLINE",
+        paymentMode,
+      };
+      jobEarnings.push(entry);
+
+      if (requestedMonth && dateKey && dateKey.startsWith(requestedMonth)) {
+        const group = dayGroupsMap.get(dateKey) || {
+          dateKey,
+          totalEarningsRupees: 0,
+          jobsCount: 0,
+          bookings: [],
+        };
+        group.totalEarningsRupees =
+          Math.round((group.totalEarningsRupees + entry.partnerEarningRupees) * 100) / 100;
+        group.jobsCount += 1;
+        group.bookings.push(entry);
+        dayGroupsMap.set(dateKey, group);
+      }
     });
 
     jobEarnings.sort((a, b) => b.completedAtMs - a.completedAtMs);
     const monthlySeries = Array.from(monthBuckets.values());
+
+    const monthDetail = requestedMonth
+      ? (() => {
+          const days = Array.from(dayGroupsMap.values())
+            .map((g) => ({
+              ...g,
+              bookings: g.bookings.sort((a, b) => b.completedAtMs - a.completedAtMs),
+            }))
+            .sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+          const totalEarningsRupees =
+            Math.round(days.reduce((sum, d) => sum + d.totalEarningsRupees, 0) * 100) / 100;
+          const totalJobs = days.reduce((sum, d) => sum + d.jobsCount, 0);
+          return {
+            monthKey: requestedMonth,
+            totalEarningsRupees,
+            totalJobs,
+            days,
+          };
+        })()
+      : null;
 
     const withdrawablePaise = Math.max(0, balancePaise - openPayoutPaise);
     const companySettlementInfo = {
@@ -248,6 +324,7 @@ export async function GET(req: NextRequest) {
       totalCashDuePaise,
       payoutRequests,
       monthlySeries,
+      ...(monthDetail ? { monthDetail } : {}),
       jobEarnings: jobEarnings.slice(0, 80),
       summary: {
         todayEarningsRupees: Math.round(todayEarningsRupees * 100) / 100,

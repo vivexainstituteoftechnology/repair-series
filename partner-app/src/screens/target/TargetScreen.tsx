@@ -208,16 +208,6 @@ export const TargetScreen = ({ navigation }: any) => {
         </View>
       </ScrollView>
 
-      {/* Floating Help Pill */}
-      <TouchableOpacity
-        onPress={() => navigateToRoute("PartnerSupport", undefined, navigation)}
-        style={styles.helpFloatingBtn}
-        activeOpacity={0.85}
-      >
-        <Ionicons name="help-circle" size={16} color="#FFFFFF" />
-        <Text style={styles.helpFloatingText}>{t("common.help")}</Text>
-      </TouchableOpacity>
-
       {/* Rewards Sheet Modal */}
       <Modal
         visible={rewardsVisible}
@@ -404,20 +394,6 @@ const styles = StyleSheet.create({
   linkLeft: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1 },
   linkText: { ...TYPOGRAPHY.bodyBold, fontSize: 13, color: COLORS.text, flex: 1 },
   divider: { height: 1, backgroundColor: COLORS.borderLight },
-  helpFloatingBtn: {
-    position: "absolute",
-    right: SPACING.md,
-    bottom: SPACING.md,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: COLORS.darkCard,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: RADIUS.full,
-    elevation: 6,
-  },
-  helpFloatingText: { fontSize: 13, fontWeight: "700", color: "#FFFFFF" },
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(15, 23, 42, 0.45)",

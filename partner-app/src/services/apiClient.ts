@@ -450,6 +450,36 @@ export const PartnerApi = {
   getWallet: (limit = 40) =>
     apiRequest(`/api/partners/wallet?limit=${limit}`, { requireAuth: true }),
 
+  getMonthlyEarnings: (monthKey: string) =>
+    apiRequest<{
+      ok: boolean;
+      monthDetail?: {
+        monthKey: string;
+        totalEarningsRupees: number;
+        totalJobs: number;
+        days: Array<{
+          dateKey: string;
+          totalEarningsRupees: number;
+          jobsCount: number;
+          bookings: Array<{
+            bookingId: string;
+            bookingCode: string;
+            serviceName: string;
+            variationName?: string;
+            customerName: string;
+            completedAtMs: number;
+            dateKey?: string;
+            customerTotalRupees: number;
+            partnerEarningRupees: number;
+            paymentMethod: string;
+            paymentMode?: "CASH" | "ONLINE" | "VISIT_ONLY";
+          }>;
+        }>;
+      };
+    }>(`/api/partners/wallet?month=${encodeURIComponent(monthKey)}`, {
+      requireAuth: true,
+    }),
+
   requestPayout: (data: { amountRupees: number; amount?: number; amountPaise?: number }) =>
     apiRequest("/api/partners/payout-request", {
       method: "POST",

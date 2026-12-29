@@ -207,6 +207,22 @@ export const EarningsScreen = ({ navigation }: any) => {
   const pendingDues = wallet.totalCashDueRupees || wallet.todayCashDueRupees || 0;
   const summary = wallet.summary;
 
+  const openMonthDetail = (bar?: MonthlyEarningBar) => {
+    if (!bar?.monthKey) return;
+    const [yrStr, moStr] = bar.monthKey.split("-");
+    const year = Number(yrStr) || new Date().getFullYear();
+    const month = Number(moStr) || new Date().getMonth() + 1;
+    const monthLabel = new Date(year, month - 1, 1).toLocaleDateString("en-IN", {
+      month: "long",
+      year: "numeric",
+    });
+    navigateToRoute(
+      "MonthlyEarningsDetail",
+      { year, month, monthKey: bar.monthKey, monthLabel },
+      navigation,
+    );
+  };
+
   return (
     <View style={styles.container}>
       <Header
@@ -229,7 +245,7 @@ export const EarningsScreen = ({ navigation }: any) => {
         {/* 1. Monthly Earnings Bar Graph Card */}
         <View style={styles.chartCard}>
           <TouchableOpacity
-            onPress={() => setHistoryTab("jobs")}
+            onPress={() => openMonthDetail(activeBar)}
             activeOpacity={0.8}
             style={styles.chartHeader}
           >
@@ -239,7 +255,7 @@ export const EarningsScreen = ({ navigation }: any) => {
               </Text>
               <Text style={styles.chartHeroSub}>
                 {selectedMonthIdx === monthlySeries.length - 1
-                  ? "This month's earnings"
+                  ? "This month's earnings · Tap any month for day-wise view"
                   : `${activeBar?.label || ""} earnings · ${activeBar?.jobsCount || 0} jobs`}
               </Text>
             </View>
@@ -257,8 +273,11 @@ export const EarningsScreen = ({ navigation }: any) => {
               return (
                 <TouchableOpacity
                   key={bar.monthKey}
-                  onPress={() => setSelectedMonthIdx(idx)}
-                  activeOpacity={0.75}
+                  onPress={() => {
+                    setSelectedMonthIdx(idx);
+                    openMonthDetail(bar);
+                  }}
+                  activeOpacity={0.7}
                   style={styles.barColumn}
                 >
                   <View style={styles.barTrack}>
@@ -553,16 +572,6 @@ export const EarningsScreen = ({ navigation }: any) => {
           )}
         </View>
       </ScrollView>
-
-      {/* Floating Help Pill */}
-      <TouchableOpacity
-        onPress={() => navigateToRoute("PartnerSupport", undefined, navigation)}
-        style={styles.helpFloatingBtn}
-        activeOpacity={0.85}
-      >
-        <Ionicons name="help-circle" size={16} color="#FFFFFF" />
-        <Text style={styles.helpFloatingText}>{t("common.help")}</Text>
-      </TouchableOpacity>
     </View>
   );
 };
@@ -843,26 +852,4 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.md,
   },
   loadMoreText: { ...TYPOGRAPHY.small, fontWeight: "700", color: COLORS.primary },
-  helpFloatingBtn: {
-    position: "absolute",
-    right: SPACING.md,
-    bottom: SPACING.md,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: COLORS.darkCard,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: RADIUS.full,
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  helpFloatingText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#FFFFFF",
-  },
 });

@@ -1,43 +1,56 @@
 import React, { useEffect, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
   Linking,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { doc, onSnapshot } from "firebase/firestore";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { Header } from "../../components/common/Header";
 import { APP_INFO } from "../../config/env";
-import { Button } from "../../components/common/Button";
 import { db } from "../../services/firebase";
-import { useLanguage } from "../../context/LanguageContext";
 
-const FAQS = [
+const DEFAULT_SUPPORT_EMAIL = "support@repairseries.in";
+
+const HELP_TOPICS = [
   {
-    q: "How are my earnings credited?",
-    a: "Every completed job automatically credits your calculated payout (70%-80% of service bill) to your in-app Partner Wallet. You can request direct bank / UPI withdrawal at any time.",
+    id: "payout-wallet",
+    q: "Payout & Wallet Balance",
+    a: "Every completed job credits your net earning directly to your Partner Wallet (for online payments) or deducts the platform commission (for cash collections). Your withdrawable balance excludes open payout requests and can be withdrawn anytime from Earnings → Withdraw to Bank.",
   },
   {
-    q: "What should I do if a customer is not at home?",
-    a: "Attempt calling the customer twice. If unreachable after 15 minutes, notify support via WhatsApp so operations can verify or reschedule the booking without penalty.",
+    id: "cash-settlement",
+    q: "Cash Settlement Verification",
+    a: "When you collect cash from a customer, you keep the cash and settle the company commission share from Earnings → Settle Cash. You can pay instantly via Razorpay or upload a UTR/payment proof. Once verified by Admin, your wallet balance updates automatically.",
   },
   {
-    q: "How does the customer service OTP work?",
-    a: "To protect both you and the customer, every booking has a secure 4-digit code displayed on the customer's app. Enter this code into your Partner App to begin the repair job.",
+    id: "cancellation-policy",
+    q: "Booking Cancellation Policy",
+    a: "If you cannot attend an assigned job due to an unavoidable reason, use Cancel Booking inside Job Details and select a valid reason. Repeated last-minute cancellations affect your reliability score. You cannot cancel a booking once payment or completion has been finalized.",
   },
   {
-    q: "What are cash settlement rules?",
-    a: "When a customer pays in cash, the entire amount is received by you. The company's platform commission is deducted from your wallet balance or settled via the Cash Settlement screen.",
+    id: "otp-unavailable",
+    q: "OTP / Customer Not Available",
+    a: "Always ask the customer for their 4-digit job-start OTP after arriving within 500m of the address. Calling unlocks 20 minutes before the slot start time (you can chat anytime after assignment). If the customer is unreachable for 15 minutes, message Live Support Chat before leaving.",
+  },
+  {
+    id: "hold-rule",
+    q: "48-Hour Hold Rule",
+    a: "Started or paused jobs cannot remain open longer than 48 hours without completion or an approved Admin exception. If an overdue hold blocks starting a new booking, finish/close the pending job or contact Support Chat for an approved extension.",
   },
 ];
 
 export const PartnerSupportScreen = ({ navigation }: any) => {
-  const { t } = useLanguage();
+  const insets = useSafeAreaInsets();
   const [supportPhone, setSupportPhone] = useState(APP_INFO.supportPhone);
   const [supportWhatsApp, setSupportWhatsApp] = useState(APP_INFO.supportWhatsApp);
+  const [supportEmail, setSupportEmail] = useState(DEFAULT_SUPPORT_EMAIL);
+  const [openFaqId, setOpenFaqId] = useState<string | null>(HELP_TOPICS[0].id);
 
   useEffect(() => {
     const unsubscribe = onSnapshot(
@@ -53,104 +66,170 @@ export const PartnerSupportScreen = ({ navigation }: any) => {
         if (digits.length >= 10) {
           setSupportWhatsApp(digits.length === 10 ? `91${digits}` : digits);
         }
+        const rawEmail = String(data.supportEmail || data.support_email || "").trim();
+        if (rawEmail && rawEmail.includes("@")) {
+          setSupportEmail(rawEmail);
+        }
       },
       () => undefined,
     );
     return unsubscribe;
   }, []);
 
-  const handleWhatsApp = () => {
-    const text = encodeURIComponent("Hello Repair Series Partner Support, I need assistance with my service operations.");
-    Linking.openURL(`https://wa.me/${supportWhatsApp}?text=${text}`);
+  const handleLiveChat = () => {
+    navigation.navigate("PartnerChat", { mode: "partner_support" });
   };
 
   const handleCall = () => {
-    Linking.openURL(`tel:${supportPhone.replace(/\s+/g, "")}`);
+    void Linking.openURL(`tel:${supportPhone.replace(/\s+/g, "")}`).catch(() => undefined);
+  };
+
+  const handleWhatsApp = () => {
+    const text = encodeURIComponent(
+      "Hello Repair Series Partner Support, I need assistance with my account or a booking.",
+    );
+    void Linking.openURL(`https://wa.me/${supportWhatsApp}?text=${text}`).catch(() => undefined);
+  };
+
+  const handleEmail = () => {
+    const subject = encodeURIComponent("Repair Series Partner Support Request");
+    void Linking.openURL(`mailto:${supportEmail}?subject=${subject}`).catch(() => undefined);
   };
 
   return (
     <View style={styles.container}>
       <Header
-        title={t("support.title")}
-        subtitle={t("support.subtitle")}
+        title="Partner Support & Helpdesk"
+        subtitle="Support available 8:00 AM – 8:00 PM IST"
         showBack
         onBack={() => navigation.goBack()}
       />
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Support Channels Banner */}
-        <View style={styles.banner}>
-          <Text style={styles.bannerTitle}>We're here to assist you 24/7</Text>
-          <Text style={styles.bannerSubtitle}>
-            Reach out to our operations team for assignment assistance, doorstep disputes, or payout queries.
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(SPACING.xxl, insets.bottom + SPACING.xl) },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Availability Status Strip */}
+        <View style={styles.statusStrip}>
+          <View style={styles.statusDot} />
+          <Text style={styles.statusText}>
+            Operations desk active daily · 8:00 AM – 8:00 PM IST
           </Text>
-
-          <View style={styles.channelRow}>
-            <Button
-              title="Live Support Chat"
-              onPress={() =>
-                navigation.navigate("PartnerChat", {
-                  mode: "partner_support",
-                })
-              }
-              variant="primary"
-              size="md"
-              icon={<Ionicons name="chatbubbles" size={18} color={COLORS.textInverse} />}
-              style={styles.channelBtn}
-            />
-            <Button
-              title="Chat on WhatsApp"
-              onPress={handleWhatsApp}
-              variant="success"
-              size="md"
-              icon={<Ionicons name="logo-whatsapp" size={18} color={COLORS.textInverse} />}
-              style={styles.channelBtn}
-            />
-            <Button
-              title="Call Helpline"
-              onPress={handleCall}
-              variant="outline"
-              size="md"
-              icon={<Ionicons name="call" size={18} color={COLORS.primary} />}
-              style={styles.channelBtn}
-            />
-          </View>
         </View>
 
-        {/* Operating Rules */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Standard Operating Guidelines</Text>
-
-          <View style={styles.ruleItem}>
-            <Ionicons name="checkmark-circle" size={18} color={COLORS.success} />
-            <Text style={styles.ruleText}>Always wear clean attire and your Repair Series ID card.</Text>
-          </View>
-
-          <View style={styles.ruleItem}>
-            <Ionicons name="checkmark-circle" size={18} color={COLORS.success} />
-            <Text style={styles.ruleText}>Inspect the appliance thoroughly before quoting any spare parts.</Text>
-          </View>
-
-          <View style={styles.ruleItem}>
-            <Ionicons name="checkmark-circle" size={18} color={COLORS.success} />
-            <Text style={styles.ruleText}>Collect 4-digit OTP from customer before opening the machine.</Text>
-          </View>
-
-          <View style={styles.ruleItem}>
-            <Ionicons name="checkmark-circle" size={18} color={COLORS.success} />
-            <Text style={styles.ruleText}>Provide unconditional 30-day warranty accountability for all repairs.</Text>
-          </View>
-        </View>
-
-        {/* FAQs */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Frequently Asked Questions</Text>
-          {FAQS.map((faq, idx) => (
-            <View key={idx} style={styles.faqItem}>
-              <Text style={styles.faqQ}>{faq.q}</Text>
-              <Text style={styles.faqA}>{faq.a}</Text>
+        {/* Quick Contact Actions (Responsive 2x2 Grid) */}
+        <Text style={styles.sectionTitle}>Quick Contact</Text>
+        <View style={styles.grid}>
+          <TouchableOpacity
+            activeOpacity={0.78}
+            onPress={handleLiveChat}
+            style={[styles.actionCard, styles.actionCardPrimary]}
+          >
+            <View style={[styles.iconBox, styles.iconBoxPrimary]}>
+              <Ionicons name="chatbubbles" size={20} color="#FFFFFF" />
             </View>
-          ))}
+            <Text style={styles.actionTitlePrimary} numberOfLines={2}>
+              Live Support Chat
+            </Text>
+            <Text style={styles.actionSubPrimary} numberOfLines={2}>
+              Fastest reply in-app
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.78}
+            onPress={handleCall}
+            style={styles.actionCard}
+          >
+            <View style={styles.iconBox}>
+              <Ionicons name="call-outline" size={20} color={COLORS.primary} />
+            </View>
+            <Text style={styles.actionTitle} numberOfLines={2}>
+              Call Support
+            </Text>
+            <Text style={styles.actionSub} numberOfLines={1}>
+              {supportPhone}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.78}
+            onPress={handleWhatsApp}
+            style={styles.actionCard}
+          >
+            <View style={[styles.iconBox, { backgroundColor: "#ECFDF5" }]}>
+              <Ionicons name="logo-whatsapp" size={20} color={COLORS.successDark} />
+            </View>
+            <Text style={styles.actionTitle} numberOfLines={2}>
+              WhatsApp Support
+            </Text>
+            <Text style={styles.actionSub} numberOfLines={2}>
+              Send photos & booking ID
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.78}
+            onPress={handleEmail}
+            style={styles.actionCard}
+          >
+            <View style={[styles.iconBox, { backgroundColor: COLORS.backgroundSecondary }]}>
+              <Ionicons name="mail-outline" size={20} color={COLORS.text} />
+            </View>
+            <Text style={styles.actionTitle} numberOfLines={2}>
+              Email Support
+            </Text>
+            <Text style={styles.actionSub} numberOfLines={1}>
+              {supportEmail}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Common Partner Help Topics (Expandable Accordion) */}
+        <Text style={styles.sectionTitle}>Common Help Topics</Text>
+        <View style={styles.accordionCard}>
+          {HELP_TOPICS.map((item, idx) => {
+            const isOpen = openFaqId === item.id;
+            const isLast = idx === HELP_TOPICS.length - 1;
+            return (
+              <View key={item.id} style={!isLast ? styles.accordionDivider : undefined}>
+                <TouchableOpacity
+                  activeOpacity={0.72}
+                  onPress={() => setOpenFaqId(isOpen ? null : item.id)}
+                  style={styles.accordionHeader}
+                >
+                  <Text style={styles.accordionQuestion}>{item.q}</Text>
+                  <Ionicons
+                    name={isOpen ? "chevron-up" : "chevron-down"}
+                    size={18}
+                    color={isOpen ? COLORS.primary : COLORS.textMuted}
+                  />
+                </TouchableOpacity>
+                {isOpen ? (
+                  <View style={styles.accordionBody}>
+                    <Text style={styles.accordionAnswer}>{item.a}</Text>
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
+
+        {/* Concise Field Guidelines */}
+        <View style={styles.guidelinesCard}>
+          <Text style={styles.guidelinesTitle}>Quick Reminders</Text>
+          <Text style={styles.guidelineLine}>
+            • Carry your Repair Series ID card and keep work photos clear for verification.
+          </Text>
+          <Text style={styles.guidelineLine}>
+            • Always get customer approval inside the app before replacing spare parts.
+          </Text>
+          <Text style={styles.guidelineLine}>
+            • Collect the 4-digit OTP before starting any repair service.
+          </Text>
         </View>
       </ScrollView>
     </View>
@@ -163,76 +242,160 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   scrollContent: {
-    padding: SPACING.lg,
-    paddingBottom: SPACING.xxxl,
+    paddingHorizontal: SPACING.md,
+    paddingTop: SPACING.md,
   },
-  banner: {
-    backgroundColor: COLORS.card,
-    borderRadius: RADIUS.xl,
-    padding: SPACING.lg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: SPACING.md,
-  },
-  bannerTitle: {
-    ...TYPOGRAPHY.h2,
-    fontSize: 18,
-    color: COLORS.text,
-  },
-  bannerSubtitle: {
-    ...TYPOGRAPHY.caption,
-    color: COLORS.textSecondary,
-    lineHeight: 18,
-    marginTop: 4,
-    marginBottom: SPACING.md,
-  },
-  channelRow: {
-    flexDirection: "row",
-    gap: SPACING.sm,
-  },
-  channelBtn: {
-    flex: 1,
-  },
-  card: {
-    backgroundColor: COLORS.card,
-    borderRadius: RADIUS.lg,
-    padding: SPACING.lg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: SPACING.md,
-  },
-  cardTitle: {
-    ...TYPOGRAPHY.h3,
-    fontSize: 15,
-    color: COLORS.text,
-    marginBottom: SPACING.md,
-  },
-  ruleItem: {
+  statusStrip: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: SPACING.sm,
-    gap: SPACING.sm,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 10,
+    gap: 8,
+    marginBottom: SPACING.lg,
   },
-  ruleText: {
+  statusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: COLORS.success,
+    flexShrink: 0,
+  },
+  statusText: {
     ...TYPOGRAPHY.caption,
+    fontSize: 12.5,
+    fontWeight: "600",
     color: COLORS.text,
     flex: 1,
+    flexShrink: 1,
   },
-  faqItem: {
-    marginBottom: SPACING.md,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderLight,
-    paddingBottom: SPACING.sm,
+  sectionTitle: {
+    ...TYPOGRAPHY.h3,
+    fontSize: 15,
+    fontWeight: "800",
+    color: COLORS.text,
+    marginBottom: SPACING.sm,
   },
-  faqQ: {
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    rowGap: SPACING.sm,
+    marginBottom: SPACING.lg,
+  },
+  actionCard: {
+    width: "48.4%",
+    minHeight: 112,
+    backgroundColor: COLORS.card,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: SPACING.md,
+    justifyContent: "flex-start",
+    flexShrink: 1,
+  },
+  actionCardPrimary: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  iconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: SPACING.sm,
+  },
+  iconBoxPrimary: {
+    backgroundColor: "rgba(255,255,255,0.2)",
+  },
+  actionTitle: {
     ...TYPOGRAPHY.bodyBold,
-    fontSize: 13,
+    fontSize: 14,
+    color: COLORS.text,
+    flexShrink: 1,
+  },
+  actionSub: {
+    ...TYPOGRAPHY.small,
+    fontSize: 11.5,
+    color: COLORS.textSecondary,
+    marginTop: 2,
+    flexShrink: 1,
+  },
+  actionTitlePrimary: {
+    ...TYPOGRAPHY.bodyBold,
+    fontSize: 14,
+    color: "#FFFFFF",
+    flexShrink: 1,
+  },
+  actionSubPrimary: {
+    ...TYPOGRAPHY.small,
+    fontSize: 11.5,
+    color: "#FDE7DD",
+    marginTop: 2,
+    flexShrink: 1,
+  },
+  accordionCard: {
+    backgroundColor: COLORS.card,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginBottom: SPACING.lg,
+    overflow: "hidden",
+  },
+  accordionDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  accordionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    minHeight: 52,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 13,
+    gap: SPACING.sm,
+  },
+  accordionQuestion: {
+    ...TYPOGRAPHY.bodyBold,
+    fontSize: 13.5,
+    color: COLORS.text,
+    flex: 1,
+    flexShrink: 1,
+  },
+  accordionBody: {
+    paddingHorizontal: SPACING.md,
+    paddingBottom: SPACING.md,
+  },
+  accordionAnswer: {
+    ...TYPOGRAPHY.caption,
+    fontSize: 12.5,
+    color: COLORS.textSecondary,
+    lineHeight: 19,
+  },
+  guidelinesCard: {
+    backgroundColor: COLORS.card,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: SPACING.md,
+    gap: 6,
+  },
+  guidelinesTitle: {
+    ...TYPOGRAPHY.bodyBold,
+    fontSize: 13.5,
     color: COLORS.text,
     marginBottom: 2,
   },
-  faqA: {
+  guidelineLine: {
     ...TYPOGRAPHY.caption,
+    fontSize: 12.5,
     color: COLORS.textSecondary,
     lineHeight: 18,
+    flexShrink: 1,
   },
 });

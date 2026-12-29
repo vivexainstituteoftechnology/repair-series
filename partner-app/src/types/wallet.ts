@@ -84,11 +84,28 @@ export interface JobEarningEntry {
   bookingId: string;
   bookingCode: string;
   serviceName: string;
+  variationName?: string;
   customerName: string;
   completedAtMs: number;
+  dateKey?: string;
   customerTotalRupees: number;
   partnerEarningRupees: number;
   paymentMethod: string;
+  paymentMode?: "CASH" | "ONLINE" | "VISIT_ONLY";
+}
+
+export interface DayEarningsGroup {
+  dateKey: string;
+  totalEarningsRupees: number;
+  jobsCount: number;
+  bookings: JobEarningEntry[];
+}
+
+export interface MonthEarningsDetail {
+  monthKey: string;
+  totalEarningsRupees: number;
+  totalJobs: number;
+  days: DayEarningsGroup[];
 }
 
 export interface WalletData {

@@ -20,6 +20,7 @@ const ROOT_ROUTES: Record<string, string> = {
   cashsettlement: "CashSettlement",
   banktransfers: "BankTransfers",
   banktransferdetail: "BankTransferDetail",
+  monthlyearningsdetail: "MonthlyEarningsDetail",
   targetmetricdetail: "TargetMetricDetail",
   myhub: "MyHub",
   appsettings: "AppSettings",

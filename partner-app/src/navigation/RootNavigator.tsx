@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { View } from "react-native";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { navigationRef } from "./navigationRef";
@@ -16,6 +17,7 @@ import { RequestPayoutScreen } from "../screens/earnings/RequestPayoutScreen";
 import { CashSettlementScreen } from "../screens/earnings/CashSettlementScreen";
 import { BankTransfersScreen } from "../screens/earnings/BankTransfersScreen";
 import { BankTransferDetailScreen } from "../screens/earnings/BankTransferDetailScreen";
+import { MonthlyEarningsDetailScreen } from "../screens/earnings/MonthlyEarningsDetailScreen";
 import { AlertsScreen } from "../screens/alerts/AlertsScreen";
 import { CalendarScreen } from "../screens/calendar/CalendarScreen";
 import { TargetMetricDetailScreen } from "../screens/target/TargetMetricDetailScreen";
@@ -23,12 +25,25 @@ import { PartnerSupportScreen } from "../screens/profile/PartnerSupportScreen";
 import { AppSettingsScreen } from "../screens/profile/AppSettingsScreen";
 import { MyHubScreen } from "../screens/profile/MyHubScreen";
 import { PartnerChatScreen } from "../screens/chat/PartnerChatScreen";
+import { GlobalFloatingHelpButton } from "../components/common/GlobalFloatingHelpButton";
 
 const Stack = createNativeStackNavigator();
 
 export const RootNavigator = () => {
   const { user, partnerDoc, isLoading, isOperational } = useAuth();
   const [splashDone, setSplashDone] = useState(false);
+  const [currentRouteName, setCurrentRouteName] = useState("Dashboard");
+
+  const syncRouteName = () => {
+    try {
+      const route = navigationRef.getCurrentRoute();
+      if (route?.name) {
+        setCurrentRouteName(route.name);
+      }
+    } catch {
+      /* ignore before mount */
+    }
+  };
 
   if (!splashDone) {
     return <PartnerSplashScreen onFinish={() => setSplashDone(true)} />;
@@ -39,7 +54,12 @@ export const RootNavigator = () => {
   }
 
   return (
-    <NavigationContainer ref={navigationRef}>
+    <View style={{ flex: 1 }}>
+    <NavigationContainer
+      ref={navigationRef}
+      onReady={syncRouteName}
+      onStateChange={syncRouteName}
+    >
       <Stack.Navigator key="partner-root-stack-v3" screenOptions={{ headerShown: false }}>
         {!user || !partnerDoc ? (
           <>
@@ -87,6 +107,11 @@ export const RootNavigator = () => {
               options={{ animation: "slide_from_right" }}
             />
             <Stack.Screen
+              name="MonthlyEarningsDetail"
+              component={MonthlyEarningsDetailScreen}
+              options={{ animation: "slide_from_right" }}
+            />
+            <Stack.Screen
               name="Alerts"
               component={AlertsScreen}
               options={{ animation: "slide_from_right" }}
@@ -125,5 +150,10 @@ export const RootNavigator = () => {
         )}
       </Stack.Navigator>
     </NavigationContainer>
+    <GlobalFloatingHelpButton
+      currentRouteName={currentRouteName}
+      visible={Boolean(user && partnerDoc && isOperational)}
+    />
+    </View>
   );
 };

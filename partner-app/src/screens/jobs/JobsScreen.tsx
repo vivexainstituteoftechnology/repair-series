@@ -362,16 +362,6 @@ export const JobsScreen = ({ navigation, route }: any) => {
           />
         }
       />
-
-      {/* Floating Help Pill */}
-      <TouchableOpacity
-        onPress={() => navigateToRoute("PartnerSupport", undefined, navigation)}
-        style={styles.helpFloatingBtn}
-        activeOpacity={0.85}
-      >
-        <Ionicons name="help-circle" size={16} color="#FFFFFF" />
-        <Text style={styles.helpFloatingText}>{t("common.help")}</Text>
-      </TouchableOpacity>
     </View>
   );
 };
@@ -517,27 +507,5 @@ const styles = StyleSheet.create({
   iconActionBtnDisabled: {
     opacity: 0.4,
     backgroundColor: COLORS.backgroundSecondary,
-  },
-  helpFloatingBtn: {
-    position: "absolute",
-    right: SPACING.md,
-    bottom: SPACING.md,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: COLORS.secondary,
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-    borderRadius: RADIUS.full,
-    elevation: 5,
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
-    shadowRadius: 5,
-  },
-  helpFloatingText: {
-    ...TYPOGRAPHY.caption,
-    color: "#FFFFFF",
-    fontWeight: "700",
   },
 });
