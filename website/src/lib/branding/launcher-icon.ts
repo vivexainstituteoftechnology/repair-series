@@ -2,13 +2,13 @@
 
 import { Capacitor, registerPlugin } from "@capacitor/core";
 
-export type LauncherIconPreset = "default" | "dark" | "festive" | "minimal";
+export type LauncherIconPreset = "default" | "diwali" | "xmas" | "republic_day";
 
 export const VALID_LAUNCHER_ICONS: ReadonlySet<LauncherIconPreset> = new Set([
   "default",
-  "dark",
-  "festive",
-  "minimal",
+  "diwali",
+  "xmas",
+  "republic_day",
 ]);
 
 export function normalizeLauncherIcon(raw: unknown): LauncherIconPreset {

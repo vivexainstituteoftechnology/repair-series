@@ -67,11 +67,10 @@ export async function GET(req: NextRequest) {
       : {}) as Record<string, unknown>;
     const validPreset = (v: unknown) => {
       const s = String(v || "default").trim().toLowerCase();
-      return s === "dark" || s === "festive" || s === "minimal" ? s : "default";
+      return s === "diwali" || s === "xmas" || s === "republic_day" ? s : "default";
     };
     const launcherIcons = {
       customer: validPreset(rawLauncher.customer),
-      partner: validPreset(rawLauncher.partner),
       updatedAt: rawLauncher.updatedAt ?? null,
     };
 

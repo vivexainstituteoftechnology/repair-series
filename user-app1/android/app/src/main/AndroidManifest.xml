@@ -42,11 +42,11 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".MainActivityDark"
+            android:name=".MainActivityDiwali"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_dark"
-            android:roundIcon="@mipmap/ic_launcher_dark_round"
+            android:icon="@mipmap/ic_launcher_diwali"
+            android:roundIcon="@mipmap/ic_launcher_diwali_round"
             android:label="@string/app_name"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -56,11 +56,11 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".MainActivityFestive"
+            android:name=".MainActivityXmas"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_festive"
-            android:roundIcon="@mipmap/ic_launcher_festive_round"
+            android:icon="@mipmap/ic_launcher_xmas"
+            android:roundIcon="@mipmap/ic_launcher_xmas_round"
             android:label="@string/app_name"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -70,11 +70,11 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".MainActivityMinimal"
+            android:name=".MainActivityRepublicDay"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_minimal"
-            android:roundIcon="@mipmap/ic_launcher_minimal_round"
+            android:icon="@mipmap/ic_launcher_republic_day"
+            android:roundIcon="@mipmap/ic_launcher_republic_day_round"
             android:label="@string/app_name"
             android:targetActivity=".MainActivity">
             <intent-filter>

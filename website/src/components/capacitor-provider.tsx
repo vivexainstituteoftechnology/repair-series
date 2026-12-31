@@ -10,7 +10,7 @@ import { SplashScreen } from "@capacitor/splash-screen";
 import { Keyboard } from "@capacitor/keyboard";
 import { nativeSafeFetch } from "@/lib/capacitor-api";
 import { closeTopOverlay } from "@/lib/navigation/overlay-stack";
-import { doc, onSnapshot } from "firebase/firestore";
+import { doc, getDoc, onSnapshot } from "firebase/firestore";
 import { getDb } from "@/lib/firebase/firestore";
 import { syncCustomerLauncherIcon } from "@/lib/branding/launcher-icon";
 import {
@@ -87,26 +87,45 @@ export function CapacitorProvider({ children }: { children: React.ReactNode }) {
 
     void initializeNativePushListeners();
 
-    // Sync Admin-controlled dynamic launcher icon on native Android (skips if unchanged)
+    // Sync Admin-controlled dynamic launcher icon on native Android launch & resume (skips if unchanged)
     let unsubLauncherIcon: (() => void) | null = null;
+    let resumeHandle: { remove: () => Promise<void> } | null = null;
+    let disposed = false;
     const db = getDb();
     if (db) {
+      const appDocRef = doc(db, "settings", "app");
       unsubLauncherIcon = onSnapshot(
-        doc(db, "settings", "app"),
+        appDocRef,
         (snap) => {
           if (!snap.exists()) return;
           const data = snap.data() as {
             launcherIcons?: { customer?: string };
           };
-          if (data?.launcherIcons?.customer) {
-            void syncCustomerLauncherIcon(data.launcherIcons.customer);
-          }
+          void syncCustomerLauncherIcon(data?.launcherIcons?.customer ?? "default");
         },
         () => {},
       );
+
+      CapApp.addListener("appStateChange", ({ isActive }) => {
+        if (!isActive) return;
+        void getDoc(appDocRef)
+          .then((snap) => {
+            if (!snap.exists()) return;
+            const data = snap.data() as { launcherIcons?: { customer?: string } };
+            void syncCustomerLauncherIcon(data?.launcherIcons?.customer ?? "default");
+          })
+          .catch(() => {});
+      })
+        .then((handle) => {
+          if (disposed) {
+            void handle.remove().catch(() => {});
+          } else {
+            resumeHandle = handle;
+          }
+        })
+        .catch(() => {});
     }
 
-    let disposed = false;
     CapApp.addListener("backButton", ({ canGoBack }) => {
       if (closeTopOverlay()) {
         return;
@@ -133,6 +152,7 @@ export function CapacitorProvider({ children }: { children: React.ReactNode }) {
       disposed = true;
       window.fetch = origFetch;
       backHandle?.remove().catch(() => {});
+      resumeHandle?.remove().catch(() => {});
       unsubLauncherIcon?.();
     };
   }, []);

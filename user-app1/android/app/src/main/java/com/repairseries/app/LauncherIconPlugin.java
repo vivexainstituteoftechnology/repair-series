@@ -20,15 +20,18 @@ public class LauncherIconPlugin extends Plugin {
 
     static {
         ALIAS_MAP.put("default", ".MainActivityDefault");
-        ALIAS_MAP.put("dark", ".MainActivityDark");
-        ALIAS_MAP.put("festive", ".MainActivityFestive");
-        ALIAS_MAP.put("minimal", ".MainActivityMinimal");
+        ALIAS_MAP.put("diwali", ".MainActivityDiwali");
+        ALIAS_MAP.put("xmas", ".MainActivityXmas");
+        ALIAS_MAP.put("republic_day", ".MainActivityRepublicDay");
     }
 
     @PluginMethod
     public void getIcon(PluginCall call) {
         SharedPreferences prefs = getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         String current = prefs.getString(PREFS_KEY_ACTIVE, "default");
+        if (!ALIAS_MAP.containsKey(current)) {
+            current = "default";
+        }
         JSObject ret = new JSObject();
         ret.put("name", current);
         call.resolve(ret);
@@ -39,8 +42,7 @@ public class LauncherIconPlugin extends Plugin {
         String rawName = call.getString("name", "default");
         String target = rawName == null ? "default" : rawName.trim().toLowerCase();
         if (!ALIAS_MAP.containsKey(target)) {
-            call.reject("Invalid launcher icon preset: " + target);
-            return;
+            target = "default";
         }
 
         Context ctx = getContext();
