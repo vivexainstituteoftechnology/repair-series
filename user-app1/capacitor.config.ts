@@ -3,7 +3,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 const LIVE_URL = (process.env.CAPACITOR_SERVER_URL || "https://www.repairseries.in").replace(/\/+$/, "");
 
 const config: CapacitorConfig = {
-  appId: "com.repairseries.app",
+  appId: "com.repairseries.user",
   appName: "Repair Series",
   webDir: "out",
   server: {

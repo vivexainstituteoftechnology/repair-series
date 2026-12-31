@@ -54,7 +54,9 @@ captures/
 
 # Keystore files — never commit signing keys or passwords
 *.jks
+*.jks.bak
 *.keystore
+*.pem
 keystore.properties
 
 # External native build folder generated in Android Studio 2.2 and later

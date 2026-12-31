@@ -11,7 +11,7 @@ android {
     namespace "com.repairseries.app"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.repairseries.app"
+        applicationId "com.repairseries.user"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

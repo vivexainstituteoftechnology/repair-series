@@ -13,7 +13,52 @@
           "package_name": "com.repairseries.app"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "180059659434-573a998208upee7sllcvgi6jjogtvcj2.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.repairseries.app",
+            "certificate_hash": "73ecbedd2a5d18b79dca21d082b9b2cf9e8ee5ec"
+          }
+        },
+        {
+          "client_id": "180059659434-601i9ob78ro3m7tjrv4ser2ciij6rj4i.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.repairseries.app",
+            "certificate_hash": "6450a9fb80744fa9199703b2ad38ede1115d1993"
+          }
+        },
+        {
+          "client_id": "180059659434-9j8h5h7gftkl11ndc7rd82okrab6f0g5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.repairseries.app",
+            "certificate_hash": "863be42d11a25c8f4ff9f11efd65d02a2db15294"
+          }
+        },
+        {
+          "client_id": "180059659434-h417kof6ofo88ac4a06rjuoqou1gr5hm.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.repairseries.app",
+            "certificate_hash": "191f0e2e576ca3b749dc981f60959e9b762d8734"
+          }
+        },
+        {
+          "client_id": "180059659434-laf8ko76nc49ufu70266ib830820bq45.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.repairseries.app",
+            "certificate_hash": "d0e9862fb51d967b90ba40bc2088edc25f666598"
+          }
+        },
+        {
+          "client_id": "180059659434-moc5n72s5paog1sqtjcmb5osnop09op2.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDPZQz0SEaQqynIfTshJjtwv94c-U6eENU"
@@ -21,7 +66,49 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "180059659434-moc5n72s5paog1sqtjcmb5osnop09op2.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:180059659434:android:2382c53961bd7c96c404d3",
+        "android_client_info": {
+          "package_name": "com.repairseries.partner"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "180059659434-5h6060ecgk4vtahtp48t4snt8bmhveeu.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.repairseries.partner",
+            "certificate_hash": "034d24c019762c71716053ec0c03222362d8f371"
+          }
+        },
+        {
+          "client_id": "180059659434-moc5n72s5paog1sqtjcmb5osnop09op2.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDPZQz0SEaQqynIfTshJjtwv94c-U6eENU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "180059659434-moc5n72s5paog1sqtjcmb5osnop09op2.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     },
@@ -32,7 +119,12 @@
           "package_name": "com.repairseries.technicianapp"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "180059659434-moc5n72s5paog1sqtjcmb5osnop09op2.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDPZQz0SEaQqynIfTshJjtwv94c-U6eENU"
@@ -40,7 +132,41 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "180059659434-moc5n72s5paog1sqtjcmb5osnop09op2.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:180059659434:android:93d000786224eeaac404d3",
+        "android_client_info": {
+          "package_name": "com.repairseries.user"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "180059659434-moc5n72s5paog1sqtjcmb5osnop09op2.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDPZQz0SEaQqynIfTshJjtwv94c-U6eENU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "180059659434-moc5n72s5paog1sqtjcmb5osnop09op2.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     },
@@ -51,7 +177,12 @@
           "package_name": "com.vivexatech.technician"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "180059659434-moc5n72s5paog1sqtjcmb5osnop09op2.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDPZQz0SEaQqynIfTshJjtwv94c-U6eENU"
@@ -59,7 +190,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "180059659434-moc5n72s5paog1sqtjcmb5osnop09op2.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
