@@ -8,7 +8,6 @@ import {
   RefreshControl,
   Platform,
   StatusBar as RNStatusBar,
-  ActivityIndicator,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -54,9 +53,7 @@ export const DashboardScreen = ({ navigation }: any) => {
     refreshPartnerDoc,
     isOnline,
     isOperational,
-    toggleOnlineStatus,
   } = useAuth();
-  const [dutySwitching, setDutySwitching] = useState(false);
   const { language, t } = useLanguage();
   const localeTag = getLanguageMeta(language).localeTag;
   const {
@@ -129,16 +126,6 @@ export const DashboardScreen = ({ navigation }: any) => {
       return extractBookingStartMinutes(a) - extractBookingStartMinutes(b);
     });
   }, [bookings, activeJobs, pausedJobs, incomingRequests, todayKey]);
-
-  const handleToggleDuty = async () => {
-    if (!isOperational || dutySwitching) return;
-    setDutySwitching(true);
-    try {
-      await toggleOnlineStatus();
-    } finally {
-      setDutySwitching(false);
-    }
-  };
 
   const nextTodayJob = useMemo(
     () =>
@@ -252,43 +239,29 @@ export const DashboardScreen = ({ navigation }: any) => {
               </Text>
             </View>
 
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={handleToggleDuty}
-              disabled={!isOperational || dutySwitching}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: isOnline, disabled: !isOperational }}
-              accessibilityLabel="Toggle Duty Status Online or Offline"
+            <View
               style={[
-                styles.dutyPill,
-                isOnline ? styles.dutyPillOnline : styles.dutyPillOffline,
-                !isOperational && styles.dutyPillDisabled,
+                styles.dutyStatusBadge,
+                isOnline ? styles.dutyStatusBadgeOnline : styles.dutyStatusBadgeOffline,
               ]}
             >
-              {dutySwitching ? (
-                <ActivityIndicator
-                  size="small"
-                  color={isOnline ? "#FFFFFF" : COLORS.textSecondary}
-                />
-              ) : (
-                <>
-                  {isOnline ? (
-                    <Text style={styles.dutyPillTextOnline}>ONLINE</Text>
-                  ) : null}
-                  <View
-                    style={[
-                      styles.dutyPillKnob,
-                      isOnline
-                        ? styles.dutyPillKnobOnline
-                        : styles.dutyPillKnobOffline,
-                    ]}
-                  />
-                  {!isOnline ? (
-                    <Text style={styles.dutyPillTextOffline}>OFFLINE</Text>
-                  ) : null}
-                </>
-              )}
-            </TouchableOpacity>
+              <View
+                style={[
+                  styles.dutyBadgeDot,
+                  { backgroundColor: isOnline ? "#10B981" : "#64748B" },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.dutyStatusBadgeText,
+                  isOnline
+                    ? styles.dutyStatusBadgeTextOnline
+                    : styles.dutyStatusBadgeTextOffline,
+                ]}
+              >
+                {isOnline ? "ONLINE" : "OFFLINE"}
+              </Text>
+            </View>
           </View>
 
           {/* Middle Row: 2-Column Operational Metric Tiles */}
@@ -584,54 +557,38 @@ const styles = StyleSheet.create({
     marginTop: 2,
     marginLeft: 17,
   },
-  dutyPill: {
+  dutyStatusBadge: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    minWidth: 88,
-    height: 32,
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: RADIUS.full,
-    paddingHorizontal: 4,
+    borderWidth: 1,
   },
-  dutyPillOnline: {
-    backgroundColor: "#10B981",
-    paddingLeft: 10,
+  dutyStatusBadgeOnline: {
+    backgroundColor: "#ECFDF5",
+    borderColor: "#A7F3D0",
   },
-  dutyPillOffline: {
-    backgroundColor: "#E2E8F0",
-    paddingRight: 10,
+  dutyStatusBadgeOffline: {
+    backgroundColor: "#F1F5F9",
+    borderColor: "#CBD5E1",
   },
-  dutyPillDisabled: {
-    opacity: 0.6,
+  dutyBadgeDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
   },
-  dutyPillKnob: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: "#FFFFFF",
-    shadowColor: "#0F172A",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.15,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  dutyPillKnobOnline: {
-    marginLeft: 6,
-  },
-  dutyPillKnobOffline: {
-    marginRight: 6,
-  },
-  dutyPillTextOnline: {
+  dutyStatusBadgeText: {
     fontSize: 11,
     fontWeight: "800",
-    color: "#FFFFFF",
     letterSpacing: 0.4,
   },
-  dutyPillTextOffline: {
-    fontSize: 11,
-    fontWeight: "800",
+  dutyStatusBadgeTextOnline: {
+    color: "#047857",
+  },
+  dutyStatusBadgeTextOffline: {
     color: "#475569",
-    letterSpacing: 0.4,
   },
   metricTilesRow: {
     flexDirection: "row",
