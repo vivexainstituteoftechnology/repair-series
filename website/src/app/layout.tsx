@@ -9,6 +9,7 @@ import { SplashScreen } from "@/components/splash-screen";
 import { CartDrawer } from "@/components/cart/cart-drawer";
 import { FloatingCartBar } from "@/components/home/floating-cart-bar";
 import { ServiceDetailModal } from "@/components/services/service-detail-modal";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import { getServerCustomerBrandLogo } from "@/lib/branding/brand-logo-server";
 import { getOptimizedLogoUrl } from "@/lib/branding/logo";
 import {
@@ -128,16 +129,18 @@ export default async function RootLayout({
       <body className="flex min-h-full flex-col bg-[#F8F6F4] text-foreground md:bg-background">
         <AppProviders initialBrandLogo={brandLogo}>
           <SplashScreen />
-          <div id="rs-app-shell" className="flex min-h-full flex-col">
-            <CartDrawer />
-            <ServiceDetailModal />
-            <SiteHeader />
-            <MobileAppHeader />
-            <main className="flex-1 pb-6 md:pb-10">{children}</main>
-            <SiteFooter />
-            <FloatingCartBar />
-            <Dock />
-          </div>
+          <PullToRefresh>
+            <div id="rs-app-shell" className="flex min-h-full flex-col">
+              <CartDrawer />
+              <ServiceDetailModal />
+              <SiteHeader />
+              <MobileAppHeader />
+              <main className="flex-1 pb-6 md:pb-10">{children}</main>
+              <SiteFooter />
+              <FloatingCartBar />
+              <Dock />
+            </div>
+          </PullToRefresh>
         </AppProviders>
       </body>
     </html>

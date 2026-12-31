@@ -62,7 +62,7 @@
           "icon": "./assets/notification-icon.png",
           "color": "#C45508",
           "sounds": [
-            "./assets/booking_alert.wav"
+            "./assets/sounds/booking_alert.mp3"
           ]
         }
       ],

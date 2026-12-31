@@ -22,8 +22,8 @@ describe("notification push & dedupe fixes", () => {
           to: "ExponentPushToken[abc123]",
           title: "New Booking",
           body: "Check booking",
-          channelId: "new-booking-v2",
-          sound: "booking_alert",
+          channelId: "incoming-booking-v2",
+          sound: "booking_alert.mp3",
         },
       ]);
       assert.equal(res.sent, 0);

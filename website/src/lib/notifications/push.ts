@@ -113,7 +113,8 @@ async function sendFcm(
           notification: {
             channelId,
             sound,
-            priority: sound === "booking_alert" ? "max" : "high",
+            priority:
+              sound === "booking_alert.mp3" || sound === "booking_alert" ? "max" : "high",
             visibility: "public",
             defaultSound: sound === "default",
           },

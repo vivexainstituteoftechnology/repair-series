@@ -6,13 +6,17 @@ import { doc, updateDoc, arrayUnion, serverTimestamp } from "firebase/firestore"
 import { db } from "./firebase";
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const BOOKING_ALERT_ASSET = require("../../assets/booking_alert.wav");
+const BOOKING_ALERT_ASSET = require("../../assets/sounds/booking.mp3");
 const INCOMING_RING_MAX_MS = 40_000;
+const INCOMING_RING_REPEAT_PAUSE_MS = 1_000;
 
 let activeRingPlayer: AudioPlayer | null = null;
+let activeRingSub: { remove: () => void } | null = null;
+let activeRingReplayTimer: ReturnType<typeof setTimeout> | null = null;
 let activeRingTimeout: ReturnType<typeof setTimeout> | null = null;
+let activeRingSessionId = 0;
 
-export const NEW_BOOKING_CHANNEL_ID = "new-booking-v2";
+export const NEW_BOOKING_CHANNEL_ID = "incoming-booking-v2";
 export const UPDATES_CHANNEL_ID = "booking-updates";
 
 Notifications.setNotificationHandler({
@@ -74,7 +78,7 @@ export async function configureNotificationChannels(): Promise<void> {
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 500, 250, 500, 250, 700],
         lightColor: "#C45508",
-        sound: "booking_alert.wav",
+        sound: "booking_alert.mp3",
         enableVibrate: true,
         enableLights: true,
         bypassDnd: true,
@@ -226,6 +230,7 @@ export function stopIncomingJobVibration(): void {
 
 export function startIncomingJobRing(maxDurationMs: number = INCOMING_RING_MAX_MS): void {
   stopIncomingJobRing();
+  const sessionId = ++activeRingSessionId;
   startIncomingJobVibration();
 
   if (Platform.OS !== "web") {
@@ -240,11 +245,33 @@ export function startIncomingJobRing(maxDurationMs: number = INCOMING_RING_MAX_M
         /* continue even if audio mode adjustment is unsupported */
       }
 
+      if (sessionId !== activeRingSessionId) return;
+
       try {
         const player = createAudioPlayer(BOOKING_ALERT_ASSET);
-        player.loop = true;
+        player.loop = false;
         player.volume = 1.0;
         activeRingPlayer = player;
+
+        const sub = player.addListener("playbackStatusUpdate", (status) => {
+          if (sessionId !== activeRingSessionId) return;
+          if (status.didJustFinish) {
+            if (activeRingReplayTimer) clearTimeout(activeRingReplayTimer);
+            activeRingReplayTimer = setTimeout(() => {
+              if (sessionId !== activeRingSessionId || activeRingPlayer !== player) return;
+              try {
+                void player.seekTo(0).then(() => {
+                  if (sessionId === activeRingSessionId && activeRingPlayer === player) {
+                    player.play();
+                  }
+                });
+              } catch {
+                /* ignore if player already unloaded */
+              }
+            }, INCOMING_RING_REPEAT_PAUSE_MS);
+          }
+        });
+        activeRingSub = sub;
         player.play();
       } catch (err) {
         console.warn("[partner-ring] Audio playback unavailable:", err);
@@ -253,16 +280,31 @@ export function startIncomingJobRing(maxDurationMs: number = INCOMING_RING_MAX_M
   }
 
   activeRingTimeout = setTimeout(() => {
-    stopIncomingJobRing();
+    if (sessionId === activeRingSessionId) {
+      stopIncomingJobRing();
+    }
   }, maxDurationMs);
 }
 
 export function stopIncomingJobRing(): void {
+  activeRingSessionId += 1;
+  if (activeRingReplayTimer) {
+    clearTimeout(activeRingReplayTimer);
+    activeRingReplayTimer = null;
+  }
   if (activeRingTimeout) {
     clearTimeout(activeRingTimeout);
     activeRingTimeout = null;
   }
   stopIncomingJobVibration();
+  if (activeRingSub) {
+    try {
+      activeRingSub.remove();
+    } catch {
+      /* ignore */
+    }
+    activeRingSub = null;
+  }
   if (activeRingPlayer) {
     const player = activeRingPlayer;
     activeRingPlayer = null;
@@ -305,7 +347,7 @@ export function setupNotificationListeners(options: {
   const responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
     const data = (response.notification.request.content.data || {}) as Record<string, any>;
     const bookingId = String(data.bookingId || "").trim();
-    stopIncomingJobVibration();
+    stopIncomingJobRing();
     if (bookingId) {
       options.onNavigateToBooking?.(bookingId, data);
     }

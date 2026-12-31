@@ -89,43 +89,56 @@ export function CleaningPageClient() {
       },
     );
 
-    void Promise.all([
-      getDocs(collection(db, "categories")),
-      getDocs(query(collection(db, "services"), orderBy("name", "asc"))),
-      getDocs(collection(db, "serviceTypes")),
-      getDocs(collection(db, "serviceCategories")),
-      getDocs(collection(db, "banners")),
-    ])
-      .then(([catSnap, svcSnap, stSnap, scSnap, banSnap]) => {
-        if (!active) return;
-        const catRows = catSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        const svcRows = svcSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        const stRows = stSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        const scRows = scSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        const banRows = banSnap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Record<string, unknown>),
-        })) as HomeBannerDoc[];
+    const loadCatalog = (done?: () => void) =>
+      Promise.all([
+        getDocs(collection(db, "categories")),
+        getDocs(query(collection(db, "services"), orderBy("name", "asc"))),
+        getDocs(collection(db, "serviceTypes")),
+        getDocs(collection(db, "serviceCategories")),
+        getDocs(collection(db, "banners")),
+      ])
+        .then(([catSnap, svcSnap, stSnap, scSnap, banSnap]) => {
+          if (!active) return;
+          const catRows = catSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          const svcRows = svcSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          const stRows = stSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          const scRows = scSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          const banRows = banSnap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Record<string, unknown>),
+          })) as HomeBannerDoc[];
 
-        setCategories(catRows);
-        setServices(svcRows);
-        setServiceTypes(stRows);
-        setServiceCategories(scRows);
-        setBanners(banRows);
+          setCategories(catRows);
+          setServices(svcRows);
+          setServiceTypes(stRows);
+          setServiceCategories(scRows);
+          setBanners(banRows);
 
-        void setPublicCache("categories", catRows);
-        void setPublicCache("services", svcRows);
-        void setPublicCache("serviceTypes", stRows);
-        void setPublicCache("serviceCategories", scRows);
-        void setPublicCache("banners", banRows);
-        setLoading(false);
-      })
-      .catch(() => {
-        if (active) setLoading(false);
-      });
+          void setPublicCache("categories", catRows);
+          void setPublicCache("services", svcRows);
+          void setPublicCache("serviceTypes", stRows);
+          void setPublicCache("serviceCategories", scRows);
+          void setPublicCache("banners", banRows);
+          setLoading(false);
+        })
+        .catch(() => {
+          if (active) setLoading(false);
+        })
+        .finally(() => {
+          done?.();
+        });
+
+    void loadCatalog();
+
+    const handlePullRefresh = (ev: Event) => {
+      const done = (ev as CustomEvent<{ done?: () => void }>).detail?.done;
+      void loadCatalog(done);
+    };
+    window.addEventListener("rs:pull-refresh", handlePullRefresh);
 
     return () => {
       active = false;
+      window.removeEventListener("rs:pull-refresh", handlePullRefresh);
       unsubSections();
     };
   }, []);

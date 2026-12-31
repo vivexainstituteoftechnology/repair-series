@@ -35,7 +35,7 @@ export interface PartnerInboxItem {
 }
 
 const READ_BROADCAST_KEY_PREFIX = "rs_partner_read_broadcasts_";
-const ANDROID_ALERT_CHANNEL = "new-booking-v2";
+const ANDROID_ALERT_CHANNEL = "incoming-booking-v2";
 
 function parseTimestampMs(raw: unknown): number {
   if (!raw) return 0;
@@ -111,7 +111,7 @@ export async function syncPartnerPushTokensNow(uid: string): Promise<void> {
         name: "Repair Series Job Alerts",
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 250, 200, 250],
-        sound: "booking_alert.wav",
+        sound: "booking_alert.mp3",
         enableVibrate: true,
       }).catch(() => undefined);
 
@@ -301,7 +301,7 @@ export function usePartnerNotifications() {
                   content: {
                     title: String(data.title || "Repair Series Update"),
                     body: String(data.body || data.message || ""),
-                    sound: isBookingAlert ? "booking_alert.wav" : "default",
+                    sound: isBookingAlert ? "booking_alert.mp3" : "default",
                     data: {
                       bookingId: data.bookingId || undefined,
                       link: data.link || undefined,

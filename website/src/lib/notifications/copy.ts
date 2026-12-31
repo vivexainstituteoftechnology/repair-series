@@ -155,8 +155,8 @@ export function isNewBookingEvent(eventType: string): boolean {
 }
 
 /** Versioned channel — Android cannot change sound/importance on an existing channel id. */
-export const ANDROID_NEW_BOOKING_CHANNEL = "new-booking-v2";
-export const BOOKING_ALERT_SOUND = "booking_alert";
+export const ANDROID_NEW_BOOKING_CHANNEL = "incoming-booking-v2";
+export const BOOKING_ALERT_SOUND = "booking_alert.mp3";
 
 export const ANDROID_BOOKING_UPDATES_CHANNEL = "booking-updates-v2";
 

@@ -8,6 +8,7 @@ import {
   RefreshControl,
   Platform,
   StatusBar as RNStatusBar,
+  ActivityIndicator,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -18,7 +19,6 @@ import { getLanguageMeta } from "../../i18n";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { TopBarActions } from "../../components/common/TopBarActions";
 import { IncomingRequestBanner } from "../../components/dashboard/IncomingRequestBanner";
-import { AvailabilityToggle } from "../../components/dashboard/AvailabilityToggle";
 import { navigateToRoute } from "../../navigation/navigationRef";
 import {
   BusySlotRecord,
@@ -48,7 +48,15 @@ function getFormattedToday(localeTag: string): string {
 
 export const DashboardScreen = ({ navigation }: any) => {
   const insets = useSafeAreaInsets();
-  const { partnerDoc, verificationStatus, refreshPartnerDoc } = useAuth();
+  const {
+    partnerDoc,
+    verificationStatus,
+    refreshPartnerDoc,
+    isOnline,
+    isOperational,
+    toggleOnlineStatus,
+  } = useAuth();
+  const [dutySwitching, setDutySwitching] = useState(false);
   const { language, t } = useLanguage();
   const localeTag = getLanguageMeta(language).localeTag;
   const {
@@ -122,6 +130,34 @@ export const DashboardScreen = ({ navigation }: any) => {
     });
   }, [bookings, activeJobs, pausedJobs, incomingRequests, todayKey]);
 
+  const handleToggleDuty = async () => {
+    if (!isOperational || dutySwitching) return;
+    setDutySwitching(true);
+    try {
+      await toggleOnlineStatus();
+    } finally {
+      setDutySwitching(false);
+    }
+  };
+
+  const nextTodayJob = useMemo(
+    () =>
+      todaysBookings.find((b) => {
+        const st = String(b.status || "").toLowerCase();
+        const lc = String(b.lifecycleStatus || "").toUpperCase();
+        return st !== "completed" && lc !== "COMPLETED" && lc !== "VISIT_ONLY";
+      }) || null,
+    [todaysBookings],
+  );
+  const nextJobSubtitle = nextTodayJob
+    ? `Next job at ${formatProminentBookingTime(nextTodayJob)}`
+    : "No pending jobs today";
+  const dutyLocationLabel =
+    partnerDoc?.hubs?.[0]?.name ||
+    partnerDoc?.assignedHubs?.[0]?.name ||
+    partnerDoc?.city ||
+    "Assigned Hub";
+
   const hr = new Date().getHours();
   const greetingText =
     hr < 12
@@ -191,42 +227,116 @@ export const DashboardScreen = ({ navigation }: any) => {
           </View>
         ) : null}
 
-        {/* Clean Modern Operational Header Card */}
-        <View style={styles.opsCard}>
-          <View style={styles.opsTopRow}>
+        {/* Duty Status & Jobs Card */}
+        <View style={styles.dutyCard}>
+          {/* Top Row: Duty Status + Interactive Online/Offline Pill Toggle */}
+          <View style={styles.dutyTopRow}>
             <View style={{ flex: 1, paddingRight: SPACING.sm }}>
-              <Text style={styles.opsLabel}>Partner Status</Text>
-              <Text style={styles.opsGreeting} numberOfLines={1}>
-                {greetingText}, {firstName}
+              <View style={styles.dutyTitleRow}>
+                <View
+                  style={[
+                    styles.dutyDot,
+                    { backgroundColor: isOnline ? "#10B981" : "#94A3B8" },
+                  ]}
+                />
+                <Text style={styles.dutyTitle} numberOfLines={1}>
+                  Duty Status: {isOnline ? "Online" : "Offline"}
+                </Text>
+              </View>
+              <Text style={styles.dutySubtitle} numberOfLines={1}>
+                {!isOperational
+                  ? "Verification pending to go online"
+                  : isOnline
+                    ? "Ready for incoming jobs"
+                    : "Go online to receive bookings"}
               </Text>
             </View>
-            <AvailabilityToggle compact />
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={handleToggleDuty}
+              disabled={!isOperational || dutySwitching}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: isOnline, disabled: !isOperational }}
+              accessibilityLabel="Toggle Duty Status Online or Offline"
+              style={[
+                styles.dutyPill,
+                isOnline ? styles.dutyPillOnline : styles.dutyPillOffline,
+                !isOperational && styles.dutyPillDisabled,
+              ]}
+            >
+              {dutySwitching ? (
+                <ActivityIndicator
+                  size="small"
+                  color={isOnline ? "#FFFFFF" : COLORS.textSecondary}
+                />
+              ) : (
+                <>
+                  {isOnline ? (
+                    <Text style={styles.dutyPillTextOnline}>ONLINE</Text>
+                  ) : null}
+                  <View
+                    style={[
+                      styles.dutyPillKnob,
+                      isOnline
+                        ? styles.dutyPillKnobOnline
+                        : styles.dutyPillKnobOffline,
+                    ]}
+                  />
+                  {!isOnline ? (
+                    <Text style={styles.dutyPillTextOffline}>OFFLINE</Text>
+                  ) : null}
+                </>
+              )}
+            </TouchableOpacity>
           </View>
 
-          <View style={styles.opsDivider} />
-
-          <View style={styles.opsStatsRow}>
+          {/* Middle Row: 2-Column Operational Metric Tiles */}
+          <View style={styles.metricTilesRow}>
             <TouchableOpacity
-              activeOpacity={0.75}
+              activeOpacity={0.78}
               onPress={() => navigation.navigate("Jobs", { initialTab: "AaneWala" })}
-              style={styles.opsStatBox}
+              style={styles.metricTile}
             >
-              <Text style={styles.opsStatLabel}>Today&apos;s Jobs</Text>
-              <Text style={styles.opsStatValue}>{todaysBookings.length}</Text>
-            </TouchableOpacity>
-
-            <View style={styles.opsStatSeparator} />
-
-            <TouchableOpacity
-              activeOpacity={0.75}
-              onPress={() => navigation.navigate("Jobs", { initialTab: "AaneWala" })}
-              style={styles.opsStatBox}
-            >
-              <Text style={styles.opsStatLabel}>Upcoming Jobs</Text>
-              <Text style={[styles.opsStatValue, { color: COLORS.primary }]}>
-                {incomingRequests.length + upcomingJobs.length}
+              <View style={styles.metricTileHeader}>
+                <Text style={styles.metricTileLabel} numberOfLines={1}>
+                  Today&apos;s Jobs
+                </Text>
+                <Ionicons name="calendar-outline" size={16} color={COLORS.primary} />
+              </View>
+              <Text style={styles.metricTileValue}>{todaysBookings.length}</Text>
+              <Text style={styles.metricTileSub} numberOfLines={1}>
+                {nextJobSubtitle}
               </Text>
             </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.78}
+              onPress={() => navigation.navigate("Jobs", { initialTab: "AaneWala" })}
+              style={styles.metricTile}
+            >
+              <View style={styles.metricTileHeader}>
+                <Text style={styles.metricTileLabel} numberOfLines={1}>
+                  Upcoming Jobs
+                </Text>
+                <Ionicons name="briefcase-outline" size={16} color={COLORS.primary} />
+              </View>
+              <Text style={styles.metricTileValue}>
+                {incomingRequests.length + upcomingJobs.length}
+              </Text>
+              <Text style={styles.metricTileSub} numberOfLines={1}>
+                Scheduled ahead
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Bottom Operational Strip */}
+          <View style={styles.dutyFooterDivider} />
+          <View style={styles.dutyFooterRow}>
+            <Ionicons name="location-outline" size={14} color={COLORS.primary} />
+            <Text style={styles.dutyFooterText} numberOfLines={1}>
+              Current Location: {dutyLocationLabel} · Active Duty (8:00 AM – 8:00 PM)
+            </Text>
           </View>
         </View>
 
@@ -432,63 +542,154 @@ const styles = StyleSheet.create({
     padding: SPACING.md,
     paddingBottom: SPACING.xxxl,
   },
-  opsCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: RADIUS.lg,
+  dutyCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: SPACING.md,
+    borderColor: "#E2E8F0",
+    padding: 16,
     marginBottom: SPACING.md,
+    elevation: 2,
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
   },
-  opsTopRow: {
+  dutyTopRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  opsLabel: {
-    ...TYPOGRAPHY.small,
-    fontSize: 11,
-    fontWeight: "600",
-    color: COLORS.textSecondary,
-  },
-  opsGreeting: {
-    ...TYPOGRAPHY.h3,
-    fontSize: 17,
-    fontWeight: "800",
-    color: COLORS.text,
-    marginTop: 1,
-  },
-  opsDivider: {
-    height: 1,
-    backgroundColor: COLORS.border,
-    marginVertical: SPACING.md,
-  },
-  opsStatsRow: {
+  dutyTitleRow: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 8,
   },
-  opsStatBox: {
+  dutyDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+  },
+  dutyTitle: {
+    ...TYPOGRAPHY.h3,
+    fontSize: 16,
+    fontWeight: "800",
+    color: COLORS.text,
+  },
+  dutySubtitle: {
+    ...TYPOGRAPHY.small,
+    fontSize: 12,
+    fontWeight: "500",
+    color: COLORS.textSecondary,
+    marginTop: 2,
+    marginLeft: 17,
+  },
+  dutyPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    minWidth: 88,
+    height: 32,
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 4,
+  },
+  dutyPillOnline: {
+    backgroundColor: "#10B981",
+    paddingLeft: 10,
+  },
+  dutyPillOffline: {
+    backgroundColor: "#E2E8F0",
+    paddingRight: 10,
+  },
+  dutyPillDisabled: {
+    opacity: 0.6,
+  },
+  dutyPillKnob: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: "#FFFFFF",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.15,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  dutyPillKnobOnline: {
+    marginLeft: 6,
+  },
+  dutyPillKnobOffline: {
+    marginRight: 6,
+  },
+  dutyPillTextOnline: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "#FFFFFF",
+    letterSpacing: 0.4,
+  },
+  dutyPillTextOffline: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "#475569",
+    letterSpacing: 0.4,
+  },
+  metricTilesRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 14,
+  },
+  metricTile: {
     flex: 1,
-    paddingVertical: 2,
+    backgroundColor: "#FFF8F3",
+    borderWidth: 1,
+    borderColor: "#F1DFD2",
+    borderRadius: 12,
+    padding: 12,
   },
-  opsStatSeparator: {
-    width: 1,
-    height: 36,
-    backgroundColor: COLORS.border,
-    marginHorizontal: SPACING.md,
+  metricTileHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 4,
   },
-  opsStatLabel: {
+  metricTileLabel: {
+    ...TYPOGRAPHY.small,
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.textSecondary,
+    flex: 1,
+  },
+  metricTileValue: {
+    fontSize: 24,
+    fontWeight: "800",
+    color: "#0F172A",
+    marginTop: 6,
+    letterSpacing: -0.5,
+  },
+  metricTileSub: {
+    ...TYPOGRAPHY.small,
+    fontSize: 11,
+    fontWeight: "500",
+    color: "#64748B",
+    marginTop: 2,
+  },
+  dutyFooterDivider: {
+    height: 1,
+    backgroundColor: "#F1F5F9",
+    marginTop: 12,
+    marginBottom: 10,
+  },
+  dutyFooterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  dutyFooterText: {
     ...TYPOGRAPHY.small,
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.textSecondary,
-  },
-  opsStatValue: {
-    fontSize: 22,
-    fontWeight: "800",
-    color: COLORS.text,
-    marginTop: 2,
-    letterSpacing: -0.4,
+    color: "#64748B",
+    flex: 1,
   },
   sectionHeader: {
     flexDirection: "row",
