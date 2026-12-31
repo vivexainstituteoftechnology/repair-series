@@ -44,6 +44,8 @@ export function SiteHeader() {
                 variant="header"
                 alt="Repair Series Logo"
                 priority
+                width={32}
+                height={32}
                 className="size-8 object-contain"
               />
             </div>

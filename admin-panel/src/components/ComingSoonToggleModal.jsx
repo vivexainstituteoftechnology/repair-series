@@ -4,6 +4,7 @@ import { Button, Modal } from './ui'
 export function ComingSoonConfirmModal({
   open,
   targetName,
+  message,
   busy = false,
   onCancel,
   onConfirm,
@@ -24,8 +25,8 @@ export function ComingSoonConfirmModal({
                 <span className="font-bold">{targetName}:</span>{' '}
               </>
             ) : null}
-            Is this service not ready yet? Customers who click on it will see &apos;This service is
-            coming soon&apos; and won&apos;t be able to book it until you turn it back ON.
+            {message ||
+              "Is this service not ready yet? Customers who click on it will see 'This service is coming soon' and won't be able to book it until you turn it back ON."}
           </p>
         </div>
 

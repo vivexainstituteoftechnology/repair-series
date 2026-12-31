@@ -9,8 +9,9 @@ export function throwComingSoonError(): never {
 }
 
 /**
- * Verifies none of the requested services or their parent categories
- * are marked `comingSoon: true` (or legacy `status: "Coming Soon"`).
+ * Verifies none of the requested services, their parent categories,
+ * or their parent service types are marked `comingSoon: true`
+ * (or legacy `status: "Coming Soon"`).
  */
 export async function assertServicesNotComingSoon(
   db: Firestore,
@@ -21,6 +22,7 @@ export async function assertServicesNotComingSoon(
 
   const svcSnaps = await db.getAll(...uniqueIds.map((id) => db.doc(`services/${id}`)));
   const categoryIds = new Set<string>();
+  const serviceTypeIds = new Set<string>();
   for (const snap of svcSnaps) {
     if (!snap.exists) continue;
     const data = (snap.data() || {}) as Record<string, unknown>;
@@ -29,11 +31,28 @@ export async function assertServicesNotComingSoon(
     }
     const catId = String(data.categoryId ?? data.category_id ?? "").trim();
     if (catId) categoryIds.add(catId);
+    const stId = String(data.serviceTypeId ?? data.service_type_id ?? "").trim();
+    if (stId) serviceTypeIds.add(stId);
   }
 
   if (categoryIds.size > 0) {
     const catSnaps = await db.getAll(...[...categoryIds].map((id) => db.doc(`categories/${id}`)));
     for (const snap of catSnaps) {
+      if (!snap.exists) continue;
+      const data = (snap.data() || {}) as Record<string, unknown>;
+      if (isEntityComingSoon(data)) {
+        throwComingSoonError();
+      }
+      const stId = String(data.serviceTypeId ?? data.service_type_id ?? "").trim();
+      if (stId) serviceTypeIds.add(stId);
+    }
+  }
+
+  if (serviceTypeIds.size > 0) {
+    const stSnaps = await db.getAll(
+      ...[...serviceTypeIds].map((id) => db.doc(`serviceTypes/${id}`)),
+    );
+    for (const snap of stSnaps) {
       if (!snap.exists) continue;
       const data = (snap.data() || {}) as Record<string, unknown>;
       if (isEntityComingSoon(data)) {

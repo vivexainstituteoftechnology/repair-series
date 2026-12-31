@@ -9,6 +9,8 @@ import { SplashScreen } from "@/components/splash-screen";
 import { CartDrawer } from "@/components/cart/cart-drawer";
 import { FloatingCartBar } from "@/components/home/floating-cart-bar";
 import { ServiceDetailModal } from "@/components/services/service-detail-modal";
+import { getServerCustomerBrandLogo } from "@/lib/branding/brand-logo-server";
+import { getOptimizedLogoUrl } from "@/lib/branding/logo";
 import {
   buildDefaultDescription,
   buildDefaultTitle,
@@ -88,11 +90,16 @@ const SPLASH_BOOT_SCRIPT = `(function(){try{
   }
 }catch(e){}})();`;
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const brandLogo = await getServerCustomerBrandLogo();
+  const preloadLogoUrl = brandLogo.url
+    ? getOptimizedLogoUrl(brandLogo.url, "header", brandLogo.updatedAt)
+    : "";
+
   return (
     <html
       lang="en"
@@ -107,11 +114,19 @@ export default function RootLayout({
           type="font/woff2"
           crossOrigin="anonymous"
         />
+        {preloadLogoUrl ? (
+          <link
+            rel="preload"
+            as="image"
+            href={preloadLogoUrl}
+            fetchPriority="high"
+          />
+        ) : null}
         <meta name="apple-mobile-web-app-title" content={SITE_NAME} />
         <script dangerouslySetInnerHTML={{ __html: SPLASH_BOOT_SCRIPT }} />
       </head>
       <body className="flex min-h-full flex-col bg-[#F8F6F4] text-foreground md:bg-background">
-        <AppProviders>
+        <AppProviders initialBrandLogo={brandLogo}>
           <SplashScreen />
           <div id="rs-app-shell" className="flex min-h-full flex-col">
             <CartDrawer />

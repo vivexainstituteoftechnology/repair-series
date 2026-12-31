@@ -39,6 +39,7 @@ type CategoryDoc = {
   videoEnabled?: boolean;
   comingSoon?: boolean;
   status?: string;
+  serviceTypeId?: string;
 };
 
 function getCategoryName(c: CategoryDoc) {
@@ -57,6 +58,7 @@ export function CategoryDetail({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [category, setCategory] = useState<CategoryDoc | null>(null);
+  const [parentTypeComingSoon, setParentTypeComingSoon] = useState(false);
 
   const db = useMemo(() => getDb(), []);
 
@@ -68,6 +70,7 @@ export function CategoryDetail({
         setLoading(true);
         setError(null);
         setCategory(null);
+        setParentTypeComingSoon(false);
       }
 
       try {
@@ -76,7 +79,13 @@ export function CategoryDetail({
             "Firebase is not configured. Create `.env.local` with NEXT_PUBLIC_FIREBASE_* values.",
           );
         }
-        const row = await resolveCategoryByPath(db, categoryIdOrSlug);
+        const row = (await resolveCategoryByPath(db, categoryIdOrSlug)) as CategoryDoc | null;
+        if (row?.serviceTypeId && !isEntityComingSoon(row)) {
+          const stSnap = await getDoc(doc(db, "serviceTypes", row.serviceTypeId)).catch(() => null);
+          if (stSnap?.exists() && isEntityComingSoon(stSnap.data() as { comingSoon?: unknown; status?: unknown })) {
+            if (mounted) setParentTypeComingSoon(true);
+          }
+        }
         if (mounted) setCategory(row);
       } catch (e) {
         if (!mounted) return;
@@ -155,7 +164,7 @@ export function CategoryDetail({
   const img = getCategoryImage(category);
   const bannerSections = resolveBannerSectionsForCategory(category, ["category"]);
 
-  if (isEntityComingSoon(category)) {
+  if (isEntityComingSoon(category) || parentTypeComingSoon) {
     return (
       <div className="animate-in fade-in duration-300 py-4">
         <ComingSoonNotice

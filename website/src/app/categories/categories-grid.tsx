@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getCategoryPath, getHierarchyPath } from "@/lib/catalog/slug";
 import { isWallPanelCatalogItem } from "@/lib/catalog/wallPanel";
 import { isCatalogActive, sortByDisplayOrder } from "@/lib/catalog/hierarchy";
+import { isEntityComingSoon } from "@/lib/catalog/coming-soon";
 import { getDb } from "@/lib/firebase/firestore";
 import { getPublicCache, setPublicCache } from "@/lib/cache/offline-cache";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,6 +21,8 @@ type CategoryDoc = {
   slug?: string;
   active?: boolean;
   isActive?: boolean;
+  comingSoon?: boolean;
+  status?: string;
 };
 
 function getCategoryName(c: CategoryDoc) {
@@ -149,7 +152,7 @@ export function CategoriesGrid() {
       {tiles.map((c) => {
         const name = getCategoryName(c);
         const img = getCategoryImage(c);
-        const href = isWallPanelCatalogItem(c)
+        const href = isWallPanelCatalogItem(c) && !isEntityComingSoon(c)
           ? "/wall-panel"
           : serviceTypes.length
             ? getHierarchyPath([c])
@@ -174,9 +177,15 @@ export function CategoriesGrid() {
                   Repair Series
                 </div>
               )}
-              <span className="absolute top-2 right-2 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-black text-emerald-700 border border-emerald-200 shadow-2xs">
-                ⚡ 15-30 mins
-              </span>
+              {isEntityComingSoon(c) ? (
+                <span className="absolute top-2 right-2 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-black text-amber-800 shadow-2xs">
+                  Coming Soon
+                </span>
+              ) : (
+                <span className="absolute top-2 right-2 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-black text-emerald-700 border border-emerald-200 shadow-2xs">
+                  ⚡ 15-30 mins
+                </span>
+              )}
             </div>
             <div className="flex items-center justify-between gap-2 px-1">
               <div className="truncate text-sm font-bold text-slate-900 group-hover:text-[#C86A37] transition-colors">{name}</div>

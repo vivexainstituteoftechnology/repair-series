@@ -63,7 +63,8 @@ import {
   getComingSoonPath,
   getServicePath,
 } from "@/lib/catalog/slug";
-import { splitComingSoonByCategory } from "@/lib/catalog/coming-soon";
+import { splitComingSoonByCategory, isEntityComingSoon } from "@/lib/catalog/coming-soon";
+import { ComingSoonNotice } from "@/components/coming-soon-notice";
 import {
   filterHomeSectionsForPlatform,
   type HomeBannerDoc,
@@ -88,6 +89,8 @@ type CategoryDoc = {
   desc?: string;
   active?: boolean;
   isActive?: boolean;
+  comingSoon?: boolean;
+  status?: string;
 };
 
 type ServiceDoc = FirestoreServiceDoc;
@@ -411,6 +414,10 @@ export function HomePageClient() {
                 onSelectServiceType={(id) => {
                   const type = serviceTypes.find((t) => t.id === id);
                   if (type) {
+                    if (isEntityComingSoon(type)) {
+                      setSelectedServiceTypeForModal(type);
+                      return;
+                    }
                     if (isWallPanelCatalogItem(type)) {
                       router.push("/wall-panel");
                       return;
@@ -444,6 +451,10 @@ export function HomePageClient() {
                 onSelectServiceType={(id) => {
                   const type = serviceTypes.find((t) => t.id === id);
                   if (type) {
+                    if (isEntityComingSoon(type)) {
+                      setSelectedServiceTypeForModal(type);
+                      return;
+                    }
                     if (isWallPanelCatalogItem(type)) {
                       router.push("/wall-panel");
                       return;
@@ -483,31 +494,41 @@ export function HomePageClient() {
                   </button>
                 </div>
 
-                <div className="mt-4 grid grid-cols-3 sm:grid-cols-4 gap-2.5 max-h-[60vh] overflow-y-auto p-1">
-                  {modalCategories.map((cat) => (
-                    <Link
-                      key={cat.id}
-                      href={`/categories/${cat.id}`}
-                      onClick={() => setSelectedServiceTypeForModal(null)}
-                      className="flex flex-col items-center text-center p-2.5 rounded-2xl border border-slate-200/80 hover:border-[#C45508]/40 hover:bg-[#FFF7ED]/30 transition group"
-                    >
-                      <div className="size-14 rounded-xl overflow-hidden bg-slate-50 border border-slate-100 flex items-center justify-center mb-1.5 group-hover:scale-105 transition-transform">
-                        {cat.homeImage || cat.imageUrl || cat.image || cat.icon ? (
-                          <img
-                            src={cat.homeImage || cat.imageUrl || cat.image || cat.icon}
-                            alt={cat.name || cat.title || "Service category"}
-                            className="size-full object-cover"
-                          />
-                        ) : (
-                          <Wrench className="size-6 text-slate-300" />
-                        )}
-                      </div>
-                      <span className="text-[11px] sm:text-xs font-bold text-slate-800 line-clamp-2 leading-tight">
-                        {cat.name || cat.title}
-                      </span>
-                    </Link>
-                  ))}
-                </div>
+                {isEntityComingSoon(selectedServiceTypeForModal) ? (
+                  <ComingSoonNotice
+                    compact
+                    name={selectedServiceTypeForModal.title || selectedServiceTypeForModal.name}
+                    browseHref="/services"
+                    browseLabel="Browse Available Services"
+                    onClose={() => setSelectedServiceTypeForModal(null)}
+                  />
+                ) : (
+                  <div className="mt-4 grid grid-cols-3 sm:grid-cols-4 gap-2.5 max-h-[60vh] overflow-y-auto p-1">
+                    {modalCategories.map((cat) => (
+                      <Link
+                        key={cat.id}
+                        href={`/categories/${cat.id}`}
+                        onClick={() => setSelectedServiceTypeForModal(null)}
+                        className="flex flex-col items-center text-center p-2.5 rounded-2xl border border-slate-200/80 hover:border-[#C45508]/40 hover:bg-[#FFF7ED]/30 transition group"
+                      >
+                        <div className="size-14 rounded-xl overflow-hidden bg-slate-50 border border-slate-100 flex items-center justify-center mb-1.5 group-hover:scale-105 transition-transform">
+                          {cat.homeImage || cat.imageUrl || cat.image || cat.icon ? (
+                            <img
+                              src={cat.homeImage || cat.imageUrl || cat.image || cat.icon}
+                              alt={cat.name || cat.title || "Service category"}
+                              className="size-full object-cover"
+                            />
+                          ) : (
+                            <Wrench className="size-6 text-slate-300" />
+                          )}
+                        </div>
+                        <span className="text-[11px] sm:text-xs font-bold text-slate-800 line-clamp-2 leading-tight">
+                          {cat.name || cat.title}
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           ) : null}

@@ -13,13 +13,16 @@ import {
 import { catalogImage, catalogTitle, isCatalogActive, sortByDisplayOrder } from "@/lib/catalog/hierarchy";
 import { getHierarchyPath, getServicePath } from "@/lib/catalog/slug";
 import { isWallPanelCatalogItem } from "@/lib/catalog/wallPanel";
+import { ComingSoonNotice } from "@/components/coming-soon-notice";
+import { isEntityComingSoon } from "@/lib/catalog/coming-soon";
 import { RemoteImage as Image } from "@/components/remote-image";
 
-type Named = { id: string; title?: string; name?: string; slug?: string; image?: string; imageUrl?: string; icon?: string; serviceTypeId?: string; categoryId?: string; status?: string; active?: boolean };
+type Named = { id: string; title?: string; name?: string; slug?: string; image?: string; imageUrl?: string; icon?: string; serviceTypeId?: string; categoryId?: string; status?: string; active?: boolean; comingSoon?: boolean };
 
 export function CatalogTree({ segments }: { segments: string[] }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [comingSoonName, setComingSoonName] = useState<string | null>(null);
   const [crumbs, setCrumbs] = useState<Named[]>([]);
   const [children, setChildren] = useState<Named[]>([]);
   const [childHref, setChildHref] = useState<"type" | "category" | "issue" | "service">("type");
@@ -38,6 +41,7 @@ export function CatalogTree({ segments }: { segments: string[] }) {
       try {
         setLoading(true);
         setError(null);
+        setComingSoonName(null);
         if (segs.length === 0) {
           const snap = await getDocs(collection(db, "serviceTypes"));
           const rows = sortByDisplayOrder(
@@ -52,6 +56,11 @@ export function CatalogTree({ segments }: { segments: string[] }) {
         const type = await resolveServiceTypeByPath(db, segs[0]);
         if (!type) {
           setError("Not found");
+          return;
+        }
+        if (isEntityComingSoon(type as Named)) {
+          if (!mounted) return;
+          setComingSoonName(catalogTitle(type as Named));
           return;
         }
         const trail: Named[] = [type as Named];
@@ -73,6 +82,11 @@ export function CatalogTree({ segments }: { segments: string[] }) {
         const category = await resolveCategoryByPath(db, segs[1]);
         if (!category) {
           setError("Not found");
+          return;
+        }
+        if (isEntityComingSoon(category as Named)) {
+          if (!mounted) return;
+          setComingSoonName(catalogTitle(category as Named));
           return;
         }
         trail.push(category as Named);
@@ -136,6 +150,15 @@ export function CatalogTree({ segments }: { segments: string[] }) {
 
   if (loading) return <p className="py-12 text-muted-foreground">Loading…</p>;
   if (error) return <p className="py-12 text-destructive">{error}</p>;
+  if (comingSoonName) {
+    return (
+      <ComingSoonNotice
+        name={comingSoonName}
+        browseHref="/services"
+        browseLabel="Browse Available Services"
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">

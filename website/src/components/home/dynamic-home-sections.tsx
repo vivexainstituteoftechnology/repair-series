@@ -42,6 +42,8 @@ type CategoryDoc = {
   desc?: string;
   active?: boolean;
   isActive?: boolean;
+  comingSoon?: boolean;
+  status?: string;
   serviceTypeId?: string;
   categoryId?: string;
   contentLevel?: string;

@@ -70,7 +70,7 @@ export function SiteFooter() {
             className="inline-flex items-center gap-2.5 text-xl font-extrabold text-slate-900 transition-opacity hover:opacity-90 md:gap-3 md:text-2xl"
           >
             <div className="flex size-9 items-center justify-center rounded-2xl border border-slate-200 bg-white p-1 shadow-xs md:size-10">
-              <BrandLogo variant="header" alt="Repair Series" className="size-7 object-contain md:size-8" />
+              <BrandLogo variant="header" alt="Repair Series" width={32} height={32} className="size-7 object-contain md:size-8" />
             </div>
             <span>
               Repair<span className="text-[#C86A37]"> Series</span>

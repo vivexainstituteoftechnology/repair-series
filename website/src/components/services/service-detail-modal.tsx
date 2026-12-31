@@ -120,24 +120,62 @@ function ServiceDetailModalBody({ service, closeServiceModal }: ModalBodyProps) 
 
   const serviceComingSoon = isEntityComingSoon(service);
   const parentCatId = String(service.categoryId ?? service.category_id ?? "").trim();
+  const parentServiceTypeId = String(
+    service.serviceTypeId ?? (service as Record<string, unknown>).service_type_id ?? "",
+  ).trim();
 
   useEffect(() => {
-    if (serviceComingSoon || !parentCatId) return;
+    if (serviceComingSoon || (!parentCatId && !parentServiceTypeId)) return;
     const db = getDb();
     if (!db) return;
     let active = true;
-    void getDoc(doc(db, "categories", parentCatId))
-      .then((snap) => {
-        if (!active || !snap.exists()) return;
-        if (isEntityComingSoon(snap.data() as { comingSoon?: unknown; status?: unknown })) {
-          setParentCatComingSoon(true);
+    const checkParents = async () => {
+      try {
+        if (parentServiceTypeId) {
+          const stSnap = await getDoc(doc(db, "serviceTypes", parentServiceTypeId));
+          if (!active) return;
+          if (
+            stSnap.exists() &&
+            isEntityComingSoon(stSnap.data() as { comingSoon?: unknown; status?: unknown })
+          ) {
+            setParentCatComingSoon(true);
+            return;
+          }
         }
-      })
-      .catch(() => undefined);
+        if (parentCatId) {
+          const catSnap = await getDoc(doc(db, "categories", parentCatId));
+          if (!active || !catSnap.exists()) return;
+          const catData = catSnap.data() as {
+            comingSoon?: unknown;
+            status?: unknown;
+            serviceTypeId?: unknown;
+            service_type_id?: unknown;
+          };
+          if (isEntityComingSoon(catData)) {
+            setParentCatComingSoon(true);
+            return;
+          }
+          const catStId = String(catData.serviceTypeId ?? catData.service_type_id ?? "").trim();
+          if (catStId && catStId !== parentServiceTypeId) {
+            const stSnap = await getDoc(doc(db, "serviceTypes", catStId));
+            if (
+              active &&
+              stSnap.exists() &&
+              isEntityComingSoon(stSnap.data() as { comingSoon?: unknown; status?: unknown })
+            ) {
+              setParentCatComingSoon(true);
+            }
+          }
+        }
+      } catch {
+        /* ignore */
+      }
+    };
+    void checkParents();
     return () => {
       active = false;
     };
-  }, [serviceComingSoon, parentCatId]);
+  }, [serviceComingSoon, parentCatId, parentServiceTypeId]);
 
   const isComingSoon = serviceComingSoon || parentCatComingSoon;
 

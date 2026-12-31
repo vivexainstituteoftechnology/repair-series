@@ -92,10 +92,25 @@ export async function POST(req: NextRequest) {
             { status: 400 },
           );
         }
+        const stIds = new Set<string>();
+        const directStId = String(doc.serviceTypeId ?? doc.service_type_id ?? "").trim();
+        if (directStId) stIds.add(directStId);
         const catId = String(doc.categoryId ?? doc.category_id ?? "").trim();
         if (catId) {
           const catDoc = await getDocumentWithUserToken(idToken, `categories/${catId}`);
           if (catDoc && isEntityComingSoon(catDoc)) {
+            return jsonWithCors(
+              req,
+              { ok: false, error: "This service is coming soon", code: "SERVICE_COMING_SOON" },
+              { status: 400 },
+            );
+          }
+          const catStId = String(catDoc?.serviceTypeId ?? catDoc?.service_type_id ?? "").trim();
+          if (catStId) stIds.add(catStId);
+        }
+        for (const stId of stIds) {
+          const stDoc = await getDocumentWithUserToken(idToken, `serviceTypes/${stId}`);
+          if (stDoc && isEntityComingSoon(stDoc)) {
             return jsonWithCors(
               req,
               { ok: false, error: "This service is coming soon", code: "SERVICE_COMING_SOON" },

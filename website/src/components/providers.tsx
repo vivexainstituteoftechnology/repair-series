@@ -16,31 +16,40 @@ import { OfflineStatusBanner } from "@/components/offline-status-banner";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
 import { DynamicFavicon } from "@/components/ui/dynamic-favicon";
 import { LiveStartOtpModal } from "@/components/booking/live-start-otp-modal";
+import { BrandLogoProvider, type CachedBrandLogo } from "@/hooks/use-brand-logo";
 
-export function AppProviders({ children }: { children: ReactNode }) {
+export function AppProviders({
+  children,
+  initialBrandLogo,
+}: {
+  children: ReactNode;
+  initialBrandLogo?: CachedBrandLogo | null;
+}) {
   return (
     <CapacitorProvider>
-      <AppSettingsProvider>
-        <LocationProvider>
-          <CatalogProvider>
-            <CartProvider>
-              <ServiceModalProvider>
-                <GuestBrowseProvider>
-                  <NotificationProvider>
-                    <DynamicFavicon />
-                    <ServiceWorkerRegister />
-                    <CompleteProfileGate />
-                    <OfflineStatusBanner />
-                    <NotificationLiveToast />
-                    <LiveStartOtpModal />
-                    <MobileAuthGate>{children}</MobileAuthGate>
-                  </NotificationProvider>
-                </GuestBrowseProvider>
-              </ServiceModalProvider>
-            </CartProvider>
-          </CatalogProvider>
-        </LocationProvider>
-      </AppSettingsProvider>
+      <BrandLogoProvider initialLogo={initialBrandLogo}>
+        <AppSettingsProvider>
+          <LocationProvider>
+            <CatalogProvider>
+              <CartProvider>
+                <ServiceModalProvider>
+                  <GuestBrowseProvider>
+                    <NotificationProvider>
+                      <DynamicFavicon />
+                      <ServiceWorkerRegister />
+                      <CompleteProfileGate />
+                      <OfflineStatusBanner />
+                      <NotificationLiveToast />
+                      <LiveStartOtpModal />
+                      <MobileAuthGate>{children}</MobileAuthGate>
+                    </NotificationProvider>
+                  </GuestBrowseProvider>
+                </ServiceModalProvider>
+              </CartProvider>
+            </CatalogProvider>
+          </LocationProvider>
+        </AppSettingsProvider>
+      </BrandLogoProvider>
     </CapacitorProvider>
   );
 }

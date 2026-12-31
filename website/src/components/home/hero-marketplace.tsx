@@ -254,7 +254,7 @@ export function HeroMarketplace({
         resolvedTitle = it.title || st?.title || st?.name || "Service Type";
         resolvedImage = it.image || st?.homeImage || st?.imageUrl || st?.image || st?.icon || "";
         resolvedBadge =
-          wallPanelComingSoon && /wall\s*panel/i.test(resolvedTitle)
+          isEntityComingSoon(st) || (wallPanelComingSoon && /wall\s*panel/i.test(resolvedTitle))
             ? "Coming Soon"
             : it.badge || "25 mins";
         resolvedHref = "#";

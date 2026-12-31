@@ -857,6 +857,8 @@ export function ServicesPage() {
                   onEdit={() => openNode('serviceType', item)}
                   onMove={() => setMoveTarget({ kind: 'serviceType', item })}
                   onToggleStatus={() => toggleStatus('serviceType', item)}
+                  onToggleComingSoon={() => handleToggleComingSoon('serviceTypes', item)}
+                  comingSoonBusy={comingSoonBusy && comingSoonTarget?.item?.id === item.id}
                   onDelete={() => confirmDelete('service type', () => deleteServiceType(item.id))}
                 />
               ))}
@@ -1733,6 +1735,11 @@ export function ServicesPage() {
       <ComingSoonConfirmModal
         open={Boolean(comingSoonTarget)}
         targetName={comingSoonTarget ? catalogTitle(comingSoonTarget.item) : ''}
+        message={
+          comingSoonTarget?.collectionName === 'serviceTypes'
+            ? "Is this service type not ready yet? Customers will see 'This service is coming soon'."
+            : undefined
+        }
         busy={comingSoonBusy}
         onCancel={() => setComingSoonTarget(null)}
         onConfirm={() => {

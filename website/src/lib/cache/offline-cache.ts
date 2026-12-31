@@ -21,6 +21,7 @@ export const ALLOWED_PUBLIC_CACHE_KEYS = new Set([
   "faqs",
   "settings_general",
   "settings_heroMarketplace",
+  "settings_customerLogo_v2",
   "wallPanelCategories",
   "wallPanelProducts",
   "wallPanelSections",

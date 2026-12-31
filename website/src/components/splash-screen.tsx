@@ -229,6 +229,8 @@ export function SplashScreen() {
             variant="splash"
             alt="Repair Series"
             priority
+            width={68}
+            height={68}
             className="size-full object-contain"
           />
         </div>

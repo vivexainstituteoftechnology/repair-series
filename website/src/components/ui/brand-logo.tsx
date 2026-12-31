@@ -4,11 +4,21 @@ import { useState } from "react";
 import { useBrandLogo } from "@/hooks/use-brand-logo";
 import type { BrandLogoVariant } from "@/lib/branding/logo";
 
+const VARIANT_DIMS: Record<BrandLogoVariant, number> = {
+  favicon: 64,
+  header: 128,
+  appIcon: 192,
+  splash: 256,
+  full: 512,
+};
+
 type BrandLogoProps = {
   variant?: BrandLogoVariant;
   alt?: string;
   className?: string;
   priority?: boolean;
+  width?: number;
+  height?: number;
 };
 
 /**
@@ -21,9 +31,12 @@ export function BrandLogo({
   alt = "Repair Series",
   className = "h-8 w-8 object-contain",
   priority = false,
+  width,
+  height,
 }: BrandLogoProps) {
   const dynamicSrc = useBrandLogo(variant);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const dim = VARIANT_DIMS[variant] || 128;
 
   if (!dynamicSrc || failedSrc === dynamicSrc) {
     return (
@@ -41,7 +54,10 @@ export function BrandLogo({
     <img
       src={dynamicSrc}
       alt={alt}
+      width={width ?? dim}
+      height={height ?? dim}
       loading={priority ? "eager" : "lazy"}
+      fetchPriority={priority ? "high" : "auto"}
       decoding={priority ? "sync" : "async"}
       onError={() => setFailedSrc(dynamicSrc)}
       className={className}

@@ -262,6 +262,7 @@ export async function buildOnlineCheckoutIntentData(
       ? await db.getAll(...categoryIds.map((cid) => db.doc(`categories/${cid}`)))
       : [];
   const catNameById = new Map<string, string>();
+  const serviceTypeIds = new Set<string>();
   for (let i = 0; i < categoryIds.length; i += 1) {
     const c = catSnaps[i];
     if (c?.exists) {
@@ -269,12 +270,26 @@ export async function buildOnlineCheckoutIntentData(
       if (isEntityComingSoon(catData)) {
         throwComingSoonError();
       }
+      const stId = String(catData.serviceTypeId ?? catData.service_type_id ?? "").trim();
+      if (stId) serviceTypeIds.add(stId);
       catNameById.set(categoryIds[i]!, String(catData.name || "Category").trim());
     }
   }
   for (const entry of serviceById.values()) {
     if (isEntityComingSoon(entry.raw)) {
       throwComingSoonError();
+    }
+    const stId = String(entry.raw.serviceTypeId ?? entry.raw.service_type_id ?? "").trim();
+    if (stId) serviceTypeIds.add(stId);
+  }
+  if (serviceTypeIds.size > 0) {
+    const stSnaps = await db.getAll(
+      ...[...serviceTypeIds].map((id) => db.doc(`serviceTypes/${id}`)),
+    );
+    for (const stSnap of stSnaps) {
+      if (stSnap?.exists && isEntityComingSoon((stSnap.data() || {}) as Record<string, unknown>)) {
+        throwComingSoonError();
+      }
     }
   }
 
