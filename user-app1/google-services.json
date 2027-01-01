@@ -150,6 +150,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "180059659434-2jqrbqgctr1o913d6hlpfrj83o8dn06j.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.repairseries.user",
+            "certificate_hash": "4c3ba184a0a1e3642255e0f5bf4aceb64e6ea2b2"
+          }
+        },
+        {
           "client_id": "180059659434-moc5n72s5paog1sqtjcmb5osnop09op2.apps.googleusercontent.com",
           "client_type": 3
         }
