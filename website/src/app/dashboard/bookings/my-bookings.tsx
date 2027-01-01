@@ -465,6 +465,26 @@ export function MyBookings() {
                     <p className="mt-0.5 font-mono text-[11px] font-semibold text-slate-400">
                       {b.bookingCode ?? `#${b.id.slice(-8).toUpperCase()}`}
                     </p>
+                    {(() => {
+                      const rec = b as Record<string, unknown>;
+                      const lc = String(rec.lifecycleStatus || "").toUpperCase();
+                      const st = String(rec.status || "").toLowerCase();
+                      const isDoneOrStarted =
+                        Boolean(rec.jobStartedAt) ||
+                        ["JOB_STARTED", "WORK_IN_PROGRESS", "COMPLETED", "VISIT_ONLY", "CANCELLED"].includes(lc) ||
+                        ["inprogress", "completed", "cancelled", "visit only"].includes(st);
+                      const hasOtp =
+                        !isDoneOrStarted &&
+                        (rec.otpActive === true ||
+                          Boolean(rec.otpHash) ||
+                          String(rec.otp ?? rec.startOtp ?? "").replace(/\D/g, "").length === 4);
+                      if (!hasOtp) return null;
+                      return (
+                        <span className="mt-1.5 inline-flex items-center rounded-full border border-[#F1DFD2] bg-[#FFF8F3] px-2.5 py-0.5 text-[10px] font-bold text-[#C86A37]">
+                          Start OTP Ready · Tap to view
+                        </span>
+                      );
+                    })()}
                   </div>
                 </div>
 

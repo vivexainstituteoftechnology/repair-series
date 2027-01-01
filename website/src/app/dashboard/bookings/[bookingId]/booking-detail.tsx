@@ -121,6 +121,11 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
     durationMinutes: number;
   } | null>(null);
   const [googleReviewUrl, setGoogleReviewUrl] = useState("");
+  const [privateOtpRecord, setPrivateOtpRecord] = useState<{
+    bookingId: string;
+    otp: string;
+    expiresAtMs: number | null;
+  } | null>(null);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState<string>(CANCEL_REASONS[0]);
   const [cancelling, setCancelling] = useState(false);
@@ -190,6 +195,39 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
 
   const currentKey = user && resolvedBookingId ? `${user.uid}:${resolvedBookingId}` : "";
   const booking = bookingSnap?.key === currentKey ? bookingSnap.booking : null;
+
+  // Subscribe live to customer-only private/startOtp (plaintext OTP is never stored on bookings/{id})
+  useEffect(() => {
+    if (authLoading || !db || !user || !resolvedBookingId || resolvedBookingId === "active") {
+      return;
+    }
+    const unsub = onSnapshot(
+      doc(db, "bookings", resolvedBookingId, "private", "startOtp"),
+      (snap) => {
+        if (!snap.exists()) {
+          setPrivateOtpRecord({ bookingId: resolvedBookingId, otp: "", expiresAtMs: null });
+          return;
+        }
+        const d = (snap.data() || {}) as Record<string, unknown>;
+        const rawOtp = String(d.otp ?? "").replace(/\D/g, "");
+        const expRaw = d.otpExpiresAt;
+        let expiresAtMs: number | null = null;
+        if (typeof expRaw === "number" && Number.isFinite(expRaw)) {
+          expiresAtMs = expRaw;
+        } else if (typeof (expRaw as { toDate?: () => Date })?.toDate === "function") {
+          expiresAtMs = (expRaw as { toDate: () => Date }).toDate().getTime();
+        } else if (typeof expRaw === "string") {
+          const parsed = Date.parse(expRaw);
+          expiresAtMs = Number.isNaN(parsed) ? null : parsed;
+        }
+        setPrivateOtpRecord({ bookingId: resolvedBookingId, otp: rawOtp, expiresAtMs });
+      },
+      () => {
+        setPrivateOtpRecord({ bookingId: resolvedBookingId, otp: "", expiresAtMs: null });
+      },
+    );
+    return () => unsub();
+  }, [authLoading, db, user, resolvedBookingId]);
   const callGate = useServerCallGate(booking);
   const [callLockedNotice, setCallLockedNotice] = useState<string | null>(null);
   const [resolvedBookingAddress, setResolvedBookingAddress] = useState<string | null>(null);
@@ -472,11 +510,19 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
     !hasStarted &&
     cancelEval.allowed;
 
-  const showOtp =
-    !isTerminal &&
-    !hasStarted &&
-    booking.otp != null &&
-    String(booking.otp).trim() !== "";
+  const legacyOtpRaw = String(
+    bookingRecord.otp ?? bookingRecord.startOtp ?? bookingRecord.otpCode ?? "",
+  ).replace(/\D/g, "");
+  const privateOtpValid =
+    privateOtpRecord?.bookingId === booking.id &&
+    privateOtpRecord.otp.length === 4 &&
+    (!privateOtpRecord.expiresAtMs || privateOtpRecord.expiresAtMs > Date.now());
+  const displayOtp = privateOtpValid
+    ? privateOtpRecord!.otp
+    : legacyOtpRaw.length === 4
+      ? legacyOtpRaw
+      : "";
+  const showOtp = !isTerminal && !hasStarted && displayOtp.length === 4;
 
   const effectivePolicy =
     (bookingRecord.revisitPolicy as Record<string, unknown> | undefined) ||
@@ -591,18 +637,18 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
 
         {/* Active Interactive Approval & Payment Banners */}
         {showOtp ? (
-          <div className="rounded-xl border border-purple-200 bg-purple-50/70 p-4 shadow-xs sm:p-5">
+          <div className="rounded-xl border border-[#F1DFD2] bg-[#FFF8F3] p-4 shadow-xs sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-extrabold text-[#0a0f1c] sm:text-base">
                   Start Service OTP
                 </h3>
                 <p className="mt-0.5 text-xs text-[#64748b]">
-                  Share this code with your partner when they arrive to begin work.
+                  Share this OTP with your Repair Series partner to verify.
                 </p>
               </div>
-              <div className="rounded-2xl border border-purple-300 bg-white px-4 py-2 font-mono text-2xl font-black tracking-[0.25em] text-[#0a0f1c]">
-                {String(booking.otp)}
+              <div className="rounded-xl border border-[#C86A37]/40 bg-white px-4 py-2 font-mono text-2xl font-black tracking-[0.28em] text-[#C86A37]">
+                {displayOtp}
               </div>
             </div>
           </div>

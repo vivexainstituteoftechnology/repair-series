@@ -59,7 +59,6 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
     overdueHoldBooking,
     acceptBooking,
     declineBooking,
-    updateLifecycle,
     sendStartOtp,
     startJobWithOtp,
     collectCashPayment,
@@ -486,16 +485,6 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
     }
     setOtpModalVisible(false);
     setServicesModalVisible(true);
-  };
-
-  const handleAdvanceStep = async (next: "PARTNER_ON_THE_WAY" | "PARTNER_ARRIVED") => {
-    if (actionBusy) return;
-    setActionBusy(true);
-    const res = await updateLifecycle(booking.id, next);
-    setActionBusy(false);
-    if (!res.ok && res.error) {
-      Alert.alert("Status Update Error", res.error);
-    }
   };
 
   const completionGallery = Array.isArray(booking.completionPhotos)
@@ -1018,28 +1007,6 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
                   ) : null}
                 </View>
               ) : null}
-              <View style={{ flexDirection: "row", gap: SPACING.sm }}>
-                {lc !== "PARTNER_ON_THE_WAY" && lc !== "PARTNER_ARRIVED" ? (
-                  <Button
-                    title={t("jobDetail.markOnTheWay")}
-                    variant="outline"
-                    size="sm"
-                    loading={actionBusy}
-                    onPress={() => handleAdvanceStep("PARTNER_ON_THE_WAY")}
-                    style={{ flex: 1 }}
-                  />
-                ) : null}
-                {lc !== "PARTNER_ARRIVED" ? (
-                  <Button
-                    title={t("jobDetail.reachedDoorstep")}
-                    variant="outline"
-                    size="sm"
-                    loading={actionBusy}
-                    onPress={() => handleAdvanceStep("PARTNER_ARRIVED")}
-                    style={{ flex: 1 }}
-                  />
-                ) : null}
-              </View>
               <SlideToAction
                 title={checkingGps ? t("jobDetail.checkingLocation") : t("jobDetail.slideStartJob")}
                 subtitle={t("jobDetail.slideStartSub")}
