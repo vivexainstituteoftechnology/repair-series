@@ -12,10 +12,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { doc, onSnapshot } from "firebase/firestore";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { Header } from "../../components/common/Header";
-import { APP_INFO } from "../../config/env";
 import { db } from "../../services/firebase";
-
-const DEFAULT_SUPPORT_EMAIL = "support@repairseries.in";
 
 const HELP_TOPICS = [
   {
@@ -47,31 +44,37 @@ const HELP_TOPICS = [
 
 export const PartnerSupportScreen = ({ navigation }: any) => {
   const insets = useSafeAreaInsets();
-  const [supportPhone, setSupportPhone] = useState(APP_INFO.supportPhone);
-  const [supportWhatsApp, setSupportWhatsApp] = useState(APP_INFO.supportWhatsApp);
-  const [supportEmail, setSupportEmail] = useState(DEFAULT_SUPPORT_EMAIL);
+  const [supportPhone, setSupportPhone] = useState("");
+  const [supportWhatsApp, setSupportWhatsApp] = useState("");
+  const [supportEmail, setSupportEmail] = useState("");
+  const [loadingContact, setLoadingContact] = useState(true);
   const [openFaqId, setOpenFaqId] = useState<string | null>(HELP_TOPICS[0].id);
 
   useEffect(() => {
     const unsubscribe = onSnapshot(
-      doc(db, "settings", "general"),
+      doc(db, "settings", "app"),
       (snap) => {
-        if (!snap.exists()) return;
-        const data = snap.data() || {};
-        const rawPhone = String(data.supportPhone || data.support_phone || "").trim();
-        const digits = rawPhone.replace(/\D/g, "");
-        if (rawPhone) {
+        if (snap.exists()) {
+          const data = snap.data() || {};
+          const rawPhone = String(data.supportPhone || data.support_phone || "").trim();
+          const rawWa = String(
+            data.supportWhatsApp || data.supportWhatsapp || data.support_whatsapp || "",
+          ).replace(/\D/g, "");
+          const phoneDigits = rawPhone.replace(/\D/g, "");
           setSupportPhone(rawPhone);
+          if (rawWa.length >= 10) {
+            setSupportWhatsApp(rawWa.length === 10 ? `91${rawWa}` : rawWa);
+          } else if (phoneDigits.length >= 10) {
+            setSupportWhatsApp(phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits);
+          } else {
+            setSupportWhatsApp("");
+          }
+          const rawEmail = String(data.supportEmail || data.support_email || "").trim();
+          setSupportEmail(rawEmail && rawEmail.includes("@") ? rawEmail : "");
         }
-        if (digits.length >= 10) {
-          setSupportWhatsApp(digits.length === 10 ? `91${digits}` : digits);
-        }
-        const rawEmail = String(data.supportEmail || data.support_email || "").trim();
-        if (rawEmail && rawEmail.includes("@")) {
-          setSupportEmail(rawEmail);
-        }
+        setLoadingContact(false);
       },
-      () => undefined,
+      () => setLoadingContact(false),
     );
     return unsubscribe;
   }, []);
@@ -81,10 +84,12 @@ export const PartnerSupportScreen = ({ navigation }: any) => {
   };
 
   const handleCall = () => {
+    if (!supportPhone) return;
     void Linking.openURL(`tel:${supportPhone.replace(/\s+/g, "")}`).catch(() => undefined);
   };
 
   const handleWhatsApp = () => {
+    if (!supportWhatsApp) return;
     const text = encodeURIComponent(
       "Hello Repair Series Partner Support, I need assistance with my account or a booking.",
     );
@@ -92,6 +97,7 @@ export const PartnerSupportScreen = ({ navigation }: any) => {
   };
 
   const handleEmail = () => {
+    if (!supportEmail) return;
     const subject = encodeURIComponent("Repair Series Partner Support Request");
     void Linking.openURL(`mailto:${supportEmail}?subject=${subject}`).catch(() => undefined);
   };
@@ -141,8 +147,9 @@ export const PartnerSupportScreen = ({ navigation }: any) => {
 
           <TouchableOpacity
             activeOpacity={0.78}
+            disabled={!supportPhone}
             onPress={handleCall}
-            style={styles.actionCard}
+            style={[styles.actionCard, !supportPhone && { opacity: 0.6 }]}
           >
             <View style={styles.iconBox}>
               <Ionicons name="call-outline" size={20} color={COLORS.primary} />
@@ -151,14 +158,15 @@ export const PartnerSupportScreen = ({ navigation }: any) => {
               Call Support
             </Text>
             <Text style={styles.actionSub} numberOfLines={1}>
-              {supportPhone}
+              {loadingContact ? "Loading…" : supportPhone || "Not configured"}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             activeOpacity={0.78}
+            disabled={!supportWhatsApp}
             onPress={handleWhatsApp}
-            style={styles.actionCard}
+            style={[styles.actionCard, !supportWhatsApp && { opacity: 0.6 }]}
           >
             <View style={[styles.iconBox, { backgroundColor: "#ECFDF5" }]}>
               <Ionicons name="logo-whatsapp" size={20} color={COLORS.successDark} />
@@ -167,14 +175,15 @@ export const PartnerSupportScreen = ({ navigation }: any) => {
               WhatsApp Support
             </Text>
             <Text style={styles.actionSub} numberOfLines={2}>
-              Send photos & booking ID
+              {loadingContact ? "Loading…" : supportWhatsApp ? "Send photos & booking ID" : "Not configured"}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             activeOpacity={0.78}
+            disabled={!supportEmail}
             onPress={handleEmail}
-            style={styles.actionCard}
+            style={[styles.actionCard, !supportEmail && { opacity: 0.6 }]}
           >
             <View style={[styles.iconBox, { backgroundColor: COLORS.backgroundSecondary }]}>
               <Ionicons name="mail-outline" size={20} color={COLORS.text} />
@@ -183,7 +192,7 @@ export const PartnerSupportScreen = ({ navigation }: any) => {
               Email Support
             </Text>
             <Text style={styles.actionSub} numberOfLines={1}>
-              {supportEmail}
+              {loadingContact ? "Loading…" : supportEmail || "Not configured"}
             </Text>
           </TouchableOpacity>
         </View>
@@ -230,6 +239,27 @@ export const PartnerSupportScreen = ({ navigation }: any) => {
           <Text style={styles.guidelineLine}>
             • Collect the 4-digit OTP before starting any repair service.
           </Text>
+        </View>
+
+        {/* Partner Legal Links */}
+        <View style={{ flexDirection: "row", justifyContent: "center", gap: 16, marginTop: SPACING.md }}>
+          <TouchableOpacity
+            onPress={() => navigation.navigate("Legal", { type: "terms" })}
+            activeOpacity={0.7}
+          >
+            <Text style={{ fontSize: 12.5, fontWeight: "700", color: COLORS.primaryDark }}>
+              Terms &amp; Conditions
+            </Text>
+          </TouchableOpacity>
+          <Text style={{ fontSize: 12.5, color: COLORS.textMuted }}>·</Text>
+          <TouchableOpacity
+            onPress={() => navigation.navigate("Legal", { type: "privacy" })}
+            activeOpacity={0.7}
+          >
+            <Text style={{ fontSize: 12.5, fontWeight: "700", color: COLORS.primaryDark }}>
+              Privacy Policy
+            </Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </View>

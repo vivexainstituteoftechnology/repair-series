@@ -299,11 +299,35 @@ export const ProfileScreen = ({ navigation }: any) => {
 
           <TouchableOpacity
             activeOpacity={0.7}
+            onPress={() => navigation.navigate("Legal", { type: "terms" })}
+            style={styles.menuItem}
+          >
+            <View style={[styles.menuIconCircle, { backgroundColor: COLORS.backgroundSecondary }]}>
+              <Ionicons name="document-text-outline" size={18} color={COLORS.textSecondary} />
+            </View>
+            <Text style={styles.menuText}>Partner Terms &amp; Conditions</Text>
+            <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => navigation.navigate("Legal", { type: "privacy" })}
+            style={styles.menuItem}
+          >
+            <View style={[styles.menuIconCircle, { backgroundColor: COLORS.backgroundSecondary }]}>
+              <Ionicons name="shield-checkmark-outline" size={18} color={COLORS.textSecondary} />
+            </View>
+            <Text style={styles.menuText}>Partner Privacy Policy</Text>
+            <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.7}
             onPress={handleCodeOfConduct}
             style={[styles.menuItem, { borderBottomWidth: 0 }]}
           >
             <View style={[styles.menuIconCircle, { backgroundColor: COLORS.backgroundSecondary }]}>
-              <Ionicons name="document-text-outline" size={18} color={COLORS.textSecondary} />
+              <Ionicons name="ribbon-outline" size={18} color={COLORS.textSecondary} />
             </View>
             <Text style={styles.menuText}>{t("profile.codeOfConduct")}</Text>
             <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />

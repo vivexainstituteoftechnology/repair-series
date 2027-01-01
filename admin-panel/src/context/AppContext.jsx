@@ -569,6 +569,7 @@ export function AppProvider({ children }) {
         setAppSettings({
           supportEmail: str(d.supportEmail || d.support_email),
           supportPhone: str(d.supportPhone || d.support_phone),
+          supportWhatsApp: str(d.supportWhatsApp || d.supportWhatsapp || d.support_whatsapp),
           aboutApp: str(d.aboutApp),
           customerTerms: str(d.customerTerms),
           customerPrivacyPolicy: str(d.customerPrivacyPolicy),
@@ -3059,6 +3060,9 @@ export function AppProvider({ children }) {
       const payload = { updatedAt: serverTimestamp() }
       if (Object.prototype.hasOwnProperty.call(patch, 'supportPhone')) {
         payload.supportPhone = str(patch.supportPhone)
+      }
+      if (Object.prototype.hasOwnProperty.call(patch, 'supportWhatsApp')) {
+        payload.supportWhatsApp = str(patch.supportWhatsApp)
       }
       if (Object.prototype.hasOwnProperty.call(patch, 'supportEmail')) {
         payload.supportEmail = str(patch.supportEmail)

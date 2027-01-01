@@ -23,6 +23,7 @@ import { CalendarScreen } from "../screens/calendar/CalendarScreen";
 import { TargetMetricDetailScreen } from "../screens/target/TargetMetricDetailScreen";
 import { PastRanksScreen } from "../screens/target/PastRanksScreen";
 import { PartnerSupportScreen } from "../screens/profile/PartnerSupportScreen";
+import { LegalScreen } from "../screens/profile/LegalScreen";
 import { AppSettingsScreen } from "../screens/profile/AppSettingsScreen";
 import { MyHubScreen } from "../screens/profile/MyHubScreen";
 import { PartnerChatScreen } from "../screens/chat/PartnerChatScreen";
@@ -145,6 +146,11 @@ export const RootNavigator = () => {
             <Stack.Screen
               name="PartnerSupport"
               component={PartnerSupportScreen}
+              options={{ animation: "slide_from_right" }}
+            />
+            <Stack.Screen
+              name="Legal"
+              component={LegalScreen}
               options={{ animation: "slide_from_right" }}
             />
             <Stack.Screen

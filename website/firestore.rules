@@ -100,10 +100,12 @@ service cloud.firestore {
     match /coupons/{docId} { allow read: if true; allow write: if hasAdminRole(['superAdmin', 'serviceManager']); }
     match /faqs/{docId} { allow read: if true; allow write: if hasAdminRole(['superAdmin', 'serviceManager']); }
 
-    // Settings: restrict sensitive bank/UPI/private docs to superAdmin; keep public app/general/scheduling/invoice display readable
+    // Settings: restrict sensitive bank/UPI/private docs to superAdmin; keep public app/general/scheduling/invoice/partnerBanners readable
     match /settings/{docId} {
-      allow read: if isActiveAdmin() || (docId in ['app', 'general', 'scheduling', 'invoice', 'serviceAreas', 'legal', 'peakHours', 'support']);
-      allow write: if hasAdminRole(['superAdmin', 'technicianManager']) && docId in ['scheduling', 'peakHours'] || isSuperAdmin();
+      allow read: if isActiveAdmin() || (docId in ['app', 'general', 'scheduling', 'invoice', 'serviceAreas', 'legal', 'peakHours', 'support', 'partnerBanners']);
+      allow write: if (hasAdminRole(['superAdmin', 'technicianManager']) && docId in ['scheduling', 'peakHours'])
+        || (hasAdminRole(['superAdmin', 'serviceManager', 'technicianManager']) && docId == 'partnerBanners')
+        || isSuperAdmin();
     }
 
     // Wall panel catalog & CMS

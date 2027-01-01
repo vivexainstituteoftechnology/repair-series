@@ -1,16 +1,22 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  RefreshControl,
+  Dimensions,
+  Image,
+  Linking,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Platform,
+  RefreshControl,
+  ScrollView,
   StatusBar as RNStatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { doc, onSnapshot } from "firebase/firestore";
 import { useAuth } from "../../context/AuthContext";
 import { useBookings } from "../../context/BookingContext";
 import { useLanguage } from "../../context/LanguageContext";
@@ -19,18 +25,36 @@ import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { TopBarActions } from "../../components/common/TopBarActions";
 import { IncomingRequestBanner } from "../../components/dashboard/IncomingRequestBanner";
 import { navigateToRoute } from "../../navigation/navigationRef";
+import { db } from "../../services/firebase";
 import {
   BusySlotRecord,
   formatDateKey,
   hasCustomerBookingInSlot,
   subscribePartnerBusySlots,
 } from "../../services/calendarService";
+import {
+  PartnerRankTier,
+  computePartnerTargetReport,
+} from "../../services/partnerMetrics";
 import { BookingDoc } from "../../types/booking";
 import {
   extractBookingDateKey,
   extractBookingStartMinutes,
   formatProminentBookingTime,
 } from "../../utils/bookingDisplay";
+
+interface PartnerHomeBanner {
+  id: string;
+  imageUrl: string;
+  title?: string;
+  link?: string;
+  active?: boolean;
+  order?: number;
+}
+
+const BANNER_HORIZONTAL_MARGIN = SPACING.md * 2;
+const SCREEN_WIDTH = Dimensions.get("window").width;
+const BANNER_WIDTH = Math.max(280, SCREEN_WIDTH - BANNER_HORIZONTAL_MARGIN);
 
 function getFormattedToday(localeTag: string): string {
   try {
@@ -45,25 +69,29 @@ function getFormattedToday(localeTag: string): string {
   }
 }
 
+function rankColors(rank: PartnerRankTier) {
+  if (rank === "Gold") {
+    return { outer: "#FACC15", inner: "#FEF08A", border: "#CA8A04", text: "#854D0E" };
+  }
+  if (rank === "Silver") {
+    return { outer: "#CBD5E1", inner: "#F1F5F9", border: "#64748B", text: "#334155" };
+  }
+  if (rank === "Bronze") {
+    return { outer: "#D97706", inner: "#FDE7DD", border: "#C45508", text: "#9A4206" };
+  }
+  return { outer: "#94A3B8", inner: "#E2E8F0", border: "#64748B", text: "#475569" };
+}
+
 export const DashboardScreen = ({ navigation }: any) => {
   const insets = useSafeAreaInsets();
-  const {
-    partnerDoc,
-    verificationStatus,
-    refreshPartnerDoc,
-    isOnline,
-    isOperational,
-  } = useAuth();
+  const { partnerDoc, verificationStatus, refreshPartnerDoc } = useAuth();
   const { language, t } = useLanguage();
   const localeTag = getLanguageMeta(language).localeTag;
   const {
     bookings,
     activeJobs,
-    upcomingJobs,
     pausedJobs,
     incomingRequests,
-    completedJobs,
-    cancelledJobs,
     acceptBooking,
     declineBooking,
     refreshBookings,
@@ -73,11 +101,78 @@ export const DashboardScreen = ({ navigation }: any) => {
   const [busySlotsByDate, setBusySlotsByDate] = useState<
     Record<string, Record<number, BusySlotRecord>>
   >({});
+  const [banners, setBanners] = useState<PartnerHomeBanner[]>([]);
+  const [bannerIdx, setBannerIdx] = useState(0);
+  const bannerScrollRef = useRef<any>(null);
 
   useEffect(() => {
     if (!partnerDoc?.id) return;
     return subscribePartnerBusySlots(partnerDoc.id, setBusySlotsByDate);
   }, [partnerDoc?.id]);
+
+  // Live Admin-controlled Partner App Home Banners (`settings/partnerBanners`)
+  useEffect(() => {
+    const unsub = onSnapshot(
+      doc(db, "settings", "partnerBanners"),
+      (snap) => {
+        if (!snap.exists()) {
+          setBanners([]);
+          return;
+        }
+        const data = snap.data() || {};
+        const raw = Array.isArray(data.items) ? data.items : [];
+        const active = raw
+          .map((it: any, idx: number) => ({
+            id: String(it?.id || `pb_${idx}`),
+            imageUrl: String(it?.imageUrl || "").trim(),
+            title: String(it?.title || "").trim(),
+            link: String(it?.link || "").trim(),
+            active: it?.active !== false,
+            order: Number.isFinite(Number(it?.order)) ? Number(it.order) : idx,
+          }))
+          .filter((b: PartnerHomeBanner) => b.active && b.imageUrl)
+          .sort((a: PartnerHomeBanner, b: PartnerHomeBanner) => (a.order ?? 0) - (b.order ?? 0));
+        setBanners(active);
+        setBannerIdx(0);
+      },
+      () => setBanners([]),
+    );
+    return unsub;
+  }, []);
+
+  // Gentle auto-scroll when multiple banners exist
+  useEffect(() => {
+    if (banners.length <= 1) return;
+    const timer = setInterval(() => {
+      setBannerIdx((prev) => {
+        const next = (prev + 1) % banners.length;
+        bannerScrollRef.current?.scrollTo({
+          x: next * BANNER_WIDTH,
+          animated: true,
+        });
+        return next;
+      });
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [banners.length]);
+
+  const onBannerMomentumEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const offsetX = e.nativeEvent.contentOffset.x;
+    const nextIdx = Math.round(offsetX / BANNER_WIDTH);
+    if (nextIdx >= 0 && nextIdx < banners.length) {
+      setBannerIdx(nextIdx);
+    }
+  };
+
+  const handleBannerPress = (banner: PartnerHomeBanner) => {
+    const link = String(banner.link || "").trim();
+    if (!link) return;
+    if (/^https?:\/\//i.test(link)) {
+      void Linking.openURL(link).catch(() => undefined);
+    } else {
+      navigateToRoute(link, undefined, navigation);
+    }
+  };
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -127,23 +222,16 @@ export const DashboardScreen = ({ navigation }: any) => {
     });
   }, [bookings, activeJobs, pausedJobs, incomingRequests, todayKey]);
 
-  const nextTodayJob = useMemo(
+  const report = useMemo(
     () =>
-      todaysBookings.find((b) => {
-        const st = String(b.status || "").toLowerCase();
-        const lc = String(b.lifecycleStatus || "").toUpperCase();
-        return st !== "completed" && lc !== "COMPLETED" && lc !== "VISIT_ONLY";
-      }) || null,
-    [todaysBookings],
+      computePartnerTargetReport({
+        partnerDoc,
+        bookings,
+        busySlotsByDate,
+      }),
+    [partnerDoc, bookings, busySlotsByDate],
   );
-  const nextJobSubtitle = nextTodayJob
-    ? `Next job at ${formatProminentBookingTime(nextTodayJob)}`
-    : "No pending jobs today";
-  const dutyLocationLabel =
-    partnerDoc?.hubs?.[0]?.name ||
-    partnerDoc?.assignedHubs?.[0]?.name ||
-    partnerDoc?.city ||
-    "Assigned Hub";
+  const badgePalette = rankColors(report.currentRank);
 
   const hr = new Date().getHours();
   const greetingText =
@@ -161,7 +249,7 @@ export const DashboardScreen = ({ navigation }: any) => {
 
   return (
     <View style={styles.container}>
-      {/* Top Status Bar Header */}
+      {/* Clean Top Header */}
       <View style={[styles.topBar, { paddingTop: topInset + SPACING.xs }]}>
         <View style={{ flex: 1, paddingRight: SPACING.sm }}>
           <Text style={styles.dateText}>{getFormattedToday(localeTag)}</Text>
@@ -214,211 +302,100 @@ export const DashboardScreen = ({ navigation }: any) => {
           </View>
         ) : null}
 
-        {/* Duty Status & Jobs Card */}
-        <View style={styles.dutyCard}>
-          {/* Top Row: Duty Status + Interactive Online/Offline Pill Toggle */}
-          <View style={styles.dutyTopRow}>
-            <View style={{ flex: 1, paddingRight: SPACING.sm }}>
-              <View style={styles.dutyTitleRow}>
-                <View
-                  style={[
-                    styles.dutyDot,
-                    { backgroundColor: isOnline ? "#10B981" : "#94A3B8" },
-                  ]}
-                />
-                <Text style={styles.dutyTitle} numberOfLines={1}>
-                  Duty Status: {isOnline ? "Online" : "Offline"}
-                </Text>
+        {/* Dynamic Admin-Controlled Partner Home Banner Carousel */}
+        {banners.length > 0 ? (
+          <View style={styles.bannerSection}>
+            <View style={styles.bannerFrame}>
+              <ScrollView
+                ref={bannerScrollRef}
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                onMomentumScrollEnd={onBannerMomentumEnd}
+                scrollEventThrottle={16}
+              >
+                {banners.map((b) => (
+                  <TouchableOpacity
+                    key={b.id}
+                    activeOpacity={b.link ? 0.9 : 1}
+                    onPress={() => handleBannerPress(b)}
+                    style={{ width: BANNER_WIDTH }}
+                  >
+                    <Image
+                      source={{ uri: b.imageUrl }}
+                      style={styles.bannerImage}
+                      resizeMode="cover"
+                      accessibilityLabel={b.title || "Repair Series Partner Banner"}
+                    />
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+
+            {banners.length > 1 ? (
+              <View style={styles.dotsRow}>
+                {banners.map((b, i) => (
+                  <View
+                    key={b.id}
+                    style={[
+                      styles.dot,
+                      i === bannerIdx ? styles.dotActive : styles.dotInactive,
+                    ]}
+                  />
+                ))}
               </View>
-              <Text style={styles.dutySubtitle} numberOfLines={1}>
-                {!isOperational
-                  ? "Verification pending to go online"
-                  : isOnline
-                    ? "Ready for incoming jobs"
-                    : "Go online to receive bookings"}
-              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* Partner Rank Card */}
+        <View style={styles.rankCard}>
+          <View style={styles.rankHeaderRow}>
+            <View style={{ flex: 1, paddingRight: SPACING.md }}>
+              <Text style={styles.cycleText}>{report.cycleLabel}</Text>
+              <Text style={styles.rankTitle}>{report.currentRank} partner</Text>
+              <TouchableOpacity
+                onPress={() => navigateToRoute("Target", undefined, navigation)}
+                activeOpacity={0.7}
+                style={styles.rewardsLink}
+              >
+                <Text style={styles.rewardsLinkText}>Rewards dekhein</Text>
+                <Ionicons name="chevron-forward" size={14} color={COLORS.primaryDark} />
+              </TouchableOpacity>
             </View>
 
             <View
               style={[
-                styles.dutyStatusBadge,
-                isOnline ? styles.dutyStatusBadgeOnline : styles.dutyStatusBadgeOffline,
+                styles.rankEmblemOuter,
+                { backgroundColor: badgePalette.outer, borderColor: badgePalette.border },
               ]}
             >
-              <View
-                style={[
-                  styles.dutyBadgeDot,
-                  { backgroundColor: isOnline ? "#10B981" : "#64748B" },
-                ]}
-              />
-              <Text
-                style={[
-                  styles.dutyStatusBadgeText,
-                  isOnline
-                    ? styles.dutyStatusBadgeTextOnline
-                    : styles.dutyStatusBadgeTextOffline,
-                ]}
-              >
-                {isOnline ? "ONLINE" : "OFFLINE"}
-              </Text>
+              <View style={[styles.rankEmblemInner, { backgroundColor: badgePalette.inner }]}>
+                <MaterialCommunityIcons
+                  name="medal-outline"
+                  size={28}
+                  color={badgePalette.text}
+                />
+              </View>
             </View>
           </View>
 
-          {/* Middle Row: 2-Column Operational Metric Tiles */}
-          <View style={styles.metricTilesRow}>
-            <TouchableOpacity
-              activeOpacity={0.78}
-              onPress={() => navigation.navigate("Jobs", { initialTab: "AaneWala" })}
-              style={styles.metricTile}
-            >
-              <View style={styles.metricTileHeader}>
-                <Text style={styles.metricTileLabel} numberOfLines={1}>
-                  Today&apos;s Jobs
-                </Text>
-                <Ionicons name="calendar-outline" size={16} color={COLORS.primary} />
-              </View>
-              <Text style={styles.metricTileValue}>{todaysBookings.length}</Text>
-              <Text style={styles.metricTileSub} numberOfLines={1}>
-                {nextJobSubtitle}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.78}
-              onPress={() => navigation.navigate("Jobs", { initialTab: "AaneWala" })}
-              style={styles.metricTile}
-            >
-              <View style={styles.metricTileHeader}>
-                <Text style={styles.metricTileLabel} numberOfLines={1}>
-                  Upcoming Jobs
-                </Text>
-                <Ionicons name="briefcase-outline" size={16} color={COLORS.primary} />
-              </View>
-              <Text style={styles.metricTileValue}>
-                {incomingRequests.length + upcomingJobs.length}
-              </Text>
-              <Text style={styles.metricTileSub} numberOfLines={1}>
-                Scheduled ahead
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Bottom Operational Strip */}
-          <View style={styles.dutyFooterDivider} />
-          <View style={styles.dutyFooterRow}>
-            <Ionicons name="location-outline" size={14} color={COLORS.primary} />
-            <Text style={styles.dutyFooterText} numberOfLines={1}>
-              Current Location: {dutyLocationLabel} · Active Duty (8:00 AM – 8:00 PM)
+          <View style={styles.rankInfoStrip}>
+            <Ionicons name="trending-up" size={16} color={COLORS.primaryDark} />
+            <Text style={styles.rankInfoText}>
+              Final rank Weekday Peak aur Weekend metrics mein se kamzor wale ke hisaab se
+              decide hoti hai.
             </Text>
           </View>
         </View>
 
-        {/* Booking Counts Strip */}
-        <Text style={styles.sectionTitle}>{t("home.bookingOverview")}</Text>
-        <View style={styles.countsGrid}>
-          {[
-            {
-              label: t("home.upcoming"),
-              count: incomingRequests.length + upcomingJobs.length,
-              tab: "AaneWala",
-              color: COLORS.primaryDark,
-              bg: COLORS.primaryLight,
-            },
-            {
-              label: t("home.active"),
-              count: activeJobs.length,
-              tab: "BaakiHai",
-              color: COLORS.info,
-              bg: COLORS.infoLight,
-            },
-            {
-              label: t("home.paused"),
-              count: pausedJobs.length,
-              tab: "FollowUp",
-              color: "#7C3AED",
-              bg: "#F5F3FF",
-            },
-            {
-              label: t("home.done"),
-              count: completedJobs.length,
-              tab: "PuraHua",
-              color: COLORS.successDark,
-              bg: COLORS.successLight,
-            },
-            {
-              label: "Cancelled",
-              count: cancelledJobs.length,
-              tab: "Cancelled",
-              color: COLORS.dangerDark,
-              bg: COLORS.dangerLight,
-            },
-          ].map((tile) => (
-            <TouchableOpacity
-              key={tile.label}
-              onPress={() => navigation.navigate("Jobs", { initialTab: tile.tab })}
-              activeOpacity={0.75}
-              style={styles.countTile}
-            >
-              <View style={[styles.countCircle, { backgroundColor: tile.bg }]}>
-                <Text style={[styles.countNumber, { color: tile.color }]}>
-                  {tile.count}
-                </Text>
-              </View>
-              <Text style={styles.countLabel} numberOfLines={1}>
-                {tile.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* Quick Actions */}
-        <Text style={styles.sectionTitle}>{t("home.quickActions")}</Text>
-        <View style={styles.quickRow}>
-          {[
-            {
-              label: t("tabs.jobs"),
-              icon: "briefcase-outline",
-              onPress: () => navigateToRoute("Jobs", undefined, navigation),
-            },
-            {
-              label: t("home.calendar"),
-              icon: "calendar-outline",
-              onPress: () => navigateToRoute("Calendar", undefined, navigation),
-            },
-            {
-              label: t("home.myHub"),
-              icon: "map-outline",
-              onPress: () => navigateToRoute("MyHub", undefined, navigation),
-            },
-            {
-              label: t("home.support"),
-              icon: "headset-outline",
-              onPress: () => navigateToRoute("PartnerSupport", undefined, navigation),
-            },
-          ].map((qa) => (
-            <TouchableOpacity
-              key={qa.label}
-              onPress={qa.onPress}
-              activeOpacity={0.75}
-              style={styles.quickPill}
-            >
-              <View style={styles.quickIconCircle}>
-                <Ionicons name={qa.icon as any} size={18} color={COLORS.primary} />
-              </View>
-              <Text style={styles.quickPillLabel} numberOfLines={1}>
-                {qa.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* Today's Bookings (Minimal JobsScreen-matching cards: time slot + customer name only) */}
+        {/* Aaj ki Bookings */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>
-            {t("home.todaysBookings", { count: todaysBookings.length })}
+            Aaj ki Bookings ({todaysBookings.length})
           </Text>
           <TouchableOpacity onPress={() => navigation.navigate("Jobs")}>
-            <Text style={styles.sectionLink}>{t("home.viewAll")}</Text>
+            <Text style={styles.sectionLink}>Sab dekhein</Text>
           </TouchableOpacity>
         </View>
 
@@ -515,228 +492,139 @@ const styles = StyleSheet.create({
     padding: SPACING.md,
     paddingBottom: SPACING.xxxl,
   },
-  dutyCard: {
-    backgroundColor: "#FFFFFF",
+  bannerSection: {
+    marginBottom: SPACING.md,
+  },
+  bannerFrame: {
+    width: BANNER_WIDTH,
+    aspectRatio: 16 / 9,
     borderRadius: 16,
+    overflow: "hidden",
     borderWidth: 1,
     borderColor: "#E2E8F0",
-    padding: 16,
-    marginBottom: SPACING.md,
-    elevation: 2,
-    shadowColor: "#0F172A",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
+    backgroundColor: "#F1F5F9",
   },
-  dutyTopRow: {
+  bannerImage: {
+    width: BANNER_WIDTH,
+    height: "100%",
+    aspectRatio: 16 / 9,
+  },
+  dotsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    marginTop: 8,
+  },
+  dot: {
+    height: 6,
+    borderRadius: 3,
+  },
+  dotActive: {
+    width: 16,
+    backgroundColor: "#C45508",
+  },
+  dotInactive: {
+    width: 6,
+    backgroundColor: "#CBD5E1",
+  },
+  rankCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+    padding: SPACING.lg,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    marginBottom: SPACING.lg,
+  },
+  rankHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  dutyTitleRow: {
+  cycleText: {
+    ...TYPOGRAPHY.caption,
+    fontSize: 12.5,
+    color: COLORS.textSecondary,
+    fontWeight: "600",
+  },
+  rankTitle: {
+    ...TYPOGRAPHY.h1,
+    fontSize: 24,
+    fontWeight: "800",
+    color: "#0F172A",
+    marginTop: 2,
+  },
+  rewardsLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    marginTop: 6,
+    alignSelf: "flex-start",
+  },
+  rewardsLinkText: {
+    ...TYPOGRAPHY.bodyBold,
+    fontSize: 13.5,
+    color: COLORS.primaryDark,
+  },
+  rankEmblemOuter: {
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    borderWidth: 3,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rankEmblemInner: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rankInfoStrip: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-  },
-  dutyDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-  },
-  dutyTitle: {
-    ...TYPOGRAPHY.h3,
-    fontSize: 16,
-    fontWeight: "800",
-    color: COLORS.text,
-  },
-  dutySubtitle: {
-    ...TYPOGRAPHY.small,
-    fontSize: 12,
-    fontWeight: "500",
-    color: COLORS.textSecondary,
-    marginTop: 2,
-    marginLeft: 17,
-  },
-  dutyStatusBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: RADIUS.full,
-    borderWidth: 1,
-  },
-  dutyStatusBadgeOnline: {
-    backgroundColor: "#ECFDF5",
-    borderColor: "#A7F3D0",
-  },
-  dutyStatusBadgeOffline: {
-    backgroundColor: "#F1F5F9",
-    borderColor: "#CBD5E1",
-  },
-  dutyBadgeDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-  dutyStatusBadgeText: {
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 0.4,
-  },
-  dutyStatusBadgeTextOnline: {
-    color: "#047857",
-  },
-  dutyStatusBadgeTextOffline: {
-    color: "#475569",
-  },
-  metricTilesRow: {
-    flexDirection: "row",
-    gap: 10,
-    marginTop: 14,
-  },
-  metricTile: {
-    flex: 1,
     backgroundColor: "#FFF8F3",
     borderWidth: 1,
     borderColor: "#F1DFD2",
     borderRadius: 12,
-    padding: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginTop: SPACING.md,
   },
-  metricTileHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 4,
-  },
-  metricTileLabel: {
-    ...TYPOGRAPHY.small,
-    fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.textSecondary,
-    flex: 1,
-  },
-  metricTileValue: {
-    fontSize: 24,
-    fontWeight: "800",
-    color: "#0F172A",
-    marginTop: 6,
-    letterSpacing: -0.5,
-  },
-  metricTileSub: {
-    ...TYPOGRAPHY.small,
-    fontSize: 11,
-    fontWeight: "500",
-    color: "#64748B",
-    marginTop: 2,
-  },
-  dutyFooterDivider: {
-    height: 1,
-    backgroundColor: "#F1F5F9",
-    marginTop: 12,
-    marginBottom: 10,
-  },
-  dutyFooterRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  dutyFooterText: {
-    ...TYPOGRAPHY.small,
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#64748B",
+  rankInfoText: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: "#334155",
     flex: 1,
   },
   sectionHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginTop: SPACING.sm,
+    marginBottom: SPACING.sm,
   },
   sectionTitle: {
     ...TYPOGRAPHY.h3,
-    fontSize: 15,
-    color: COLORS.text,
-    marginBottom: SPACING.sm,
-    marginTop: SPACING.xs,
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#0F172A",
   },
   sectionLink: {
     ...TYPOGRAPHY.small,
-    color: COLORS.primary,
+    fontSize: 13,
+    color: COLORS.primaryDark,
     fontWeight: "700",
-  },
-  countsGrid: {
-    flexDirection: "row",
-    gap: 6,
-    marginBottom: SPACING.md,
-  },
-  countTile: {
-    flex: 1,
-    backgroundColor: COLORS.card,
-    borderRadius: RADIUS.lg,
-    paddingVertical: SPACING.sm,
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  countCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 4,
-  },
-  countNumber: {
-    ...TYPOGRAPHY.bodyBold,
-    fontSize: 15,
-    fontWeight: "800",
-  },
-  countLabel: {
-    ...TYPOGRAPHY.small,
-    fontSize: 10,
-    fontWeight: "700",
-    color: COLORS.textSecondary,
-  },
-  quickRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: SPACING.md,
-  },
-  quickPill: {
-    flex: 1,
-    backgroundColor: COLORS.card,
-    borderRadius: RADIUS.lg,
-    paddingVertical: SPACING.sm,
-    paddingHorizontal: 4,
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  quickIconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: COLORS.primaryLight,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 4,
-  },
-  quickPillLabel: {
-    ...TYPOGRAPHY.small,
-    fontSize: 11,
-    fontWeight: "700",
-    color: COLORS.text,
   },
   minimalBookingCard: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: COLORS.card,
-    borderRadius: RADIUS.lg,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: "#E2E8F0",
     paddingHorizontal: SPACING.md,
     paddingVertical: 14,
     marginBottom: SPACING.sm,
@@ -744,23 +632,23 @@ const styles = StyleSheet.create({
   bookingTimeText: {
     fontSize: 18,
     fontWeight: "800",
-    color: COLORS.text,
+    color: "#0F172A",
     letterSpacing: -0.3,
   },
   bookingCustomerName: {
     ...TYPOGRAPHY.body,
     fontSize: 14,
-    color: COLORS.textSecondary,
+    color: "#64748B",
     marginTop: 2,
     fontWeight: "500",
   },
   emptyJobCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: RADIUS.lg,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
     padding: SPACING.lg,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: "#E2E8F0",
   },
   emptyJobTitle: {
     ...TYPOGRAPHY.bodyBold,

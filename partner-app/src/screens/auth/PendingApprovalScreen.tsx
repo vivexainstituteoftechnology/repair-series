@@ -2,15 +2,41 @@ import React, { useEffect } from "react";
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Linking } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { doc, onSnapshot } from "firebase/firestore";
+import { db } from "../../services/firebase";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../config/theme";
 import { Button } from "../../components/common/Button";
 import { useAuth } from "../../context/AuthContext";
-import { APP_INFO } from "../../config/env";
 import { registerForPushNotificationsAsync } from "../../services/notificationService";
 
 export const PendingApprovalScreen = ({ navigation }: any) => {
   const { partnerDoc, verificationStatus, logout, refreshPartnerDoc } = useAuth();
   const [checking, setChecking] = React.useState(false);
+  const [supportPhone, setSupportPhone] = React.useState("");
+  const [supportWhatsApp, setSupportWhatsApp] = React.useState("");
+
+  useEffect(() => {
+    const unsub = onSnapshot(
+      doc(db, "settings", "app"),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data() || {};
+        const rawPhone = String(data.supportPhone || data.support_phone || "").trim();
+        const rawWa = String(
+          data.supportWhatsApp || data.supportWhatsapp || data.support_whatsapp || "",
+        ).replace(/\D/g, "");
+        const phoneDigits = rawPhone.replace(/\D/g, "");
+        setSupportPhone(rawPhone);
+        if (rawWa.length >= 10) {
+          setSupportWhatsApp(rawWa.length === 10 ? `91${rawWa}` : rawWa);
+        } else if (phoneDigits.length >= 10) {
+          setSupportWhatsApp(phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits);
+        }
+      },
+      () => undefined,
+    );
+    return unsub;
+  }, []);
 
   const kycStatus = String(partnerDoc?.kyc?.status || verificationStatus || "pending").toLowerCase();
   const rejectionReason =
@@ -44,16 +70,18 @@ export const PendingApprovalScreen = ({ navigation }: any) => {
   };
 
   const handleSupport = () => {
+    if (!supportWhatsApp) return;
     const text = encodeURIComponent(
       `Hello Repair Series Support, I need assistance with my Partner KYC (${
         partnerDoc?.name || ""
       }, ${partnerDoc?.phone || ""}, Status: ${verificationStatus}).`,
     );
-    Linking.openURL(`https://wa.me/${APP_INFO.supportWhatsApp}?text=${text}`);
+    Linking.openURL(`https://wa.me/${supportWhatsApp}?text=${text}`);
   };
 
   const handleCallSupport = () => {
-    Linking.openURL(`tel:${APP_INFO.supportPhone.replace(/\s+/g, "")}`);
+    if (!supportPhone) return;
+    Linking.openURL(`tel:${supportPhone.replace(/\s+/g, "")}`);
   };
 
   const handleOpenKycEditor = () => {

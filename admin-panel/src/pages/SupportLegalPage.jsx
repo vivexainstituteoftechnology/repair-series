@@ -18,6 +18,7 @@ function formatStamp(updatedAt) {
 export function SupportLegalPage() {
   const { appSettings, updateAppPublicSettings, loading, mutating } = useApp()
   const [supportPhone, setSupportPhone] = useState('')
+  const [supportWhatsApp, setSupportWhatsApp] = useState('')
   const [supportEmail, setSupportEmail] = useState('')
   const [aboutApp, setAboutApp] = useState('')
   const [customerTerms, setCustomerTerms] = useState('')
@@ -27,6 +28,7 @@ export function SupportLegalPage() {
 
   useEffect(() => {
     setSupportPhone(appSettings?.supportPhone || '')
+    setSupportWhatsApp(appSettings?.supportWhatsApp || '')
     setSupportEmail(appSettings?.supportEmail || '')
     setAboutApp(appSettings?.aboutApp || '')
     setCustomerTerms(appSettings?.customerTerms || '')
@@ -62,10 +64,10 @@ export function SupportLegalPage() {
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault()
-            void save({ supportPhone, supportEmail, aboutApp })
+            void save({ supportPhone, supportWhatsApp, supportEmail, aboutApp })
           }}
         >
-          <Field label="Support phone">
+          <Field label="Partner Support Phone">
             <Input
               value={supportPhone}
               onChange={(e) => setSupportPhone(e.target.value)}
@@ -73,12 +75,20 @@ export function SupportLegalPage() {
               disabled={busy || settingsLoading}
             />
           </Field>
-          <Field label="Support email">
+          <Field label="Partner Support WhatsApp (optional, defaults to phone)">
+            <Input
+              value={supportWhatsApp}
+              onChange={(e) => setSupportWhatsApp(e.target.value)}
+              placeholder="919876543210"
+              disabled={busy || settingsLoading}
+            />
+          </Field>
+          <Field label="Partner Support Email">
             <Input
               type="email"
               value={supportEmail}
               onChange={(e) => setSupportEmail(e.target.value)}
-              placeholder="support@repairseries.com"
+              placeholder="support@repairseries.in"
               disabled={busy || settingsLoading}
             />
           </Field>

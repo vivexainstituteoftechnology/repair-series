@@ -26,6 +26,7 @@ const ROOT_ROUTES: Record<string, string> = {
   myhub: "MyHub",
   appsettings: "AppSettings",
   partnersupport: "PartnerSupport",
+  legal: "Legal",
   partnerchat: "PartnerChat",
 };
 
