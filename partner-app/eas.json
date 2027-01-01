@@ -19,6 +19,10 @@
       }
     },
     "production": {
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://www.repairseries.in",
+        "EXPO_PUBLIC_WEB_URL": "https://www.repairseries.in"
+      },
       "android": {
         "buildType": "app-bundle"
       },
