@@ -10,9 +10,6 @@ import {
   User,
   onAuthStateChanged,
   signInWithCustomToken,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  sendPasswordResetEmail,
   updateProfile,
   signOut,
 } from "firebase/auth";
@@ -27,6 +24,11 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { auth, db } from "../services/firebase";
 import { PartnerApi } from "../services/apiClient";
+import {
+  sendNativePhoneOtp,
+  formatIndianDisplayPhone,
+  type NativePhoneConfirmation,
+} from "../services/phoneAuth";
 import {
   PartnerDoc,
   ShiftStatus,
@@ -85,23 +87,13 @@ interface AuthContextType {
   authError: string | null;
   toggleOnlineStatus: () => Promise<{ ok: boolean; error?: string }>;
   setShiftStatus: (shift: ShiftStatus) => Promise<{ ok: boolean; error?: string }>;
-  loginWithPassword: (
-    identifier: string,
-    password: string,
-  ) => Promise<{ success: boolean; error?: string; code?: string }>;
   sendLoginOtp: (
-    identifier: string,
-  ) => Promise<{ ok: boolean; maskedEmail?: string; cooldownSeconds?: number; error?: string }>;
+    phone: string,
+  ) => Promise<{ ok: boolean; displayPhone?: string; cooldownSeconds?: number; error?: string }>;
   verifyLoginOtp: (
-    identifier: string,
+    phone: string,
     otp: string,
-  ) => Promise<{ success: boolean; error?: string }>;
-  registerFirebaseAccount: (
-    email: string,
-    password: string,
-    legalName?: string,
-  ) => Promise<{ user: User; error?: never }>;
-  sendPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
+  ) => Promise<{ success: boolean; isNewPartner?: boolean; phoneNumber?: string; error?: string }>;
   loginWithCustomToken: (token: string) => Promise<void>;
   registerPartnerProfile: (data: Partial<PartnerDoc>) => Promise<void>;
   updatePartnerProfile: (data: Partial<PartnerDoc>) => Promise<void>;
@@ -119,13 +111,8 @@ const AuthContext = createContext<AuthContextType>({
   authError: null,
   toggleOnlineStatus: async () => ({ ok: false }),
   setShiftStatus: async () => ({ ok: false }),
-  loginWithPassword: async () => ({ success: false }),
   sendLoginOtp: async () => ({ ok: false }),
   verifyLoginOtp: async () => ({ success: false }),
-  registerFirebaseAccount: async () => {
-    throw new Error("AuthContext not mounted");
-  },
-  sendPasswordReset: async () => ({ ok: false }),
   loginWithCustomToken: async () => {},
   registerPartnerProfile: async () => {},
   updatePartnerProfile: async () => {},
@@ -140,6 +127,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const [partnerDoc, setPartnerDoc] = useState<PartnerDoc | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const phoneConfirmationRef = React.useRef<NativePhoneConfirmation | null>(null);
 
   // Sync Firebase Auth user -> live technicians/{uid} listener
   useEffect(() => {
@@ -269,118 +257,60 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     await signInWithCustomToken(auth, token);
   }, []);
 
-  const loginWithPassword = useCallback(
-    async (
-      identifier: string,
-      password: string,
-    ): Promise<{ success: boolean; error?: string; code?: string }> => {
-      setAuthError(null);
-      const cleanId = identifier.trim();
-      if (!cleanId || !password) {
-        return { success: false, error: "Enter mobile/email and password." };
-      }
-      try {
-        const res = await PartnerApi.partnerLogin({
-          identifier: cleanId,
-          password,
-        });
-        if (!res?.customToken) {
-          return { success: false, error: "Could not complete authentication." };
-        }
-        await signInWithCustomToken(auth, res.customToken);
-        return { success: true };
-      } catch (err: any) {
-        if (err?.isNetworkError && cleanId.includes("@")) {
-          try {
-            await signInWithEmailAndPassword(auth, cleanId.toLowerCase(), password);
-            return { success: true };
-          } catch (fbErr: any) {
-            return {
-              success: false,
-              error: fbErr?.message || "Invalid email or password.",
-            };
-          }
-        }
-        return {
-          success: false,
-          error: err?.message || "Sign in failed. Check your credentials.",
-          code: err?.code,
-        };
-      }
-    },
-    [],
-  );
-
-  const sendLoginOtp = useCallback(async (identifier: string) => {
+  const sendLoginOtp = useCallback(async (rawPhone: string) => {
     setAuthError(null);
+    const digits = rawPhone.replace(/\D/g, "").slice(-10);
+    if (digits.length !== 10 || !/^[6-9]/.test(digits)) {
+      return { ok: false, error: "Enter a valid 10-digit Indian mobile number." };
+    }
     try {
-      const res = await PartnerApi.sendPartnerLoginOtp(identifier.trim());
+      const confirmation = await sendNativePhoneOtp(digits);
+      phoneConfirmationRef.current = confirmation;
       return {
         ok: true,
-        maskedEmail: res.maskedEmail,
-        cooldownSeconds: res.cooldownSeconds,
+        displayPhone: formatIndianDisplayPhone(digits),
+        cooldownSeconds: 45,
       };
     } catch (err: any) {
       return {
         ok: false,
-        error: err?.message || "Unable to send login OTP.",
+        error: err?.message || "Could not send SMS OTP. Please try again.",
       };
     }
   }, []);
 
   const verifyLoginOtp = useCallback(
-    async (identifier: string, otp: string): Promise<{ success: boolean; error?: string }> => {
+    async (
+      _phone: string,
+      otp: string,
+    ): Promise<{ success: boolean; isNewPartner?: boolean; phoneNumber?: string; error?: string }> => {
       setAuthError(null);
+      const confirmation = phoneConfirmationRef.current;
+      if (!confirmation) {
+        return { success: false, error: "Please request an SMS OTP first." };
+      }
       try {
-        const res = await PartnerApi.verifyPartnerLoginOtp({
-          identifier: identifier.trim(),
-          otp: otp.trim(),
-        });
+        const verified = await confirmation.confirm(otp);
+        const res = await PartnerApi.resolvePartnerPhone({ idToken: verified.idToken });
         if (!res?.customToken) {
-          return { success: false, error: "Verification failed." };
+          return { success: false, error: "Could not complete phone verification." };
         }
         await signInWithCustomToken(auth, res.customToken);
-        return { success: true };
+        phoneConfirmationRef.current = null;
+        return {
+          success: true,
+          isNewPartner: Boolean(res.isNewPartner),
+          phoneNumber: res.phoneNumber || verified.phoneNumber,
+        };
       } catch (err: any) {
         return {
           success: false,
-          error: err?.message || "Invalid or expired OTP.",
+          error: err?.message || "Invalid or expired OTP. Please try again.",
         };
       }
     },
     [],
   );
-
-  const registerFirebaseAccount = useCallback(
-    async (email: string, password: string, legalName?: string): Promise<{ user: User }> => {
-      const cleanEmail = email.trim().toLowerCase();
-      if (auth.currentUser) {
-        if (legalName && !auth.currentUser.displayName) {
-          await updateProfile(auth.currentUser, { displayName: legalName }).catch(() => {});
-        }
-        return { user: auth.currentUser };
-      }
-      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
-      if (legalName?.trim()) {
-        await updateProfile(cred.user, { displayName: legalName.trim() }).catch(() => {});
-      }
-      return { user: cred.user };
-    },
-    [],
-  );
-
-  const sendPasswordReset = useCallback(async (email: string) => {
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes("@")) {
-      return { ok: false, error: "Enter a valid registered email address first." };
-    }
-    try {
-      await sendPasswordResetEmail(auth, cleanEmail);
-      return { ok: true };
-    } catch (err: any) {
-      return { ok: false, error: err?.message || "Could not send password reset email." };
-    }
-  }, []);
 
   const registerPartnerProfile = useCallback(async (data: Partial<PartnerDoc>) => {
     const uid = auth.currentUser?.uid;
@@ -464,11 +394,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         authError,
         toggleOnlineStatus,
         setShiftStatus,
-        loginWithPassword,
         sendLoginOtp,
         verifyLoginOtp,
-        registerFirebaseAccount,
-        sendPasswordReset,
         loginWithCustomToken,
         registerPartnerProfile,
         updatePartnerProfile,

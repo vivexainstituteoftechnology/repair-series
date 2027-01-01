@@ -305,28 +305,16 @@ export type PartnerMediaUploadKind =
   | "settlement-proof";
 
 export const PartnerApi = {
-  // Authentication
-  partnerLogin: (data: { identifier: string; password: string }) =>
+  // Authentication (Phone SMS OTP only)
+  resolvePartnerPhone: (data: { idToken: string }) =>
     apiRequest<{
       ok: boolean;
+      isNewPartner: boolean;
       uid: string;
-      customToken: string;
+      phoneNumber: string;
+      customToken?: string;
       verificationStatus?: string;
-    }>("/api/partners/auth/login", { method: "POST", data }),
-
-  sendPartnerLoginOtp: (identifier: string) =>
-    apiRequest<{ ok: boolean; maskedEmail: string; cooldownSeconds: number }>(
-      "/api/partners/auth/send-otp",
-      { method: "POST", data: { identifier } },
-    ),
-
-  verifyPartnerLoginOtp: (data: { identifier: string; otp: string }) =>
-    apiRequest<{
-      ok: boolean;
-      uid: string;
-      customToken: string;
-      verificationStatus?: string;
-    }>("/api/partners/auth/verify-otp", { method: "POST", data }),
+    }>("/api/partners/auth/resolve-phone", { method: "POST", data }),
 
   // Media upload (multipart FormData from fileUri via native XHR, with dataUrl fallback)
   uploadMedia: async (data: {

@@ -56,7 +56,7 @@ const GENDER_OPTIONS = ["Male", "Female", "Other", "Prefer not to say"];
 const EXPERIENCE_OPTIONS = ["1-2 Years", "3-5 Years", "5-10 Years", "10+ Years"];
 
 export const PartnerRegisterScreen = ({ route, navigation }: any) => {
-  const { user, partnerDoc, refreshPartnerDoc, registerFirebaseAccount } = useAuth();
+  const { user, partnerDoc, refreshPartnerDoc, sendLoginOtp, verifyLoginOtp } = useAuth();
   const { language, setLanguage, t } = useLanguage();
   const initialPhone = route?.params?.initialPhone || partnerDoc?.phone || "";
   const initialStepParam = Number(route?.params?.initialStep || partnerDoc?.kyc?.step || 1);
@@ -71,8 +71,10 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
   const [error, setError] = useState<string | null>(null);
   const [categories, setCategories] = useState<CatalogCategory[]>(FALLBACK_CATEGORIES);
   const [loadingCategories, setLoadingCategories] = useState(true);
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  const [regOtpSent, setRegOtpSent] = useState(false);
+  const [regOtp, setRegOtp] = useState("");
+  const [regOtpBusy, setRegOtpBusy] = useState(false);
+  const [regOtpInfo, setRegOtpInfo] = useState<string | null>(null);
 
   const kycPersonal = partnerDoc?.kyc?.personal;
   const kycAddr = partnerDoc?.kyc?.address;
@@ -251,15 +253,59 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
     }
   };
 
+  const handleSendRegOtp = async () => {
+    const digits = personal.phone.replace(/\D/g, "").slice(-10);
+    if (digits.length !== 10 || !/^[6-9]/.test(digits)) {
+      setError("Please enter a valid 10-digit Indian mobile number.");
+      return;
+    }
+    setError(null);
+    setRegOtpInfo(null);
+    setRegOtpBusy(true);
+    try {
+      const res = await sendLoginOtp(digits);
+      if (!res.ok) {
+        setError(res.error || "Could not send SMS OTP.");
+        return;
+      }
+      setRegOtpSent(true);
+      setRegOtp("");
+      setRegOtpInfo(`OTP sent to ${res.displayPhone || `+91 ${digits}`}.`);
+    } finally {
+      setRegOtpBusy(false);
+    }
+  };
+
+  const handleVerifyRegOtp = async () => {
+    const cleanOtp = regOtp.replace(/\D/g, "");
+    if (cleanOtp.length !== 6) {
+      setError("Enter the 6-digit SMS verification code.");
+      return;
+    }
+    setError(null);
+    setRegOtpBusy(true);
+    try {
+      const res = await verifyLoginOtp(personal.phone, cleanOtp);
+      if (!res.success) {
+        setError(res.error || "Invalid or expired OTP.");
+        return;
+      }
+      setRegOtpSent(false);
+      setRegOtp("");
+      setRegOtpInfo("Mobile number verified via SMS OTP!");
+    } finally {
+      setRegOtpBusy(false);
+    }
+  };
+
   // Step Validation Helpers
   const validateStep1 = () => {
     if (personal.legalName.trim().length < 2) return "Please enter your full legal name.";
     if (personal.phone.replace(/\D/g, "").length !== 10) return "Please enter a valid 10-digit mobile number.";
-    if (!personal.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(personal.email.trim())) return "Please enter a valid email address.";
-    if (!user) {
-      if (password.length < 6) return "Create a password of at least 6 characters.";
-      if (password !== confirmPassword) return "Passwords do not match.";
+    if (personal.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(personal.email.trim())) {
+      return "Please enter a valid email address (or leave it blank).";
     }
+    if (!user) return "Please verify your mobile number using SMS OTP before continuing.";
     if (!personal.dob || personal.dob.trim().length < 4) return "Please enter your date of birth (DD/MM/YYYY).";
     return null;
   };
@@ -316,24 +362,6 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
     if (stepError) {
       setError(stepError);
       return;
-    }
-
-    if (step === 1 && !user) {
-      setLoading(true);
-      try {
-        await registerFirebaseAccount(personal.email, password, personal.legalName);
-      } catch (err: any) {
-        const msg = String(err?.message || "");
-        if (msg.includes("email-already-in-use")) {
-          setError("This email is already registered. Go back to Sign In with Password or Email OTP.");
-        } else {
-          setError(msg || "Could not create partner login account.");
-        }
-        setLoading(false);
-        return;
-      } finally {
-        setLoading(false);
-      }
     }
 
     saveDraft(true);
@@ -557,7 +585,7 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
             </View>
 
             <View style={styles.field}>
-              <Text style={styles.label}>Email Address *</Text>
+              <Text style={styles.label}>Email Address (Optional)</Text>
               <TextInput
                 style={styles.input}
                 placeholder="partner@example.com"
@@ -571,31 +599,47 @@ export const PartnerRegisterScreen = ({ route, navigation }: any) => {
             </View>
 
             {!user ? (
-              <View style={styles.row}>
-                <View style={[styles.field, { flex: 1, marginRight: 8 }]}>
-                  <Text style={styles.label}>Create Password *</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Min 6 chars"
-                    placeholderTextColor={COLORS.textTertiary}
-                    secureTextEntry
-                    value={password}
-                    onChangeText={setPassword}
+              <View style={styles.field}>
+                <Text style={styles.label}>Verify Mobile Number via SMS OTP *</Text>
+                {!regOtpSent ? (
+                  <Button
+                    title="Send SMS OTP"
+                    variant="outline"
+                    loading={regOtpBusy}
+                    onPress={handleSendRegOtp}
                   />
-                </View>
-                <View style={[styles.field, { flex: 1 }]}>
-                  <Text style={styles.label}>Confirm Password *</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Re-enter password"
-                    placeholderTextColor={COLORS.textTertiary}
-                    secureTextEntry
-                    value={confirmPassword}
-                    onChangeText={setConfirmPassword}
-                  />
-                </View>
+                ) : (
+                  <View style={{ gap: 8 }}>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Enter 6-digit OTP"
+                      placeholderTextColor={COLORS.textTertiary}
+                      keyboardType="number-pad"
+                      maxLength={6}
+                      value={regOtp}
+                      onChangeText={(v) => setRegOtp(v.replace(/\D/g, "").slice(0, 6))}
+                    />
+                    <Button
+                      title="Verify OTP"
+                      loading={regOtpBusy}
+                      disabled={regOtp.replace(/\D/g, "").length !== 6}
+                      onPress={handleVerifyRegOtp}
+                    />
+                  </View>
+                )}
+                {regOtpInfo ? (
+                  <Text style={{ marginTop: 6, fontSize: 12, color: COLORS.successDark }}>
+                    {regOtpInfo}
+                  </Text>
+                ) : null}
               </View>
-            ) : null}
+            ) : (
+              <View style={styles.field}>
+                <Text style={{ fontSize: 12.5, fontWeight: "700", color: COLORS.successDark }}>
+                  ✓ Mobile number verified via SMS OTP (no password needed)
+                </Text>
+              </View>
+            )}
 
             <View style={styles.field}>
               <Text style={styles.label}>Date of Birth * (DD/MM/YYYY)</Text>

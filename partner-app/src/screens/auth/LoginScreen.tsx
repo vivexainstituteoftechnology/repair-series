@@ -60,13 +60,11 @@ export const LoginScreen = ({ navigation }: any) => {
         return;
       }
       setOtpSent(true);
-      setMaskedTarget(res.maskedEmail || `+91 ••••••${cleanPhone.slice(-4)}`);
+      setMaskedTarget(res.displayPhone || `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}`);
       setCooldown(res.cooldownSeconds || 45);
       setOtp("");
       setInfo(
-        res.maskedEmail
-          ? `6-digit OTP sent to your registered email (${res.maskedEmail}). Check Inbox or Spam.`
-          : "6-digit verification OTP sent to your registered partner email.",
+        `OTP sent to ${res.displayPhone || `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}`}.`,
       );
     } catch (err: any) {
       setError(err?.message || "Network error while sending OTP. Please retry.");
@@ -87,6 +85,10 @@ export const LoginScreen = ({ navigation }: any) => {
       const res = await verifyLoginOtp(cleanPhone, cleanOtp);
       if (!res.success) {
         setError(res.error || "Invalid or expired OTP. Please retry.");
+        return;
+      }
+      if (res.isNewPartner) {
+        navigation.navigate("Register", { initialPhone: cleanPhone });
       }
     } catch (err: any) {
       setError(err?.message || "Could not verify OTP. Please retry.");
@@ -115,7 +117,7 @@ export const LoginScreen = ({ navigation }: any) => {
               <Text style={styles.partnerBadgeText}>PARTNER APP</Text>
             </View>
             <Text style={styles.brandSubtitle}>
-              Sign in securely with your registered mobile number (OTP sent to your linked email)
+              Sign in securely with your mobile number via SMS OTP
             </Text>
           </View>
 
@@ -123,8 +125,8 @@ export const LoginScreen = ({ navigation }: any) => {
           <View style={styles.card}>
             <Text style={styles.cardHeading}>Partner Sign In</Text>
             <Text style={styles.cardSubtext}>
-              Enter your 10-digit registered mobile number. We will send a 6-digit verification
-              code to the email address linked to your partner account.
+              Enter your 10-digit mobile number. We will send a 6-digit OTP directly to your phone
+              via SMS.
             </Text>
 
             <Text style={styles.label}>Mobile Number</Text>
