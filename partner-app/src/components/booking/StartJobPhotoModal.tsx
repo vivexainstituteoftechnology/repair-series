@@ -63,6 +63,8 @@ export function StartJobPhotoModal({
           slot: "start-1",
         });
         setPhotoUrl(uploadedUrl);
+        // Auto-proceed straight to sending the Start OTP without an extra button tap
+        onCaptured(uploadedUrl);
       }
     } catch (err: any) {
       Alert.alert(

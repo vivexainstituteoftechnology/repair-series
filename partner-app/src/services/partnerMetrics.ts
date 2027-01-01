@@ -17,6 +17,9 @@ export type TargetMetricId =
   | "weekend_unavailable"
   | "revisit_error";
 
+/** Annual rank-protected break quota per calendar year (Jan 1 - Dec 31). */
+export const ANNUAL_BREAK_DAYS_QUOTA = 75;
+
 /**
  * Single source of truth for Partner Rank Thresholds across TargetScreen,
  * CancellationsDetail, RatingDetail, Availability checks, and PastRanks.
@@ -228,14 +231,72 @@ export function rankForWeekendHours(hours: number): PartnerRankTier {
   return "Starter";
 }
 
+export function getAnnualBreakSummary(
+  busySlotsByDate: Record<string, Record<number, BusySlotRecord>>,
+  partnerDoc?: PartnerDoc | null,
+  year = String(new Date().getFullYear()),
+): {
+  year: string;
+  quota: number;
+  used: number;
+  remaining: number;
+  exemptDateSet: Set<string>;
+} {
+  const byYear = new Map<string, Set<string>>();
+  const addDate = (dk: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dk)) return;
+    const yr = dk.slice(0, 4);
+    if (!byYear.has(yr)) byYear.set(yr, new Set<string>());
+    byYear.get(yr)!.add(dk);
+  };
+
+  // Source 1: server-persisted breakDatesByYear on partnerDoc
+  const rawByYear = (partnerDoc as any)?.breakDatesByYear;
+  if (rawByYear && typeof rawByYear === "object") {
+    for (const [yr, list] of Object.entries(rawByYear)) {
+      if (Array.isArray(list)) {
+        for (const dk of list) addDate(String(dk || "").trim());
+      } else if (yr && typeof list === "string") {
+        addDate(list.trim());
+      }
+    }
+  }
+
+  // Source 2: legacy busySlots marked with source === "partner_break" (or full-day >= 8 self-blocked slots)
+  for (const [dk, slotMap] of Object.entries(busySlotsByDate)) {
+    const selfBlocked = Object.values(slotMap).filter((r) => !hasCustomerBookingInSlot(r));
+    if (selfBlocked.length === 0) continue;
+    const isBreak =
+      selfBlocked.some((r) => r.source === "partner_break") || selfBlocked.length >= 8;
+    if (isBreak) addDate(dk);
+  }
+
+  const exemptDateSet = new Set<string>();
+  for (const dateSet of byYear.values()) {
+    const sorted = Array.from(dateSet).sort();
+    sorted.slice(0, ANNUAL_BREAK_DAYS_QUOTA).forEach((dk) => exemptDateSet.add(dk));
+  }
+
+  const used = byYear.get(year)?.size || 0;
+  return {
+    year,
+    quota: ANNUAL_BREAK_DAYS_QUOTA,
+    used,
+    remaining: Math.max(0, ANNUAL_BREAK_DAYS_QUOTA - used),
+    exemptDateSet,
+  };
+}
+
 export function calculateAvailabilityBreakdown(
   busySlotsByDate: Record<string, Record<number, BusySlotRecord>>,
   startKey?: string,
   endKey?: string,
+  partnerDoc?: PartnerDoc | null,
 ) {
   const window = getCycleWindow();
   const sKey = startKey || window.startKey;
   const eKey = endKey || window.endKey;
+  const { exemptDateSet } = getAnnualBreakSummary(busySlotsByDate, partnerDoc);
 
   const peakDayHours: Record<string, number> = {};
   const weekendDayHours: Record<string, number> = {};
@@ -244,12 +305,15 @@ export function calculateAvailabilityBreakdown(
 
   for (const [dateKey, slotMap] of Object.entries(busySlotsByDate)) {
     if (dateKey < sKey || dateKey > eKey) continue;
+    // Rank-protected break days (up to 75/year) never penalize peak/weekend unavailable hours
+    if (exemptDateSet.has(dateKey)) continue;
     const dateObj = parseDateKey(dateKey);
     const dayOfWeek = dateObj.getDay(); // 0=Sun, 6=Sat
     const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
 
     for (const rec of Object.values(slotMap)) {
       if (hasCustomerBookingInSlot(rec)) continue; // Customer bookings do not penalize availability rank
+      if (rec.source === "partner_break" && rec.exemptFromRank === true) continue;
       const hrs = rec.durationHours != null && rec.durationHours > 0 ? rec.durationHours : 1;
       if (!isWeekend && PEAK_SLOT_SET.has(rec.slotIndex)) {
         peakUnavailableHours = Math.round((peakUnavailableHours + hrs) * 100) / 100;
@@ -446,7 +510,7 @@ export function computePartnerTargetReport(params: {
           ? "Bronze"
           : "Starter";
 
-  // 3. Peak & Weekend unavailable hours marked in Calendar (excluding booked customer jobs)
+  // 3. Peak & Weekend unavailable hours marked in Calendar (excluding booked jobs & valid 75/yr break days)
   const {
     peakDayHours,
     weekendDayHours,
@@ -455,7 +519,7 @@ export function computePartnerTargetReport(params: {
     peakTier,
     weekendTier,
     availabilityRank,
-  } = calculateAvailabilityBreakdown(busySlotsByDate, startKey, endKey);
+  } = calculateAvailabilityBreakdown(busySlotsByDate, startKey, endKey, partnerDoc);
 
   // 4. Revisit error %
   const deliveredInCycle = bookings.filter((b) => {

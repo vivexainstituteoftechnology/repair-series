@@ -19,15 +19,24 @@ let activeRingSessionId = 0;
 export const NEW_BOOKING_CHANNEL_ID = "incoming-booking-v2";
 export const UPDATES_CHANNEL_ID = "booking-updates";
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
-});
+const IS_EXPO_GO =
+  Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+
+try {
+  if (!IS_EXPO_GO) {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowAlert: true,
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: true,
+      }),
+    });
+  }
+} catch (err) {
+  console.warn("Notifications handler skipped (Expo Go / unsupported runtime):", err);
+}
 
 const recentlyAlertedKeys = new Map<string, number>();
 const DEDUPE_WINDOW_MS = 45_000;
@@ -66,7 +75,7 @@ async function safeSetChannel(
 }
 
 export async function configureNotificationChannels(): Promise<void> {
-  if (Platform.OS !== "android") return;
+  if (Platform.OS !== "android" || IS_EXPO_GO) return;
   if (channelSetupPromise) return channelSetupPromise;
 
   channelSetupPromise = (async () => {

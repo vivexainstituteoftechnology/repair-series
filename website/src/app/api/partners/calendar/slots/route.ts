@@ -14,6 +14,8 @@ import {
 
 export const runtime = "nodejs";
 
+const ANNUAL_BREAK_DAYS_QUOTA = 75;
+
 export function OPTIONS(req: NextRequest) {
   return apiOptions(req);
 }
@@ -171,16 +173,40 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const techRef = db.doc(`technicians/${targetPartnerId}`);
+      const techSnap = await techRef.get();
+      const techData = (techSnap.data() || {}) as Record<string, unknown>;
+      const rawByYear =
+        techData.breakDatesByYear && typeof techData.breakDatesByYear === "object"
+          ? (techData.breakDatesByYear as Record<string, unknown>)
+          : {};
+      const breakDatesByYear: Record<string, string[]> = {};
+      for (const [yr, list] of Object.entries(rawByYear)) {
+        if (Array.isArray(list)) {
+          breakDatesByYear[yr] = Array.from(
+            new Set(list.map((v) => String(v || "").trim()).filter((v) => /^\d{4}-\d{2}-\d{2}$/.test(v))),
+          ).sort();
+        }
+      }
+
       const batch = db.batch();
       let skippedBookedSlots = 0;
       let skippedPastSlots = 0;
       let writtenSlots = 0;
+      const markedDateKeys: string[] = [];
 
       for (let i = 0; i < dayDiff; i += 1) {
         const dt = new Date(startUtc + i * 86400_000);
         const key = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(
           dt.getUTCDate(),
         ).padStart(2, "0")}`;
+        const yearKey = key.slice(0, 4);
+        const yearSet = new Set(breakDatesByYear[yearKey] || []);
+        const alreadyCounted = yearSet.has(key);
+        const projectedCount = alreadyCounted ? yearSet.size : yearSet.size + 1;
+        const exemptFromRank = projectedCount <= ANNUAL_BREAK_DAYS_QUOTA;
+        let wroteAnyForDay = false;
+
         for (let slotIndex = 1; slotIndex <= BOOKING_SLOT_COUNT; slotIndex += 1) {
           if (isSlotPastIst(key, slotIndex, nowMs)) {
             skippedPastSlots += 1;
@@ -202,9 +228,18 @@ export async function POST(req: NextRequest) {
             status: "busy",
             source: "partner_break",
             reason,
+            exemptFromRank,
+            breakYear: yearKey,
             updatedAt: FieldValue.serverTimestamp(),
           });
           writtenSlots += 1;
+          wroteAnyForDay = true;
+        }
+
+        if (wroteAnyForDay) {
+          yearSet.add(key);
+          breakDatesByYear[yearKey] = Array.from(yearSet).sort();
+          markedDateKeys.push(key);
         }
       }
 
@@ -219,13 +254,34 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const currentYear = todayIndia.slice(0, 4);
+      const breakDaysUsedThisYear = (breakDatesByYear[currentYear] || []).length;
+      const breakDaysRemainingThisYear = Math.max(0, ANNUAL_BREAK_DAYS_QUOTA - breakDaysUsedThisYear);
+
+      if (markedDateKeys.length > 0) {
+        batch.set(
+          techRef,
+          {
+            breakDatesByYear,
+            breakDaysYear: currentYear,
+            breakDaysUsedThisYear,
+            breakDaysQuota: ANNUAL_BREAK_DAYS_QUOTA,
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true },
+        );
+      }
+
       await batch.commit();
       return jsonWithCors(req, {
         ok: true,
-        daysMarked: dayDiff,
+        daysMarked: markedDateKeys.length || dayDiff,
         writtenSlots,
         skippedBookedSlots,
         skippedPastSlots,
+        breakDaysUsedThisYear,
+        breakDaysRemainingThisYear,
+        breakDaysQuota: ANNUAL_BREAK_DAYS_QUOTA,
       });
     }
 

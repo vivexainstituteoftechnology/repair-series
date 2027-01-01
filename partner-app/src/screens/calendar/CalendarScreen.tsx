@@ -35,9 +35,11 @@ import {
   togglePartnerSlotAvailability,
 } from "../../services/calendarService";
 import {
+  ANNUAL_BREAK_DAYS_QUOTA,
   RANK_LIMITS,
   computePartnerTargetReport,
   formatHourNumber,
+  getAnnualBreakSummary,
   simulateSlotAdjustmentRankImpact,
 } from "../../services/partnerMetrics";
 
@@ -181,8 +183,12 @@ export const CalendarScreen = ({ navigation }: any) => {
     return rows.sort((a, b) => b.dateKey.localeCompare(a.dateKey));
   }, [busySlotsByDate, t]);
 
-  const breakDaysUsed = unavailableHistory.filter((h) => h.blockedHours >= 8).length;
-  const breakDaysRemaining = Math.max(0, 30 - breakDaysUsed);
+  const annualBreakSummary = useMemo(
+    () => getAnnualBreakSummary(busySlotsByDate, partnerDoc),
+    [busySlotsByDate, partnerDoc],
+  );
+  const breakDaysUsed = annualBreakSummary.used;
+  const breakDaysRemaining = annualBreakSummary.remaining;
 
   const commitSlotToggle = async (slotIndex: number, currentlyAvailable: boolean) => {
     if (!partnerDoc?.id) return;
@@ -300,6 +306,13 @@ export const CalendarScreen = ({ navigation }: any) => {
     );
     const endKey = formatDateKey(end);
 
+    // Only warn about rank impact if this break exceeds the partner's 75 annual rank-protected break days
+    const willExceedQuota = breakDaysUsed + breakDaysCount > ANNUAL_BREAK_DAYS_QUOTA;
+    if (!willExceedQuota) {
+      await executeBreakApply(selectedDateKey, endKey);
+      return;
+    }
+
     const proposedChanges: Array<{ dateKey: string; slotIndex: number; makeUnavailable: boolean }> = [];
     for (let i = 0; i < breakDaysCount; i += 1) {
       const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
@@ -320,11 +333,8 @@ export const CalendarScreen = ({ navigation }: any) => {
     if (sim.addedPeakHours > 0 || sim.addedWeekendHours > 0) {
       setBreakModalVisible(false);
       setPendingWarning({
-        title: t("calendar.peakWarningTitle"),
-        body: t("calendar.peakWarningBody", {
-          slotType: t("calendar.peakSlotTag"),
-          added: formatHourNumber(sim.addedPeakHours + sim.addedWeekendHours),
-        }),
+        title: "Annual Break Quota Exceeded",
+        body: `Aap apne ${ANNUAL_BREAK_DAYS_QUOTA} yearly rank-protected break days se zyada le rahe hain. Extra days peak/weekend unavailable hours mein count honge.`,
         rankDropText: sim.dropsRank
           ? t("calendar.peakWarningRankDrop", {
               fromRank: sim.rankBefore,
@@ -553,9 +563,13 @@ export const CalendarScreen = ({ navigation }: any) => {
 
             {/* Break Days Footer Card */}
             <View style={styles.breakCard}>
-              <Text style={styles.breakCardLabel}>{t("calendar.breakDaysAvailable")}</Text>
+              <Text style={styles.breakCardLabel}>
+                Break Days Left: {breakDaysRemaining} / {ANNUAL_BREAK_DAYS_QUOTA} (This Year)
+              </Text>
               <Text style={styles.breakDaysCount}>{breakDaysRemaining}</Text>
-              <Text style={styles.breakDaysSub}>{t("calendar.applyBreakPastBlocked")}</Text>
+              <Text style={styles.breakDaysSub}>
+                Break lene par aapki rank par koi asar nahi padega ({ANNUAL_BREAK_DAYS_QUOTA} days/year).
+              </Text>
 
               <View style={styles.breakActionsRow}>
                 <Button

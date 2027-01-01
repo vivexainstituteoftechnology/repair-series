@@ -44,6 +44,8 @@ export interface BusySlotRecord {
   source?: string;
   reason?: string;
   durationHours?: number;
+  exemptFromRank?: boolean;
+  breakYear?: string;
 }
 
 export function hasCustomerBookingInSlot(record?: BusySlotRecord | null): boolean {
@@ -167,6 +169,8 @@ export function subscribePartnerBusySlots(
             d.durationHours != null && Number.isFinite(Number(d.durationHours))
               ? Number(d.durationHours)
               : undefined,
+          exemptFromRank: typeof d.exemptFromRank === "boolean" ? d.exemptFromRank : undefined,
+          breakYear: d.breakYear ? String(d.breakYear) : undefined,
         };
       });
       onChange(grouped);

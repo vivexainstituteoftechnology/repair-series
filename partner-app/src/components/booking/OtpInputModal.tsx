@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
+  Keyboard,
   Modal,
   View,
   Text,
@@ -52,6 +54,22 @@ export const OtpInputModal: React.FC<OtpInputModalProps> = ({
   const [resendInfo, setResendInfo] = useState<string | null>(null);
   const [fallbackBusy, setFallbackBusy] = useState(false);
   const [fallbackSentMsg, setFallbackSentMsg] = useState<string | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(Math.max(0, e.endCoordinates?.height || 0));
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (!visible) {
@@ -148,11 +166,17 @@ export const OtpInputModal: React.FC<OtpInputModalProps> = ({
       visible={visible}
       transparent
       animationType="slide"
+      statusBarTranslucent
       onRequestClose={handleClose}
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.overlay}
+        style={[
+          styles.overlay,
+          Platform.OS === "android" && keyboardHeight > 0
+            ? { paddingBottom: keyboardHeight }
+            : null,
+        ]}
       >
         <View style={styles.container}>
           <View style={styles.handle} />
@@ -169,13 +193,26 @@ export const OtpInputModal: React.FC<OtpInputModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingBottom: SPACING.sm }}
+          >
             {mode === "otp" ? (
               <>
                 <Text style={styles.title}>{t("jobDetail.otpTitle")}</Text>
                 <Text style={styles.subtitle}>
                   {t("jobDetail.otpSubtitle", { service: serviceTitle })}
                 </Text>
+
+                {sendingOtp ? (
+                  <View style={styles.infoBanner}>
+                    <ActivityIndicator size="small" color={COLORS.primary} />
+                    <Text style={[styles.infoText, { color: COLORS.primaryDark }]}>
+                      Sending Start OTP to customer...
+                    </Text>
+                  </View>
+                ) : null}
 
                 <View style={styles.inputContainer}>
                   <TextInput

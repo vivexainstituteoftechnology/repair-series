@@ -80,6 +80,7 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
   const [otpModalVisible, setOtpModalVisible] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
   const [checkingGps, setCheckingGps] = useState(false);
+  const lastVerifiedGpsRef = React.useRef<{ latitude: number; longitude: number; accuracy?: number } | null>(null);
   const [gpsStatusBanner, setGpsStatusBanner] = useState<{
     type: "error" | "ok";
     text: string;
@@ -366,37 +367,47 @@ export const JobDetailScreen = ({ route, navigation }: any) => {
       text: t("jobDetail.withinRadiusOk", { distance: gpsCheck.distanceMeters }),
       distanceMeters: gpsCheck.distanceMeters,
     });
+    if (gpsCheck.coords) {
+      lastVerifiedGpsRef.current = gpsCheck.coords;
+    }
 
-    // Mandatory order: Start Job -> Live Photo Capture -> OTP Verification -> Job Started
+    // Mandatory order: Start Job -> Live Photo Capture -> Auto-Send OTP -> OTP Verification -> Job Started
     setStartPhotoModalVisible(true);
   };
 
   const handleStartPhotoCaptured = async (photoUrl: string) => {
     setCapturedStartPhotoUrl(photoUrl);
     setStartPhotoModalVisible(false);
+    setOtpError(null);
+    // Open OTP popup immediately with a loading indicator while auto-sending OTP
+    setOtpModalVisible(true);
+    setSendingOtp(true);
 
-    const gpsCheck = await verifyPartnerWithinBookingRadius({
-      targetLat: destLat != null ? Number(destLat) : null,
-      targetLng: destLng != null ? Number(destLng) : null,
-      partnerId: partnerDoc?.id,
-    });
-    if (!gpsCheck.ok) {
-      Alert.alert(t("jobDetail.gpsTooFarTitle"), t("jobDetail.gpsRequiredBody"));
-      return;
+    let coords = lastVerifiedGpsRef.current;
+    if (!coords) {
+      const gpsCheck = await verifyPartnerWithinBookingRadius({
+        targetLat: destLat != null ? Number(destLat) : null,
+        targetLng: destLng != null ? Number(destLng) : null,
+        partnerId: partnerDoc?.id,
+      });
+      if (!gpsCheck.ok) {
+        setSendingOtp(false);
+        setOtpModalVisible(false);
+        Alert.alert(t("jobDetail.gpsTooFarTitle"), t("jobDetail.gpsRequiredBody"));
+        return;
+      }
+      coords = gpsCheck.coords || null;
+      if (coords) lastVerifiedGpsRef.current = coords;
     }
 
-    setSendingOtp(true);
-    const res = await sendStartOtp(booking.id, gpsCheck.coords);
+    const res = await sendStartOtp(booking.id, coords || undefined);
     setSendingOtp(false);
 
     if (!res.ok) {
       const errText = res.error || t("common.error");
+      setOtpError(errText);
       setGpsStatusBanner({ type: "error", text: errText });
-      Alert.alert(t("jobDetail.gpsTooFarTitle"), errText);
-      return;
     }
-
-    setOtpModalVisible(true);
   };
 
   const handleCloseVisitOnly = () => {
