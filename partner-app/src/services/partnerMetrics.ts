@@ -17,10 +17,66 @@ export type TargetMetricId =
   | "weekend_unavailable"
   | "revisit_error";
 
-export const RANK_LIMITS = {
-  weekdayPeak: { gold: 24, silver: 30, bronze: 36 },
-  weekend: { gold: 16, silver: 21, bronze: 31 },
+/**
+ * Single source of truth for Partner Rank Thresholds across TargetScreen,
+ * CancellationsDetail, RatingDetail, Availability checks, and PastRanks.
+ */
+export const RANK_THRESHOLDS = {
+  gold: {
+    ratingMin: 4.8,
+    cancellationsMax: 2,
+    peakUnavailableMax: 24,
+    weekendUnavailableMax: 16,
+    revisitErrorMax: 4,
+  },
+  silver: {
+    ratingMin: 4.7,
+    cancellationsMax: 3,
+    peakUnavailableMax: 30,
+    weekendUnavailableMax: 21,
+    revisitErrorMax: 6,
+  },
+  bronze: {
+    ratingMin: 4.6,
+    cancellationsMax: 5,
+    peakUnavailableMax: 36,
+    weekendUnavailableMax: 31,
+    revisitErrorMax: 9,
+  },
 } as const;
+
+export const RANK_LIMITS = {
+  weekdayPeak: {
+    gold: RANK_THRESHOLDS.gold.peakUnavailableMax,
+    silver: RANK_THRESHOLDS.silver.peakUnavailableMax,
+    bronze: RANK_THRESHOLDS.bronze.peakUnavailableMax,
+  },
+  weekend: {
+    gold: RANK_THRESHOLDS.gold.weekendUnavailableMax,
+    silver: RANK_THRESHOLDS.silver.weekendUnavailableMax,
+    bronze: RANK_THRESHOLDS.bronze.weekendUnavailableMax,
+  },
+} as const;
+
+export interface PartnerReviewItem {
+  id: string;
+  rating: number;
+  comment: string;
+  dateLabel: string;
+  bookingId: string;
+}
+
+export interface PastRankCycleItem {
+  id: string;
+  rank: PartnerRankTier;
+  periodLabel: string;
+  isCurrent?: boolean;
+  rating?: number | null;
+  cancellations?: number | null;
+  peakUnavailableHours?: number | null;
+  weekendUnavailableHours?: number | null;
+  revisitErrorPct?: number | null;
+}
 
 export interface TargetMetricSummary {
   id: TargetMetricId;
@@ -30,6 +86,7 @@ export interface TargetMetricSummary {
   numericValue: number;
   unitLabel: string;
   meetsBronze: boolean;
+  meetsActiveRank: boolean;
   achievedTier: PartnerRankTier;
   goldLimitLabel: string;
   silverLimitLabel: string;
@@ -43,6 +100,7 @@ export interface PartnerTargetReport {
   cycleLabel: string;
   nextReviewLabel: string;
   currentRank: PartnerRankTier;
+  activeThresholdTier: "gold" | "silver" | "bronze";
   availabilityRank: PartnerRankTier;
   peakTier: PartnerRankTier;
   weekendTier: PartnerRankTier;
@@ -52,8 +110,16 @@ export interface PartnerTargetReport {
   motivationText: string;
   metrics: TargetMetricSummary[];
   recentRatings: number[];
+  ratedReviews: PartnerReviewItem[];
+  pendingRatingsCount: number;
   completedInCycle: number;
   revisitCount: number;
+  pastRanks: PastRankCycleItem[];
+  lifetimeRankCounts: {
+    bronze: number;
+    silver: number;
+    gold: number;
+  };
 }
 
 const PEAK_SLOT_SET = new Set(PARTNER_DAY_SLOTS.filter((s) => s.isPeak).map((s) => s.slotIndex));
@@ -61,6 +127,13 @@ const PEAK_SLOT_SET = new Set(PARTNER_DAY_SLOTS.filter((s) => s.isPeak).map((s) 
 function toDateMs(raw: any): number {
   if (!raw) return 0;
   if (typeof raw === "object" && typeof raw.seconds === "number") return raw.seconds * 1000;
+  if (typeof raw === "object" && typeof raw.toMillis === "function") {
+    try {
+      return raw.toMillis();
+    } catch {
+      return 0;
+    }
+  }
   const parsed = Date.parse(String(raw));
   return Number.isFinite(parsed) ? parsed : 0;
 }
@@ -88,22 +161,34 @@ export function getCycleWindow(now = new Date()): {
   const end =
     day >= 28
       ? new Date(now.getFullYear(), now.getMonth() + 1, 27, 23, 59, 59)
-      : new Date(now.getFullYear(), now.getMonth(), 27, 23, 59, 59);
+      : new Date(now.getFullYear(), now.getMonth() - 0, 27, 23, 59, 59);
 
-  const fmtShort = (d: Date) =>
-    d.toLocaleDateString("en-IN", { day: "2-digit", month: "long" });
+  const fmtLong = (d: Date) =>
+    d.toLocaleDateString("en-IN", { day: "numeric", month: "long" });
   return {
     start,
     end,
     startKey: formatDateKey(start),
     endKey: formatDateKey(end),
-    cycleLabel: `${fmtShort(start)} - ${fmtShort(end)}`,
+    cycleLabel: `${fmtLong(start)} - ${fmtLong(end)}`,
     nextReviewLabel: dFormatShort(end),
   };
 }
 
 function dFormatShort(d: Date): string {
-  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+function formatCancelledDateTime(b: BookingDoc): string {
+  const rawDate = String(b.scheduledDate || "").trim();
+  const rawTime = String(b.scheduledTime || "").trim();
+  const parsed = rawDate ? parseDateKey(rawDate) : null;
+  const datePart =
+    parsed && !Number.isNaN(parsed.getTime())
+      ? parsed.toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+      : rawDate || "Recent";
+  const timePart = rawTime ? rawTime.split("-")[0].trim().toLowerCase() : "";
+  return timePart ? `${datePart}, ${timePart}` : datePart;
 }
 
 export function tierRankOrder(t: PartnerRankTier): number {
@@ -111,6 +196,14 @@ export function tierRankOrder(t: PartnerRankTier): number {
   if (t === "Silver") return 2;
   if (t === "Bronze") return 1;
   return 0;
+}
+
+function normalizeRankTier(raw: unknown): PartnerRankTier {
+  const s = String(raw || "").trim().toLowerCase();
+  if (s === "gold") return "Gold";
+  if (s === "silver") return "Silver";
+  if (s === "bronze") return "Bronze";
+  return "Starter";
 }
 
 export function weakerRankTier(tiers: PartnerRankTier[]): PartnerRankTier {
@@ -122,16 +215,16 @@ export function weakerRankTier(tiers: PartnerRankTier[]): PartnerRankTier {
 }
 
 export function rankForWeekdayPeakHours(hours: number): PartnerRankTier {
-  if (hours <= RANK_LIMITS.weekdayPeak.gold) return "Gold";
-  if (hours <= RANK_LIMITS.weekdayPeak.silver) return "Silver";
-  if (hours <= RANK_LIMITS.weekdayPeak.bronze) return "Bronze";
+  if (hours <= RANK_THRESHOLDS.gold.peakUnavailableMax) return "Gold";
+  if (hours <= RANK_THRESHOLDS.silver.peakUnavailableMax) return "Silver";
+  if (hours <= RANK_THRESHOLDS.bronze.peakUnavailableMax) return "Bronze";
   return "Starter";
 }
 
 export function rankForWeekendHours(hours: number): PartnerRankTier {
-  if (hours <= RANK_LIMITS.weekend.gold) return "Gold";
-  if (hours <= RANK_LIMITS.weekend.silver) return "Silver";
-  if (hours <= RANK_LIMITS.weekend.bronze) return "Bronze";
+  if (hours <= RANK_THRESHOLDS.gold.weekendUnavailableMax) return "Gold";
+  if (hours <= RANK_THRESHOLDS.silver.weekendUnavailableMax) return "Silver";
+  if (hours <= RANK_THRESHOLDS.bronze.weekendUnavailableMax) return "Bronze";
   return "Starter";
 }
 
@@ -266,8 +359,16 @@ export function computePartnerTargetReport(params: {
   const startMs = start.getTime();
   const endMs = end.getTime();
 
-  // 1. Rating (new partners with 0 ratings are not penalized below Gold on availability metrics)
-  const ratedBookings = bookings.filter((b) => Number(b.customerRating ?? b.rating ?? 0) > 0);
+  // 1. Rating (last 50 rated jobs; new partners with 0 ratings default to Gold tier eligibility)
+  const ratedBookings = bookings
+    .filter((b) => Number(b.customerRating ?? b.rating ?? 0) > 0)
+    .sort(
+      (a, b) =>
+        toDateMs(b.completedAt || b.updatedAt || b.createdAt) -
+        toDateMs(a.completedAt || a.updatedAt || a.createdAt),
+    )
+    .slice(0, 50);
+
   const hasDocRating = Number(partnerDoc?.ratingCount || 0) > 0 && Number(partnerDoc?.rating || 0) > 0;
   const avgFromBookings =
     ratedBookings.length > 0
@@ -277,36 +378,73 @@ export function computePartnerTargetReport(params: {
   const ratingVal = hasDocRating
     ? Number(partnerDoc?.rating || 0)
     : avgFromBookings > 0
-      ? Math.round(avgFromBookings * 10) / 10
+      ? Math.round(avgFromBookings * 100) / 100
       : 0;
   const ratingCount = Math.max(Number(partnerDoc?.ratingCount || 0), ratedBookings.length);
   const recentRatings = ratedBookings
-    .slice(0, 10)
+    .slice(0, 8)
     .map((b) => Math.round(Number(b.customerRating ?? b.rating ?? 5) * 10) / 10);
+
+  const ratedReviews: PartnerReviewItem[] = ratedBookings.map((b) => {
+    const score = Math.round(Number(b.customerRating ?? b.rating ?? 5) * 10) / 10;
+    const rawComment = String(
+      (b as any).customerReview || (b as any).reviewComment || (b as any).ratingComment || (b as any).feedback || "",
+    ).trim();
+    const dateMs = toDateMs(b.completedAt || b.updatedAt || b.createdAt);
+    const dateLabel = dateMs
+      ? new Date(dateMs).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+      : String(b.scheduledDate || "");
+    return {
+      id: b.id,
+      rating: score,
+      comment: rawComment,
+      dateLabel,
+      bookingId: b.id,
+    };
+  });
+
+  // Recently completed jobs within the 96-hour reflection window still awaiting rating display
+  const ninetySixHoursAgo = Date.now() - 96 * 60 * 60 * 1000;
+  const pendingRatingsCount = bookings.filter((b) => {
+    const st = String(b.status || "").toLowerCase();
+    if (st !== "completed") return false;
+    if (Number(b.customerRating ?? b.rating ?? 0) > 0) return false;
+    const ms = toDateMs(b.completedAt || b.updatedAt || b.createdAt);
+    return ms >= ninetySixHoursAgo;
+  }).length;
 
   const ratingTier: PartnerRankTier =
     ratingCount === 0
       ? "Gold"
-      : ratingVal >= 4.8
+      : ratingVal >= RANK_THRESHOLDS.gold.ratingMin
         ? "Gold"
-        : ratingVal >= 4.7
+        : ratingVal >= RANK_THRESHOLDS.silver.ratingMin
           ? "Silver"
-          : ratingVal >= 4.6
+          : ratingVal >= RANK_THRESHOLDS.bronze.ratingMin
             ? "Bronze"
             : "Starter";
 
-  // 2. Cancellations in cycle
-  const cancelledInCycle = bookings.filter((b) => {
-    const st = String(b.status || "").toLowerCase();
-    if (st !== "cancelled") return false;
-    const by = String(b.cancelledBy || "").toLowerCase();
-    if (by && by !== "partner" && by !== "technician") return false;
-    const ms = toDateMs(b.updatedAt || b.createdAt);
-    return ms === 0 || (ms >= startMs && ms <= endMs);
-  });
+  // 2. Cancellations in cycle (partner-initiated only)
+  const cancelledInCycle = bookings
+    .filter((b) => {
+      const st = String(b.status || "").toLowerCase();
+      if (st !== "cancelled") return false;
+      const by = String(b.cancelledBy || "").toLowerCase();
+      if (by && by !== "partner" && by !== "technician") return false;
+      const ms = toDateMs(b.updatedAt || b.createdAt);
+      return ms === 0 || (ms >= startMs && ms <= endMs);
+    })
+    .sort((a, b) => toDateMs(b.updatedAt || b.createdAt) - toDateMs(a.updatedAt || a.createdAt));
+
   const cancelCount = cancelledInCycle.length;
   const cancelTier: PartnerRankTier =
-    cancelCount <= 2 ? "Gold" : cancelCount <= 3 ? "Silver" : cancelCount <= 5 ? "Bronze" : "Starter";
+    cancelCount <= RANK_THRESHOLDS.gold.cancellationsMax
+      ? "Gold"
+      : cancelCount <= RANK_THRESHOLDS.silver.cancellationsMax
+        ? "Silver"
+        : cancelCount <= RANK_THRESHOLDS.bronze.cancellationsMax
+          ? "Bronze"
+          : "Starter";
 
   // 3. Peak & Weekend unavailable hours marked in Calendar (excluding booked customer jobs)
   const {
@@ -334,7 +472,13 @@ export function computePartnerTargetReport(params: {
       ? Math.round((revisitCount / completedInCycle) * 1000) / 10
       : 0;
   const revisitTier: PartnerRankTier =
-    revisitPct <= 4 ? "Gold" : revisitPct <= 6 ? "Silver" : revisitPct <= 9 ? "Bronze" : "Starter";
+    revisitPct <= RANK_THRESHOLDS.gold.revisitErrorMax
+      ? "Gold"
+      : revisitPct <= RANK_THRESHOLDS.silver.revisitErrorMax
+        ? "Silver"
+        : revisitPct <= RANK_THRESHOLDS.bronze.revisitErrorMax
+          ? "Bronze"
+          : "Starter";
 
   // Weakest metric governs overall rank
   const currentRank = weakerRankTier([
@@ -344,6 +488,15 @@ export function computePartnerTargetReport(params: {
     weekendTier,
     revisitTier,
   ]);
+
+  // Active threshold tier shown on TargetScreen metric cards (Starter aims for Bronze)
+  const activeThresholdTier: "gold" | "silver" | "bronze" =
+    currentRank === "Gold"
+      ? "gold"
+      : currentRank === "Silver"
+        ? "silver"
+        : "bronze";
+  const activeLimits = RANK_THRESHOLDS[activeThresholdTier];
 
   const nextRank: PartnerRankTier | null =
     currentRank === "Gold"
@@ -372,90 +525,109 @@ export function computePartnerTargetReport(params: {
 
   const peakFormatted = formatHourNumber(peakUnavailableHours);
   const weekendFormatted = formatHourNumber(weekendUnavailableHours);
+  const activeRankWord = activeThresholdTier;
 
   const metrics: TargetMetricSummary[] = [
     {
       id: "rating",
       title: "Rating",
-      targetHint: "Keep 4.6 or above",
-      displayValue: ratingCount > 0 ? ratingVal.toFixed(1) : "New",
+      targetHint: `${activeLimits.ratingMin} ya usse upar rakhein`,
+      displayValue: ratingCount > 0 ? ratingVal.toFixed(ratingVal % 1 === 0 ? 1 : 2) : "New",
       numericValue: ratingVal,
-      unitLabel: ratingCount > 0 ? `${ratingVal.toFixed(1)} rating (${ratingCount} jobs)` : "No ratings yet",
+      unitLabel: ratingCount > 0 ? `${ratingVal.toFixed(2)} rating (${ratingCount} jobs)` : "No ratings yet",
       meetsBronze: ratingTier !== "Starter",
+      meetsActiveRank: ratingCount === 0 || ratingVal >= activeLimits.ratingMin,
       achievedTier: ratingTier,
-      goldLimitLabel: "Keep 4.8 or above for Gold",
-      silverLimitLabel: "Keep 4.7 or above for Silver",
-      bronzeLimitLabel: "Keep 4.6 or above for Bronze",
+      goldLimitLabel: `Keep ${RANK_THRESHOLDS.gold.ratingMin} or above for Gold`,
+      silverLimitLabel: `Keep ${RANK_THRESHOLDS.silver.ratingMin} or above for Silver`,
+      bronzeLimitLabel: `Keep ${RANK_THRESHOLDS.bronze.ratingMin} or above for Bronze`,
       statusBanner:
         ratingCount === 0
           ? "Deliver quality doorstep service to collect verified 5-star customer reviews."
-          : ratingTier !== "Starter"
-            ? "Customer rating meets partner quality standards"
-            : "Rating is below Bronze target. Focus on SOP quality & arrival punctuality.",
-      items: ratedBookings.slice(0, 10).map((b) => ({
-        id: b.id,
-        title: b.serviceName || "Completed Service",
-        subtitle: b.scheduledDate || "Completed job",
-        value: `★ ${Number(b.customerRating ?? b.rating ?? 5).toFixed(1)}`,
-        bookingId: b.id,
+          : ratingVal >= activeLimits.ratingMin
+            ? `Rating meets ${activeRankWord} rank limit`
+            : `Rating is below ${activeRankWord} target (${activeLimits.ratingMin}+). Focus on SOP quality & punctuality.`,
+      items: ratedReviews.map((r) => ({
+        id: r.id,
+        title: "Verified customer",
+        subtitle: r.comment,
+        value: String(r.rating),
+        bookingId: r.bookingId,
       })),
       faqs: [
         {
-          question: "When does a customer's rating reflect on my profile?",
-          answer: "Verified customer ratings update automatically after job completion and settlement.",
+          question: "Customer ki rating profile mein kab dikhne lagti hai?",
+          answer: "Aapke profile mein dikhne mein 48 se 96 ghante lagte hain.",
         },
         {
-          question: "How is my partner rating calculated?",
-          answer: "We compute the average of customer ratings across your recent rated Repair Series jobs.",
+          question: "Rating kaise calculate hoti hai?",
+          answer: "We count the average rating from your last 50 rated jobs.",
+        },
+        {
+          question: "Rating sudharne ke tips",
+          answer:
+            "• Always wear Repair Series uniform while delivering a job.\n• Arrive at the customer's location on time.\n• Use genuine and good quality products.\n• Follow all training SOPs during the job.",
         },
       ],
     },
     {
       id: "cancellations",
       title: "Cancellations",
-      targetHint: "Keep 5 or below",
+      targetHint: `${activeLimits.cancellationsMax} ya usse neeche rakhein`,
       displayValue: String(cancelCount),
       numericValue: cancelCount,
       unitLabel: `${cancelCount} cancellation${cancelCount === 1 ? "" : "s"}`,
       meetsBronze: cancelTier !== "Starter",
+      meetsActiveRank: cancelCount <= activeLimits.cancellationsMax,
       achievedTier: cancelTier,
-      goldLimitLabel: "Keep 2 or below for Gold",
-      silverLimitLabel: "Keep 3 or below for Silver",
-      bronzeLimitLabel: "Keep 5 or below for Bronze",
+      goldLimitLabel: `Keep ${RANK_THRESHOLDS.gold.cancellationsMax} or below for Gold`,
+      silverLimitLabel: `Keep ${RANK_THRESHOLDS.silver.cancellationsMax} or below for Silver`,
+      bronzeLimitLabel: `Keep ${RANK_THRESHOLDS.bronze.cancellationsMax} or below for Bronze`,
       statusBanner:
-        cancelTier !== "Starter"
-          ? `Cancellations are under ${cancelTier.toLowerCase()} rank limit`
-          : "Cancellations exceed rank threshold. Only decline/cancel in genuine emergencies.",
+        cancelCount <= activeLimits.cancellationsMax
+          ? `Cancellations are under ${activeRankWord} rank limit`
+          : `Cancellations exceeded ${activeRankWord} rank limit (${activeLimits.cancellationsMax} max).`,
       items: cancelledInCycle.map((b) => ({
         id: b.id,
-        title: `${b.scheduledDate || "Recent"} · ${b.scheduledTime || ""}`,
+        title: formatCancelledDateTime(b),
         subtitle: b.customerName || b.serviceName || "Cancelled job",
         bookingId: b.id,
       })),
       faqs: [
         {
-          question: "Why is minimizing cancellations important?",
+          question: "Cancel ki gayi jobs ko kam karna kyun zaroori hai?",
           answer:
-            "Lower cancellations keep customers confident in Repair Series and boost your priority for high-value jobs.",
+            "Kam cancellations se aapki adhik kamai ke mauke badhaate hain aur aapki rank banaye rakhne mein madad hoti hai.",
+        },
+        {
+          question: "Kaun si jobs ko cancellations ke roop mein gina jaata hai?",
+          answer:
+            "Partner dwara cancel ki gayi bookings ya customer doorstep par na pahunchne (no-show) wali jobs ko cancellation count mein gina jaata hai. Customer dwara cancel ki gayi bookings aapki rank par asar nahi daalti.",
+        },
+        {
+          question: "Cancellations kam karne ke tips",
+          answer:
+            "• Apna Calendar pehle se update rakhein aur unavailable slots block kar dein.\n• Job accept karne se pehle date, time slot aur distance zaroor check karein.\n• Time par nikal kar customer ke doorstep par pahunchein.",
         },
       ],
     },
     {
       id: "peak_unavailable",
       title: "Peak unavailable hours",
-      targetHint: "Keep 36 or below",
+      targetHint: `${activeLimits.peakUnavailableMax} ya usse neeche rakhein`,
       displayValue: peakFormatted,
       numericValue: peakUnavailableHours,
       unitLabel: `${peakFormatted} peak unavailable hours`,
       meetsBronze: peakTier !== "Starter",
+      meetsActiveRank: peakUnavailableHours <= activeLimits.peakUnavailableMax,
       achievedTier: peakTier,
-      goldLimitLabel: "Keep 24 or below for Gold",
-      silverLimitLabel: "Keep 30 or below for Silver",
-      bronzeLimitLabel: "Keep 36 or below for Bronze",
+      goldLimitLabel: `Keep ${RANK_THRESHOLDS.gold.peakUnavailableMax} or below for Gold`,
+      silverLimitLabel: `Keep ${RANK_THRESHOLDS.silver.peakUnavailableMax} or below for Silver`,
+      bronzeLimitLabel: `Keep ${RANK_THRESHOLDS.bronze.peakUnavailableMax} or below for Bronze`,
       statusBanner:
-        peakTier !== "Starter"
-          ? `Peak unavailable hours are under ${peakTier.toLowerCase()} rank limit`
-          : "Peak weekday unavailability exceeded Bronze limit (36h). Open 9 AM-12 PM or 2 PM-5 PM slots.",
+        peakUnavailableHours <= activeLimits.peakUnavailableMax
+          ? `Peak unavailable hours are under ${activeRankWord} rank limit`
+          : `Peak weekday unavailability exceeded ${activeRankWord} limit (${activeLimits.peakUnavailableMax}h). Open 9 AM–12 PM or 2 PM–5 PM slots.`,
       items: Object.entries(peakDayHours)
         .sort(([a], [b]) => b.localeCompare(a))
         .map(([dk, hrs]) => ({
@@ -475,19 +647,20 @@ export function computePartnerTargetReport(params: {
     {
       id: "weekend_unavailable",
       title: "Weekend unavailable hours",
-      targetHint: "Keep 31 or below",
+      targetHint: `${activeLimits.weekendUnavailableMax} ya usse neeche rakhein`,
       displayValue: weekendFormatted,
       numericValue: weekendUnavailableHours,
       unitLabel: `${weekendFormatted} weekend unavailable hours`,
       meetsBronze: weekendTier !== "Starter",
+      meetsActiveRank: weekendUnavailableHours <= activeLimits.weekendUnavailableMax,
       achievedTier: weekendTier,
-      goldLimitLabel: "Keep 16 or below for Gold",
-      silverLimitLabel: "Keep 21 or below for Silver",
-      bronzeLimitLabel: "Keep 31 or below for Bronze",
+      goldLimitLabel: `Keep ${RANK_THRESHOLDS.gold.weekendUnavailableMax} or below for Gold`,
+      silverLimitLabel: `Keep ${RANK_THRESHOLDS.silver.weekendUnavailableMax} or below for Silver`,
+      bronzeLimitLabel: `Keep ${RANK_THRESHOLDS.bronze.weekendUnavailableMax} or below for Bronze`,
       statusBanner:
-        weekendTier !== "Starter"
-          ? `Unavailable hours are under ${weekendTier.toLowerCase()} rank limit`
-          : "Weekend unavailability exceeded Bronze limit (31h). Stay available on Sat/Sun to protect your rank.",
+        weekendUnavailableHours <= activeLimits.weekendUnavailableMax
+          ? `Unavailable hours are under ${activeRankWord} rank limit`
+          : `Weekend unavailability exceeded ${activeRankWord} limit (${activeLimits.weekendUnavailableMax}h). Stay available on Sat/Sun to protect your rank.`,
       items: Object.entries(weekendDayHours)
         .sort(([a], [b]) => b.localeCompare(a))
         .map(([dk, hrs]) => ({
@@ -507,19 +680,20 @@ export function computePartnerTargetReport(params: {
     {
       id: "revisit_error",
       title: "Revisit error %",
-      targetHint: "Keep 9% or below",
+      targetHint: `${activeLimits.revisitErrorMax}% ya usse neeche rakhein`,
       displayValue: `${revisitPct}%`,
       numericValue: revisitPct,
       unitLabel: `${revisitPct}% revisit error`,
       meetsBronze: revisitTier !== "Starter",
+      meetsActiveRank: revisitPct <= activeLimits.revisitErrorMax,
       achievedTier: revisitTier,
-      goldLimitLabel: "Keep 4% or below for Gold",
-      silverLimitLabel: "Keep 6% or below for Silver",
-      bronzeLimitLabel: "Keep 9% or below for Bronze",
+      goldLimitLabel: `Keep ${RANK_THRESHOLDS.gold.revisitErrorMax}% or below for Gold`,
+      silverLimitLabel: `Keep ${RANK_THRESHOLDS.silver.revisitErrorMax}% or below for Silver`,
+      bronzeLimitLabel: `Keep ${RANK_THRESHOLDS.bronze.revisitErrorMax}% or below for Bronze`,
       statusBanner:
-        revisitTier !== "Starter"
-          ? `Revisit errors are under ${revisitTier.toLowerCase()} rank limit`
-          : "Revisit ratio exceeded target. Double-check repairs before marking a job completed.",
+        revisitPct <= activeLimits.revisitErrorMax
+          ? `Revisit errors are under ${activeRankWord} rank limit`
+          : `Revisit ratio exceeded ${activeRankWord} target (${activeLimits.revisitErrorMax}%). Double-check repairs before marking a job completed.`,
       items: revisitBookings.map((b) => ({
         id: b.id,
         title: b.serviceName || "Revisit Job",
@@ -537,10 +711,51 @@ export function computePartnerTargetReport(params: {
     },
   ];
 
+  // Build real past ranks history from Firestore partnerDoc.rankHistory + current cycle
+  const rawHistory = Array.isArray((partnerDoc as any)?.rankHistory)
+    ? ((partnerDoc as any).rankHistory as Array<Record<string, unknown>>)
+    : [];
+
+  const historicalItems: PastRankCycleItem[] = rawHistory
+    .map((entry, idx) => ({
+      id: String(entry.id || `hist-${idx}`),
+      rank: normalizeRankTier(entry.rank || entry.tier),
+      periodLabel: String(entry.periodLabel || entry.cycleLabel || entry.range || "Past cycle"),
+      isCurrent: Boolean(entry.isCurrent),
+      rating: entry.rating != null ? Number(entry.rating) : null,
+      cancellations: entry.cancellations != null ? Number(entry.cancellations) : null,
+      peakUnavailableHours:
+        entry.peakUnavailableHours != null ? Number(entry.peakUnavailableHours) : null,
+      weekendUnavailableHours:
+        entry.weekendUnavailableHours != null ? Number(entry.weekendUnavailableHours) : null,
+      revisitErrorPct: entry.revisitErrorPct != null ? Number(entry.revisitErrorPct) : null,
+    }))
+    .filter((entry) => entry.periodLabel && !entry.isCurrent);
+
+  const currentCycleItem: PastRankCycleItem = {
+    id: `current-${startKey}`,
+    rank: currentRank,
+    periodLabel: `${dFormatShort(start)} - present`,
+    isCurrent: true,
+    rating: ratingCount > 0 ? Number(ratingVal.toFixed(2)) : null,
+    cancellations: cancelCount,
+    peakUnavailableHours,
+    weekendUnavailableHours,
+    revisitErrorPct: revisitPct,
+  };
+
+  const pastRanks: PastRankCycleItem[] = [currentCycleItem, ...historicalItems];
+  const lifetimeRankCounts = {
+    bronze: pastRanks.filter((r) => r.rank === "Bronze").length,
+    silver: pastRanks.filter((r) => r.rank === "Silver").length,
+    gold: pastRanks.filter((r) => r.rank === "Gold").length,
+  };
+
   return {
     cycleLabel,
     nextReviewLabel,
     currentRank,
+    activeThresholdTier,
     availabilityRank,
     peakTier,
     weekendTier,
@@ -550,7 +765,11 @@ export function computePartnerTargetReport(params: {
     motivationText,
     metrics,
     recentRatings,
+    ratedReviews,
+    pendingRatingsCount,
     completedInCycle,
     revisitCount,
+    pastRanks,
+    lifetimeRankCounts,
   };
 }

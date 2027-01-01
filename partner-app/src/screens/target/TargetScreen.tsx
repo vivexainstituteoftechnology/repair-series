@@ -21,6 +21,7 @@ import {
 } from "../../services/calendarService";
 import {
   PartnerRankTier,
+  RANK_THRESHOLDS,
   computePartnerTargetReport,
   formatHourNumber,
 } from "../../services/partnerMetrics";
@@ -168,9 +169,9 @@ export const TargetScreen = ({ navigation }: any) => {
 
               <View style={styles.metricValRow}>
                 <Ionicons
-                  name={m.meetsBronze ? "checkmark-circle" : "alert-circle"}
+                  name={m.meetsActiveRank ? "checkmark-circle" : "alert-circle"}
                   size={20}
-                  color={m.meetsBronze ? COLORS.successDark : COLORS.warningDark}
+                  color={m.meetsActiveRank ? "#059669" : COLORS.warningDark}
                 />
                 <Text style={styles.metricBigVal}>{m.displayValue}</Text>
               </View>
@@ -187,7 +188,7 @@ export const TargetScreen = ({ navigation }: any) => {
           >
             <View style={styles.linkLeft}>
               <Ionicons name="information-circle-outline" size={20} color={COLORS.text} />
-              <Text style={styles.linkText}>{t("target.howRanksWork")}</Text>
+              <Text style={styles.linkText}>Rank kaise kaam karti hai?</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
           </TouchableOpacity>
@@ -195,13 +196,13 @@ export const TargetScreen = ({ navigation }: any) => {
           <View style={styles.divider} />
 
           <TouchableOpacity
-            onPress={() => navigateToRoute("Calendar", undefined, navigation)}
+            onPress={() => navigateToRoute("PastRanks", undefined, navigation)}
             style={styles.linkRow}
             activeOpacity={0.75}
           >
             <View style={styles.linkLeft}>
-              <Ionicons name="calendar-outline" size={20} color={COLORS.primary} />
-              <Text style={styles.linkText}>{t("target.manageCalendar")}</Text>
+              <Ionicons name="time-outline" size={20} color={COLORS.text} />
+              <Text style={styles.linkText}>Pichali rank dekhein</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
           </TouchableOpacity>
@@ -263,12 +264,30 @@ export const TargetScreen = ({ navigation }: any) => {
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>{t("target.howRanksWork")}</Text>
+              <Text style={styles.modalTitle}>Rank kaise kaam karti hai?</Text>
               <TouchableOpacity onPress={() => setRankInfoVisible(false)}>
                 <Ionicons name="close" size={22} color={COLORS.text} />
               </TouchableOpacity>
             </View>
-            <Text style={styles.rankInfoBody}>{t("target.weakestRankRule")}</Text>
+            <Text style={styles.rankInfoBody}>
+              Aapki overall rank sabse kam performance wale metric se decide hoti hai.
+            </Text>
+            <View style={{ gap: 8, marginTop: 6 }}>
+              {(
+                [
+                  { label: "Gold", limits: RANK_THRESHOLDS.gold, bg: "#FEF9C3", color: "#854D0E" },
+                  { label: "Silver", limits: RANK_THRESHOLDS.silver, bg: "#F1F5F9", color: "#334155" },
+                  { label: "Bronze", limits: RANK_THRESHOLDS.bronze, bg: "#FDE7DD", color: "#9A4206" },
+                ] as const
+              ).map((row) => (
+                <View key={row.label} style={[styles.rewardItem, { backgroundColor: row.bg }]}>
+                  <Text style={[styles.rewardTier, { color: row.color }]}>{row.label} Partner</Text>
+                  <Text style={styles.rewardPerks}>
+                    Rating ≥ {row.limits.ratingMin} · Cancellations ≤ {row.limits.cancellationsMax} · Peak ≤ {row.limits.peakUnavailableMax}h · Weekend ≤ {row.limits.weekendUnavailableMax}h · Revisit ≤ {row.limits.revisitErrorMax}%
+                  </Text>
+                </View>
+              ))}
+            </View>
           </View>
         </View>
       </Modal>

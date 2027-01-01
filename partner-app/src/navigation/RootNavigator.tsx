@@ -21,6 +21,7 @@ import { MonthlyEarningsDetailScreen } from "../screens/earnings/MonthlyEarnings
 import { AlertsScreen } from "../screens/alerts/AlertsScreen";
 import { CalendarScreen } from "../screens/calendar/CalendarScreen";
 import { TargetMetricDetailScreen } from "../screens/target/TargetMetricDetailScreen";
+import { PastRanksScreen } from "../screens/target/PastRanksScreen";
 import { PartnerSupportScreen } from "../screens/profile/PartnerSupportScreen";
 import { AppSettingsScreen } from "../screens/profile/AppSettingsScreen";
 import { MyHubScreen } from "../screens/profile/MyHubScreen";
@@ -124,6 +125,11 @@ export const RootNavigator = () => {
             <Stack.Screen
               name="TargetMetricDetail"
               component={TargetMetricDetailScreen}
+              options={{ animation: "slide_from_right" }}
+            />
+            <Stack.Screen
+              name="PastRanks"
+              component={PastRanksScreen}
               options={{ animation: "slide_from_right" }}
             />
             <Stack.Screen

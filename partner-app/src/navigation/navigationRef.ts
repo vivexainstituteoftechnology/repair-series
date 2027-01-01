@@ -22,6 +22,7 @@ const ROOT_ROUTES: Record<string, string> = {
   banktransferdetail: "BankTransferDetail",
   monthlyearningsdetail: "MonthlyEarningsDetail",
   targetmetricdetail: "TargetMetricDetail",
+  pastranks: "PastRanks",
   myhub: "MyHub",
   appsettings: "AppSettings",
   partnersupport: "PartnerSupport",
