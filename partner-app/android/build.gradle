@@ -1,15 +1,5 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 
-ext {
-  set('react-native', [
-    versions: [
-      firebase: [
-        bom: '33.16.0',
-      ],
-    ],
-  ])
-}
-
 buildscript {
   repositories {
     google()
@@ -28,6 +18,18 @@ allprojects {
     google()
     mavenCentral()
     maven { url 'https://www.jitpack.io' }
+  }
+  configurations.all {
+    resolutionStrategy {
+      // Pin Firebase BOM to 33.16.0 (Kotlin 2.0/2.1 metadata) to stay compatible with Expo SDK 58 Kotlin 2.2.10.
+      eachDependency { details ->
+        if (details.requested.group == 'com.google.firebase' && details.requested.name == 'firebase-bom') {
+          details.useVersion '33.16.0'
+          details.because 'Prevent firebase-auth 25.0.0 (Kotlin 2.4.0 metadata) mismatch with Kotlin 2.2.10'
+        }
+      }
+      force 'com.google.firebase:firebase-bom:33.16.0'
+    }
   }
   plugins.withId("com.android.application") {
     android.defaultConfig.externalNativeBuild.cmake.arguments(
