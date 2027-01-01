@@ -74,6 +74,16 @@ export async function GET(req: NextRequest) {
       updatedAt: rawLauncher.updatedAt ?? null,
     };
 
+    const rawFeedback = (appCfg.postBookingFeedback && typeof appCfg.postBookingFeedback === "object"
+      ? appCfg.postBookingFeedback
+      : {}) as Record<string, unknown>;
+    const rawDelay = Number(rawFeedback.delayMinutes);
+    const postBookingFeedback = {
+      enabled: rawFeedback.enabled !== false,
+      formUrl: String(rawFeedback.formUrl || "https://forms.gle/VJU5mk8V69bfe4yv7").trim(),
+      delayMinutes: Number.isFinite(rawDelay) && rawDelay >= 1 && rawDelay <= 60 ? Math.round(rawDelay) : 3,
+    };
+
     const res = jsonWithCors(
       req,
       {
@@ -86,6 +96,7 @@ export async function GET(req: NextRequest) {
           partner: { url: partnerLogoUrl || null, updatedAt: partnerLogoUpdatedAt },
         },
         launcherIcons,
+        postBookingFeedback,
         featureFlags,
       },
       { status: 200 },

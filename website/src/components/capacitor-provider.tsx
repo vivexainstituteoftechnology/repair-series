@@ -32,6 +32,10 @@ export function CapacitorProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof window === "undefined" || !Capacitor.isNativePlatform()) return;
     setPushNavigationHandler((href) => {
+      if (/^https?:\/\//i.test(href)) {
+        window.open(href, "_blank", "noopener,noreferrer");
+        return;
+      }
       router.push(href);
     });
     return () => {
@@ -173,6 +177,10 @@ export function CapacitorProvider({ children }: { children: React.ReactNode }) {
               onClick={() => {
                 const href = foregroundToast.href;
                 setForegroundToast(null);
+                if (/^https?:\/\//i.test(href)) {
+                  window.open(href, "_blank", "noopener,noreferrer");
+                  return;
+                }
                 router.push(href);
               }}
             >

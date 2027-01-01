@@ -40,10 +40,14 @@ let lastHandledAction = { key: "", at: 0 };
 let navigationHandler: ((href: string) => void) | null = null;
 
 function resolveNotificationHref(data: Record<string, unknown> | undefined): string {
+  const type = String(data?.type || "").trim().toLowerCase();
+  const rawUrl = String(data?.url || data?.link || "").trim();
+  if (type === "post_booking_feedback" && /^https?:\/\//i.test(rawUrl)) {
+    return rawUrl;
+  }
   const bookingId = String(data?.bookingId || "").trim();
   if (bookingId) return bookingDetailHref(bookingId);
-  const rawUrl = String(data?.url || "").trim();
-  if (rawUrl.startsWith("/")) return rawUrl;
+  if (rawUrl.startsWith("/") || /^https?:\/\//i.test(rawUrl)) return rawUrl;
   return "/dashboard/bookings";
 }
 

@@ -65,6 +65,7 @@ import {
 } from "@/lib/catalog/slug";
 import { splitComingSoonByCategory, isEntityComingSoon } from "@/lib/catalog/coming-soon";
 import { ComingSoonNotice } from "@/components/coming-soon-notice";
+import { PostBookingFeedbackModal } from "@/components/feedback/post-booking-feedback-modal";
 import {
   filterHomeSectionsForPlatform,
   type HomeBannerDoc,
@@ -648,6 +649,9 @@ export function HomePageClient() {
         isOpen={isWallPanelModalOpen}
         onClose={() => setIsWallPanelModalOpen(false)}
       />
+
+      {/* Admin-Controlled Post-Booking Feedback Popup */}
+      <PostBookingFeedbackModal />
     </div>
   );
 }
