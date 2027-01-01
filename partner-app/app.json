@@ -50,6 +50,7 @@
       ]
     },
     "plugins": [
+      "./plugins/withFirebaseBomFix",
       "@react-native-firebase/app",
       "@react-native-firebase/auth",
       [
