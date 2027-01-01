@@ -23,6 +23,7 @@ export function PartnerBannersSettingsCard() {
   const [uploading, setUploading] = useState(false)
   const [draftTitle, setDraftTitle] = useState('')
   const [draftLink, setDraftLink] = useState('')
+  const [draftImageUrl, setDraftImageUrl] = useState('')
   const fileRef = useRef(null)
 
   useEffect(() => {
@@ -126,6 +127,33 @@ export function PartnerBannersSettingsCard() {
     }
   }
 
+  const handleAddByUrl = async () => {
+    const cleanUrl = draftImageUrl.trim()
+    if (!cleanUrl) {
+      toast.error('Please enter a banner image URL.')
+      return
+    }
+    if (!/^https?:\/\//i.test(cleanUrl)) {
+      toast.error('Image URL must start with https:// or http://')
+      return
+    }
+    const next = [
+      ...banners,
+      {
+        id: makeBannerId(),
+        imageUrl: cleanUrl,
+        title: draftTitle.trim(),
+        link: draftLink.trim(),
+        active: true,
+        order: banners.length,
+      },
+    ]
+    setDraftImageUrl('')
+    setDraftTitle('')
+    setDraftLink('')
+    await persistBanners(next, 'Partner banner added from URL!')
+  }
+
   const moveItem = (idx, dir) => {
     const targetIdx = idx + dir
     if (targetIdx < 0 || targetIdx >= banners.length) return
@@ -176,6 +204,28 @@ export function PartnerBannersSettingsCard() {
             disabled={uploading || saving}
           />
         </Field>
+        <div className="sm:col-span-2">
+          <Field label="Banner Image URL (or upload a file below)">
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input
+                type="url"
+                value={draftImageUrl}
+                onChange={(e) => setDraftImageUrl(e.target.value)}
+                placeholder="https://res.cloudinary.com/... or https://..."
+                disabled={uploading || saving}
+                className="flex-1"
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={uploading || saving || !draftImageUrl.trim()}
+                onClick={() => void handleAddByUrl()}
+              >
+                Add from URL
+              </Button>
+            </div>
+          </Field>
+        </div>
         <div className="sm:col-span-2 flex items-center justify-end">
           <input
             ref={fileRef}
