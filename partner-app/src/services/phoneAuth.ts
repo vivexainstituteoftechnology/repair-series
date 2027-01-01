@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import Constants, { ExecutionEnvironment } from "expo-constants";
 
 interface NativeAuthModule {
   signInWithPhoneNumber: (phoneNumber: string) => Promise<{
@@ -19,6 +20,11 @@ export interface NativePhoneConfirmation {
 function getNativeAuth(): NativeAuthModule {
   if (Platform.OS === "web") {
     throw new Error("Native Phone OTP requires the Repair Series Partner Android/iOS app.");
+  }
+  if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) {
+    throw new Error(
+      "Phone SMS OTP requires a native/EAS build of the Partner App (not supported inside Expo Go). Run: eas build --platform android --profile preview",
+    );
   }
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
