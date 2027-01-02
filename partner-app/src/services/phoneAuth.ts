@@ -17,7 +17,7 @@ export interface NativePhoneConfirmation {
   confirm: (code: string) => Promise<{ idToken: string; uid: string; phoneNumber: string }>;
 }
 
-function getNativeAuth(): NativeAuthModule {
+function getNativeAuthClient(): NativeAuthModule {
   if (Platform.OS === "web") {
     throw new Error("Native Phone OTP requires the Repair Series Partner Android/iOS app.");
   }
@@ -26,15 +26,39 @@ function getNativeAuth(): NativeAuthModule {
       "Phone SMS OTP requires a native/EAS build of the Partner App (not supported inside Expo Go). Run: eas build --platform android --profile preview",
     );
   }
+
+  let rnfbAuthMod: any;
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const rnfbAuth = require("@react-native-firebase/auth").default;
-    return rnfbAuth() as NativeAuthModule;
-  } catch {
+    rnfbAuthMod = require("@react-native-firebase/auth");
+  } catch (err: any) {
     throw new Error(
-      "Phone SMS OTP module is not available in this build. Please install the latest EAS/native Partner App APK.",
+      err?.message
+        ? `Phone SMS OTP module failed to load: ${err.message}`
+        : "Phone SMS OTP module is not available in this build. Please install the latest EAS/native Partner App APK.",
     );
   }
+
+  // @react-native-firebase/auth v27+ exposes the modular API (`getAuth` + `signInWithPhoneNumber`)
+  if (
+    typeof rnfbAuthMod?.getAuth === "function" &&
+    typeof rnfbAuthMod?.signInWithPhoneNumber === "function"
+  ) {
+    const authInstance = rnfbAuthMod.getAuth();
+    return {
+      signInWithPhoneNumber: (phoneNumber: string) =>
+        rnfbAuthMod.signInWithPhoneNumber(authInstance, phoneNumber),
+    };
+  }
+
+  // Legacy namespaced fallback (RNFB < v27)
+  if (typeof rnfbAuthMod?.default === "function") {
+    return rnfbAuthMod.default() as NativeAuthModule;
+  }
+
+  throw new Error(
+    "Phone SMS OTP API could not be initialized. Please update and rebuild the Partner App.",
+  );
 }
 
 export function formatIndianDisplayPhone(raw: string): string {
@@ -49,7 +73,7 @@ export async function sendNativePhoneOtp(rawPhone: string): Promise<NativePhoneC
     throw new Error("Enter a valid 10-digit Indian mobile number.");
   }
   const e164 = `+91${digits}`;
-  const nativeAuth = getNativeAuth();
+  const nativeAuth = getNativeAuthClient();
   const confirmation = await nativeAuth.signInWithPhoneNumber(e164);
 
   return {
