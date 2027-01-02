@@ -35,6 +35,7 @@
         "backgroundColor": "#FFFFFF"
       },
       "package": "com.repairseries.partner",
+      "versionCode": 2,
       "permissions": [
         "CAMERA",
         "ACCESS_COARSE_LOCATION",
