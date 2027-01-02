@@ -203,9 +203,11 @@ service cloud.firestore {
 
       // Customer-only private subcollection (plaintext start-job OTP never readable by partners)
       match /private/{docId} {
-        allow read: if isSuperAdmin() || (
-          isSignedIn() &&
-          get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == request.auth.uid
+        allow read: if isActiveAdmin() || (
+          isSignedIn() && (
+            get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == request.auth.uid ||
+            get(/databases/$(database)/documents/bookings/$(bookingId)).data.userId == request.auth.uid
+          )
         );
         allow write: if false;
       }

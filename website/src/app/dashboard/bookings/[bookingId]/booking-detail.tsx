@@ -196,7 +196,33 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
   const currentKey = user && resolvedBookingId ? `${user.uid}:${resolvedBookingId}` : "";
   const booking = bookingSnap?.key === currentKey ? bookingSnap.booking : null;
 
-  // Subscribe live to customer-only private/startOtp (plaintext OTP is never stored on bookings/{id})
+  // Subscribe live to customer-only private/startOtp (with authenticated Admin SDK API fallback)
+  const fetchStartOtpFromApi = useCallback(async () => {
+    if (!user || !resolvedBookingId || resolvedBookingId === "active") return;
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch(
+        `/api/bookings/start-otp?bookingId=${encodeURIComponent(resolvedBookingId)}`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+        },
+      );
+      if (!res.ok) return;
+      const data = (await res.json()) as { otp?: string; otpExpiresAt?: string | null };
+      const rawOtp = String(data.otp ?? "").replace(/\D/g, "");
+      const parsedExp =
+        typeof data.otpExpiresAt === "string" ? Date.parse(data.otpExpiresAt) : NaN;
+      setPrivateOtpRecord({
+        bookingId: resolvedBookingId,
+        otp: rawOtp,
+        expiresAtMs: Number.isFinite(parsedExp) ? parsedExp : null,
+      });
+    } catch {
+      /* keep existing state */
+    }
+  }, [user, resolvedBookingId]);
+
   useEffect(() => {
     if (authLoading || !db || !user || !resolvedBookingId || resolvedBookingId === "active") {
       return;
@@ -205,7 +231,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
       doc(db, "bookings", resolvedBookingId, "private", "startOtp"),
       (snap) => {
         if (!snap.exists()) {
-          setPrivateOtpRecord({ bookingId: resolvedBookingId, otp: "", expiresAtMs: null });
+          void fetchStartOtpFromApi();
           return;
         }
         const d = (snap.data() || {}) as Record<string, unknown>;
@@ -223,11 +249,40 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
         setPrivateOtpRecord({ bookingId: resolvedBookingId, otp: rawOtp, expiresAtMs });
       },
       () => {
-        setPrivateOtpRecord({ bookingId: resolvedBookingId, otp: "", expiresAtMs: null });
+        // Firestore rule denied or offline — fall back to authenticated server endpoint
+        void fetchStartOtpFromApi();
       },
     );
     return () => unsub();
-  }, [authLoading, db, user, resolvedBookingId]);
+  }, [authLoading, db, user, resolvedBookingId, fetchStartOtpFromApi]);
+
+  // Trigger API fallback whenever booking marks otpActive/otpHash but client listener hasn't received OTP yet
+  const bookingOtpActive = Boolean(
+    booking &&
+      ((booking as unknown as Record<string, unknown>).otpActive === true ||
+        (booking as unknown as Record<string, unknown>).otpHash),
+  );
+  const bookingOtpLastSent = String(
+    (booking as unknown as Record<string, unknown> | null)?.otpLastSentAt ?? "",
+  );
+  useEffect(() => {
+    if (!bookingOtpActive || !user || !resolvedBookingId) return;
+    if (
+      privateOtpRecord?.bookingId === resolvedBookingId &&
+      privateOtpRecord.otp.length === 4 &&
+      (!privateOtpRecord.expiresAtMs || privateOtpRecord.expiresAtMs > Date.now())
+    ) {
+      return;
+    }
+    void fetchStartOtpFromApi();
+  }, [
+    bookingOtpActive,
+    bookingOtpLastSent,
+    user,
+    resolvedBookingId,
+    privateOtpRecord,
+    fetchStartOtpFromApi,
+  ]);
   const callGate = useServerCallGate(booking);
   const [callLockedNotice, setCallLockedNotice] = useState<string | null>(null);
   const [resolvedBookingAddress, setResolvedBookingAddress] = useState<string | null>(null);
